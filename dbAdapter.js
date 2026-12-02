@@ -77,6 +77,16 @@ const dbAdapter = {
     return await this._backend().deleteDoc(colName, docId);
   },
 
+  // 一般檔案（📐 機構圖定位的圖面）：只有 SharePoint 模式有（離線資料庫／本機模式 → 丟錯，呼叫端改記檔名＋雜湊）
+  async uploadFile(relPath, blob) {
+    if (!this.isSharePointMode()) throw new Error('只有連 SharePoint 時才能上傳檔案');
+    return await graphDb.uploadFile(relPath, blob);
+  },
+  async downloadFile(path) {
+    if (!this.isSharePointMode()) throw new Error('只有連 SharePoint 時才能下載檔案');
+    return await graphDb.downloadFile(path);
+  },
+
   async getProjectsSorted() {
     return await this._backend().getProjectsSorted();
   },

@@ -196,6 +196,32 @@ const graphDb = {
     return resp;
   },
 
+  /* ─── 一般檔案（📐 機構圖定位的圖面）：存在 thermal_db.json 同一個資料夾底下 ─────────
+     做法同 AI-Thermal 的規格書（uploadSpec：Graph API 直接 PUT 到路徑）；共用資料庫裡只記路徑。 */
+  _fileSafe(s) { return String(s || '').replace(/["*:<>?\\|#%]/g, '_').replace(/\s+/g, ' ').replace(/^[\s.]+|[\s.]+$/g, '') || '_'; },
+  async uploadFile(relPath, blob) {
+    if (!_siteId) await this._resolveDriveItemId();
+    const base = SHAREPOINT_CONFIG.filePath.replace(/[^/]+$/, '');                     // 例：/ToolDatabase/
+    const path = base + String(relPath).split('/').map(p => this._fileSafe(p)).join('/');
+    const token = await this._getAccessToken(true);
+    const url = `https://graph.microsoft.com/v1.0/sites/${_siteId}/drive/root:${path.split('/').map(encodeURIComponent).join('/')}:/content`;
+    const resp = await _fetchT(url, { method: 'PUT', headers: { 'Authorization': `Bearer ${token}` }, body: blob }, 90000);
+    if (!resp.ok) throw new Error('上傳失敗 ' + resp.status);
+    return path;
+  },
+  async downloadFile(path) {
+    if (!_siteId) await this._resolveDriveItemId();
+    const token = await this._getAccessToken(true);
+    const meta = await _fetchT(`https://graph.microsoft.com/v1.0/sites/${_siteId}/drive/root:${String(path).split('/').map(encodeURIComponent).join('/')}`,
+      { headers: { 'Authorization': `Bearer ${token}` } }, 30000);
+    if (!meta.ok) throw new Error(meta.status === 404 ? '檔案不在 SharePoint 上（可能被刪掉了）' : '讀取檔案資訊失敗 ' + meta.status);
+    const info = await meta.json(), dl = info['@microsoft.graph.downloadUrl'];
+    if (!dl) throw new Error('拿不到下載連結');
+    const resp = await _fetchT(dl, {}, 60000);
+    if (!resp.ok) throw new Error('下載失敗 ' + resp.status);
+    return await resp.blob();
+  },
+
   /* ─── Site/Drive Resolution & File I/O ────────────────── */
   async _resolveDriveItemId() {
     if (driveItemId && _siteId) return driveItemId;

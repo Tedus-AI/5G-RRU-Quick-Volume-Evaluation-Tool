@@ -290,7 +290,7 @@ let LAY = null;
    hgt＝元件相對高度：只是「還沒寫回」的暫存 → saveEdit 時由工具寫回元件設定並重算，寫回後就清空。 */
 const HOST = { E: null, onEdit: null, onSave: null };
 let SKIP_REBUILD = false, REFRAME = false;
-const normEdit = v => Object.assign({ posW: {}, hgt: {}, turn: {}, rot: {}, io: null, ant: null, shd: {}, cut: null }, v || {});
+const normEdit = v => Object.assign({ posW: {}, posL: {}, hgt: {}, turn: {}, rot: {}, io: null, ant: null, shd: {}, cut: null }, v || {});   // posL＝機構圖定位給的逐顆長度位置（只讀，見 layout()）
 function ed() { if (!HOST.E) HOST.E = normEdit(null); return HOST.E; }
 function saveEdit() {
   const E = ed(); ioList(); antList();                     // 預設清單在第一次改的時候才落地（改別的東西也一併存，內容相同）
@@ -482,6 +482,7 @@ function layout() {
     const body = bodyOf(r, role), ct = contactOf(r);
     const side = (r.bt === 'Copper Coin' || r.bt === 'Thermal Via') ? 'filter' : 'hsk';
     const mz = E.posW[r.name] || [], mt = (E.turn && E.turn[r.name]) || [], dr = defRot(role);
+    const ml = (E.posL && E.posL[r.name]) || [];       // 機構圖定位：同一列高度不同時每顆的長度位置（元件中心距 PCB I/O 端板邊）
     const auto = !!F && F.shared.includes(r), gRow = F && F.grpOf.has(r) ? F.grpOf.get(r) : -1;   // FDD：沒拆的列（每一路每一組一顆）／照清單的列屬於哪一組
     const k = auto ? G : PR.on && PR.multi.includes(r) ? r.qty / N : 0;   // 通道配對：這一列每一路 k 顆（TDD 並聯的 → 那一路再等分成 k 格並排）
     for (let i = 0; i < r.qty; i++) {
@@ -491,7 +492,7 @@ function layout() {
       inst.push({ row: r, role, body, ct, side, rot, turn, bL, bW, cL, cW, fpL: Math.max(bL, cL), fpW: Math.max(bW, cW), i, key: r.name + '#' + i,
         lane: (N && r.cat === 'RF' && r.qty === N) ? i : k ? Math.floor(i / k) : -1, sub: k && !auto ? i % k : -1, subN: k && !auto ? k : 1,
         grp: auto ? i % G : gRow, fdd: auto ? 'auto' : gRow >= 0 ? 'fixed' : '',
-        manualZ: typeof mz[i] === 'number' ? mz[i] : null });
+        manualZ: typeof mz[i] === 'number' ? mz[i] : null, posL: typeof ml[i] === 'number' ? ml[i] : null });
     }
   });
   // SFP 籠跟 I/O 清單的 SFP 光口綁在一起（第 k 顆對第 k 個光口），橫向只存在光口上。舊資料存在籠子上的橫向 → 搬到光口
@@ -511,8 +512,10 @@ function layout() {
   inst.forEach(o => {
     const h = hgtOf(o.row); o.hgt = h;
     if (FD && FD.mode === 'side' && o.grp >= 0 && o.fdd) { o.sub = o.grp; o.subN = G; }
-    const h3 = FD && o.fdd === 'auto' ? FD.pos.get(o.row)[o.grp] : null, hc = h3 != null ? h3 : h;
+    // 機構圖定位的逐顆位置（posL）優先：沒有才照原本的規則（FDD 自動錯開／整列的元件相對高度）
+    const h3 = o.posL != null ? o.posL : FD && o.fdd === 'auto' ? FD.pos.get(o.row)[o.grp] : null, hc = h3 != null ? h3 : h;
     if (h3 != null) o.h3 = h3;
+    if (o.posL != null) o.dwg = true;
     const xc = x0 + (A.ref === 'bottom' ? hc + o.fpL / 2 : hc);
     const lo = x0 + o.fpL / 2 + 1, hi = x0 + Lp - o.fpL / 2 - 1, x = Math.min(Math.max(xc, lo), hi);
     o.x = x; o.clampD = Math.abs(x - xc) > 0.5 ? x - xc : 0; o.shift = o.clampD;
@@ -2137,6 +2140,8 @@ function refreshComp() {
     const hChg = typeof E.hgt[name] === 'number', side = list[0].side, dt = dTemp(r), risk = bnRisk(r);
     if (document.activeElement !== ih) ih.value = hChg ? E.hgt[name] : r.hgt;
     ih.classList.toggle('chg', hChg);
+    const dwg = list.some(o => o.dwg);                  // 機構圖逐顆位置：整列高度＝最高那顆，在這裡不能改（到元件設定按 ✂ 清除逐顆位置才能改）
+    ih.readOnly = dwg; ih.title = dwg ? '這一列的位置取自機構圖（每顆高度不同）：溫度用最高那顆算。要改請到「📐 機構圖定位」，或在元件設定按 ✂ 清除逐顆位置' : '';
     const au = list.filter(o => o.fdd === 'auto'), auG = [...new Set(au.map(o => o.grp))].sort((a, b) => a - b);
     ih.title = (hChg ? '已改（原值 ' + r.hgt + ' mm）。' : '') + '＝元件設定的「元件相對高度」：改這格會寫回去並重算溫度' + (r.qty > 1 ? '（' + r.qty + ' 顆一起動）' : '') +
       (au.length ? '。3D 上由通道配對自動錯開（' + auG.map(g => grpLabel(g) + ' ' + f1(au.find(o => o.grp === g).x - P.g.Btm)).join('／') + ' mm），這格只影響溫度計算' : '');
@@ -2166,7 +2171,7 @@ function refreshComp() {
       const hid1 = HIDEI.has('c:' + o.key), e1 = sr.querySelector('.c-eye1');
       e1.setAttribute('aria-pressed', String(hid1)); e1.title = hid1 ? '已在 3D 隱藏（再按一下顯示）' : '在 3D 隱藏這一顆'; sr.classList.toggle('hid', hid1);
       sr.querySelector('.c-ch').textContent = o.lane >= 0 ? 'CH' + (o.lane + 1) + (LAY.G && o.grp >= 0 ? ' ' + grpLabel(o.grp) : o.subN > 1 ? ' · ' + (o.sub + 1) + '/' + o.subN : '') +
-        (o.fdd === 'auto' ? ' · 3D ' + f1(o.x - P.g.Btm) : '') : '';
+        (o.fdd === 'auto' || o.dwg ? ' · 3D ' + f1(o.x - P.g.Btm) : '') : o.dwg ? '3D ' + f1(o.x - P.g.Btm) : '';
     });
     if (list.some(o => o.src === 'manual' && o.overlap)) warn.push(name + ' 跟其他元件重疊');
   });
@@ -2758,7 +2763,7 @@ function selTarget(k) {
     const hLo = A.ref === 'bottom' ? 1 : fp / 2 + 1, hHi = Math.max(hLo, A.ref === 'bottom' ? g.L_pcb - fp - 1 : g.L_pcb - fp / 2 - 1);
     const xOf = (q, h) => x0 + (A.ref === 'bottom' ? h + q.fpL / 2 : h);
     const port = o.port || null;             // SFP 籠：橫向存在它的 I/O 光口上（兩邊一起動）；籠子要貼齊 I/O 端 → 不沿長度拖
-    return { kind: 'c', grp: PCB, o, rowI, port, lockH: !!port || o.fdd === 'auto',     // FDD 自動錯開的：上下由通道配對排，只能左右
+    return { kind: 'c', grp: PCB, o, rowI, port, lockH: !!port || o.fdd === 'auto' || !!o.dwg,     // FDD 自動錯開的、機構圖逐顆位置的：上下不能拖，只能左右
       snap: () => ({ pos: port ? port.pos : null }), restore: sn => { if (port) port.pos = sn.pos; },   // 即時更新會先改光口位置；沒寫回就還原
       get: () => o.z, clamp: z => Math.min(Math.max(z, lo), hi),
       getH: () => hgtOf(o.row), clampH: h => Math.min(Math.max(h, hLo), hHi),
@@ -2779,7 +2784,7 @@ function selTarget(k) {
           if (FD && o.fdd === 'fixed') {         // FDD：拖 PA／拆開的列 → 自動錯開的元件跟著重排（即時預覽；放開後完整重排）
             const R = fddPlace(FD.F, LAY.inst, { row: o.row, h });
             if (R.mode === FD.mode) {
-              const au = LAY.inst.filter(q => q.fdd === 'auto');
+              const au = LAY.inst.filter(q => q.fdd === 'auto' && !q.dwg);
               au.forEach(q => { const v = R.pos.get(q.row)[q.grp]; if (v != null) { q.h3 = v; q.x = Math.min(Math.max(xOf(q, v), x0 + q.fpL / 2 + 1), x0 + g.L_pcb - q.fpL / 2 - 1); } });
               moved = rowI.concat(au);
             }
@@ -3046,7 +3051,9 @@ function tipHtml(o, what) {
   if (o.ct.kind === 'coin') h += trow('銅塊', '底板 ' + f2(o.ct.L) + '×' + f2(o.ct.W) + '×' + P.g.Coin_T + '＋凸台 ' + f2(o.body.L) + '×' + f2(o.body.W));
   if (pk && pk.boss > 0) h += '<div class="warn">穿出基板 → 鰭片側補肉 ' + f2(pk.boss) + ' mm</div>';
   const shTxt = Math.abs(o.shift) > 0.5 ? '（' + (Math.abs(o.clampD) > 0.5 ? '夾回板內' : '避讓') + ' ' + (o.shift > 0 ? '+' : '') + f1(o.shift) + '）' : '';
-  if (o.fdd === 'auto') h += '<hr>' + trow('元件相對高度', f1(o.hgt) + ' mm（溫度計算用）' + (est ? '（原 ' + f1(r.hgt) + '）' : '')) +      // FDD 沒拆的列：3D 位置由通道配對自動錯開
+  if (o.dwg) h += '<hr>' + trow('元件相對高度', f1(o.hgt) + ' mm（溫度計算用：這一列最高那顆）') +      // 機構圖定位：這一列每顆的高度不同
+    trow('3D 位置', f1(o.x - P.g.Btm) + ' mm' + shTxt + '<br><span style="color:var(--ink3)">取自機構圖（📐 機構圖定位）</span>');
+  else if (o.fdd === 'auto') h += '<hr>' + trow('元件相對高度', f1(o.hgt) + ' mm（溫度計算用）' + (est ? '（原 ' + f1(r.hgt) + '）' : '')) +      // FDD 沒拆的列：3D 位置由通道配對自動錯開
     trow('3D 位置', f1(o.x - P.g.Btm) + ' mm' + shTxt + '<br><span style="color:var(--ink3)">通道配對自動錯開：緊跟 ' + esc(grpLabel(o.grp)) + ' 那一顆 PA</span>');
   else h += '<hr>' + trow('元件相對高度', f1(o.hgt) + ' mm' + (est ? '（原 ' + f1(r.hgt) + '）' : '') + shTxt);
   h += trow('橫向', '距左緣 ' + f1(o.z - P.g.Left) + ' mm（' + ({ manual: '手動', io: '對齊 SFP 光口', auto: '自動' }[o.src] || '自動') + '）');
@@ -3056,7 +3063,7 @@ function tipHtml(o, what) {
   if (o.clash) h += '<div class="warn">⚠ 比屏蔽罩腔深高 ' + f2(o.clash) + ' mm，會頂到頂板</div>';
   if (est) h += riskHtml(r, hgtOf(r));
   if (o.overlap) h += '<div class="warn">⚠ 與其他元件重疊</div>';
-  if (state.edit) h += '<div style="color:var(--ink3);font-size:0.7rem;margin-top:3px">' + (o.fdd === 'auto' ? '拖曳＝橫向（上下由通道配對自動排）· ←→ 橫向'
+  if (state.edit) h += '<div style="color:var(--ink3);font-size:0.7rem;margin-top:3px">' + (o.dwg ? '拖曳＝橫向（上下照機構圖）· ←→ 橫向' : o.fdd === 'auto' ? '拖曳＝橫向（上下由通道配對自動排）· ←→ 橫向'
     : '拖曳＝長度＋橫向（Shift 只動一個方向）· ←→ 橫向 · ↑↓ 元件相對高度（Shift ×10）') + (o.role === 'sfp' ? '' : ' · R 轉 90°') + '</div>';
   return h;
 }

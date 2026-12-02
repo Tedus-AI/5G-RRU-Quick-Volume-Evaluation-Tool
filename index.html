@@ -947,6 +947,14 @@ input,select,button,textarea{font-family:inherit;}
 .comp-table th[data-col="Qty"]{width:64px;}
 .comp-table th[data-col="Power(W)"]{width:84px;}
 .comp-table th[data-col="Height(mm)"]{width:106px;}
+/* 📐 機構圖定位：高度取自機構圖（📐）；同一列高度不同 → 鎖定＝最高那顆＋✂ 清除逐顆位置 */
+.kcp-src{margin-top:2px;font-size:.68rem;color:#0b5394;white-space:nowrap;}
+.kcp-src.warn{color:#8a5a00;}
+.kcp-hlock{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;}
+.kcp-hlock .ro-val{font-family:var(--num-font);font-weight:600;}
+.kcp-hlock small{flex-basis:100%;font-size:.68rem;color:#0b5394;white-space:nowrap;}
+.kcp-hlock .btn{padding:0 6px;line-height:1.5;}
+#tab5-kcp{min-height:540px;}
 .comp-table th[data-col="Pad_L"],.comp-table th[data-col="Pad_W"]{width:80px;}
 .comp-table th[data-col="Thick(mm)"]{width:86px;}
 .comp-table th[data-col="Board_Type"]{width:262px;min-width:150px;}
@@ -1284,6 +1292,7 @@ input,select,button,textarea{font-family:inherit;}
     <button class="tab-btn" onclick="switchTab(2)">📊 視覺化報告</button>
     <button class="tab-btn" onclick="switchTab(3)">🧊 3D 模擬視圖</button>
     <button class="tab-btn" onclick="switchTab(4)">📈 敏感度分析</button>
+    <button class="tab-btn" onclick="switchTab(5)">📐 機構圖定位</button>
     <button onclick="generatePDFReport()" id="pdf-btn" style="margin-left:auto; padding:8px 18px; border:2px solid #ff6b6b; background:rgba(255,107,107,0.12); color:#e03131; border-radius:20px; cursor:pointer; font-weight:600; font-size:0.85rem; transition:all 0.3s;">📄 PDF 報告</button>
   </div>
 
@@ -1345,6 +1354,14 @@ input,select,button,textarea{font-family:inherit;}
   <div class="tab-content" id="tab4">
     <h3>📈 敏感度分析 (Sensitivity Analysis)</h3>
     <div id="sa-body"></div>
+  </div>
+
+  <!-- Tab 5: 📐 機構圖定位（kcp/kcp.js 掛進 #tab5-kcp；打開這一頁才載入） -->
+  <div class="tab-content" id="tab5">
+    <h3>📐 機構圖定位</h3>
+    <p style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">讀機構的 PCB 2D 圖（DXF），點出元件的位置，換算成「元件相對高度」與 3D 的位置。套用後到元件設定、3D 看結果；按「💾 儲存專案」時，圖面與定位紀錄一起存（下次打開這個專案會自動載入）。</p>
+    <div id="tab5-msg" hidden></div>
+    <div id="tab5-kcp"></div>
   </div>
 </div>
 <script>
@@ -3088,7 +3105,7 @@ function computeAll(params,comps){
 // =====================================================
 // MAIN RECALC
 // =====================================================
-function recalc(){readGlobals();applyThickFromGlobals();calcResults=computeAll(G,components);updateHDisplay();renderDimDerive();renderPcbTSrc();renderTab0();renderTab1();renderTab2();renderTab3();scheduleTab4();}
+function recalc(){readGlobals();applyThickFromGlobals();calcResults=computeAll(G,components);updateHDisplay();renderDimDerive();renderPcbTSrc();renderTab0();renderTab1();renderTab2();renderTab3();scheduleTab4();renderTab5();}
 
 function updateHDisplay(){
   let FH_disp=(calcResults&&calcResults.Fin_Height>0)?calcResults.Fin_Height:70;let{h_value,h_conv,h_rad}=calcHValue(G.Gap,FH_disp);let el=document.getElementById('h-val');
@@ -3121,7 +3138,7 @@ function updateHDisplay(){
 // =====================================================
 // TAB SWITCHING
 // =====================================================
-function switchTab(i){const was3=tab3Active();if(was3&&i!==3&&window.RRU3D)RRU3D.left();if(i===3&&!was3)sbAutoFor3d(true);else if(was3&&i!==3)sbAutoFor3d(false);document.querySelectorAll('.tab-btn').forEach((b,j)=>b.classList.toggle('active',j===i));document.querySelectorAll('.tab-content').forEach((c,j)=>c.classList.toggle('active',j===i));if(i===3)setTimeout(()=>{if(tab3Stale||!window.RRU3D)renderTab3();else RRU3D.resize();},50);if(i===4&&tab4Stale)renderTab4(true);setTimeout(function(){var tab=document.getElementById('tab'+i);if(tab){tab.querySelectorAll('.js-plotly-plot').forEach(function(gd){Plotly.Plots.resize(gd);});}},80);}
+function switchTab(i){const was3=tab3Active(),was5=tab5Active(),wasW=was3||was5,isW=i===3||i===5;if(was3&&i!==3&&window.RRU3D)RRU3D.left();if(was5&&i!==5&&kcpApi)kcpApi.left();if(isW&&!wasW)sbAutoFor3d(true);else if(wasW&&!isW)sbAutoFor3d(false);document.querySelectorAll('.tab-btn').forEach((b,j)=>b.classList.toggle('active',j===i));document.querySelectorAll('.tab-content').forEach((c,j)=>c.classList.toggle('active',j===i));if(i===3)setTimeout(()=>{if(tab3Stale||!window.RRU3D)renderTab3();else RRU3D.resize();},50);if(i===4&&tab4Stale)renderTab4(true);if(i===5)setTimeout(()=>renderTab5(true),50);setTimeout(function(){var tab=document.getElementById('tab'+i);if(tab){tab.querySelectorAll('.js-plotly-plot').forEach(function(gd){Plotly.Plots.resize(gd);});}},80);}
 function switchSubTab(i){document.querySelectorAll('.sub-tab-btn').forEach((b,j)=>b.classList.toggle('active',j===i));document.querySelectorAll('.sub-content').forEach((c,j)=>c.classList.toggle('active',j===i));}
 
 // =====================================================
@@ -3833,7 +3850,8 @@ function renderCompTable(arr,containerId,defaults,category){
         // 清空欄位 → 刪 key（updateCompNum），不寫 0。
         const has=_hasVal(row[col],true);
         const attrs=missingAttrs(row,col)||stampedAttrs(row,col,category)||derivedAttrs(row,col);
-        lhtml+='<td data-col="'+col+'"><input type="number"'+attrs+' value="'+(has?row[col]:'')+'" step="any"'+dis+' onchange="updateCompNum(\''+category+'\','+i+',\''+col+'\',this.value)"></td>';}
+        if(kcpPosLOf(row))lhtml+='<td data-col="'+col+'">'+kcpHLockHtml(row,category,i)+'</td>';   // 機構圖逐顆位置：高度＝最高那顆（鎖定＋✂）
+        else lhtml+='<td data-col="'+col+'"><input type="number"'+attrs+' value="'+(has?row[col]:'')+'" step="any"'+dis+' onchange="updateCompNum(\''+category+'\','+i+',\''+col+'\',this.value)">'+kcpSrcHtml(row)+'</td>';}
     });
     lhtml+='<td class="col-ops">';
     lhtml+='<button class="btn btn-sm eye-btn'+(excl?' excluded':'')+'" title="'+(excl?'顯示（納入計算）':'隱藏（排除計算）')+'" onclick="toggleComp(\''+category+'\','+i+')">👁️</button> ';
@@ -4304,11 +4322,12 @@ function l3dHas(){return !!layout3d&&Object.keys(layout3d).some(k=>{const v=layo
 function l3dComps(){return ['rf','digital','pwr'].flatMap(cat=>(components[cat]||[]).filter(c=>c&&c.Component));}
 // layout3d（以 _cid 為 key）→ 檢視器的編輯狀態（以元件名稱為 key；同名的以第一顆為準）
 function l3dToEdit(L){
-  const E={posW:{},hgt:{},turn:{},rot:{},io:null,ant:null,shd:{},cut:null};
+  const E={posW:{},posL:{},hgt:{},turn:{},rot:{},io:null,ant:null,shd:{},cut:null};
   if(!L)return E;
   l3dComps().forEach(c=>{
     const id=c._cid,n=String(c.Component);if(!id)return;
     if(L.posW&&Array.isArray(L.posW[id])&&!(n in E.posW))E.posW[n]=L.posW[id].slice();
+    if(L.posL&&Array.isArray(L.posL[id])&&!(n in E.posL))E.posL[n]=L.posL[id].slice();   // 機構圖定位的逐顆長度位置（3D 只讀）
     if(L.turn&&Array.isArray(L.turn[id])&&!(n in E.turn))E.turn[n]=L.turn[id].slice();
     if(L.rot&&Array.isArray(L.rot[id])&&!(n in E.rot))E.rot[n]=L.rot[id].slice();   // 舊版（絕對角度）：檢視器載入時轉成 turn
   });
@@ -4323,8 +4342,9 @@ function l3dToEdit(L){
 function l3dFromEdit(E){
   const byName={};l3dComps().forEach(c=>{const n=String(c.Component);if(c._cid&&!(n in byName))byName[n]=c._cid;});
   const pick=(src,keep)=>{const o={};Object.keys(src||{}).forEach(n=>{const id=byName[n],a=src[n];if(id&&Array.isArray(a)&&a.some(keep))o[id]=a.map(v=>typeof v==='number'&&isFinite(v)?v:null);});return o;};
-  const L={},posW=pick(E.posW,v=>typeof v==='number'),turn=pick(E.turn,v=>v===90);
+  const L={},posW=pick(E.posW,v=>typeof v==='number'),posL=pick(E.posL,v=>typeof v==='number'),turn=pick(E.turn,v=>v===90);
   if(Object.keys(posW).length)L.posW=posW;
+  if(Object.keys(posL).length)L.posL=posL;   // ⚠ 一定要帶著：沒寫的話在 3D 改任何東西都會把機構圖的逐顆位置丟掉
   if(Object.keys(turn).length)L.turn=turn;   // 舊版的 rot 不再寫（檢視器已轉成 turn）
   if(Array.isArray(E.io))L.io=CompMerge.clone(E.io);
   if(Array.isArray(E.ant))L.ant=CompMerge.clone(E.ant);
@@ -4446,6 +4466,135 @@ function r3dToast(msg){
   clearTimeout(r3dToastT);r3dToastT=setTimeout(()=>{el.hidden=true;},/^\s*(❌|⚠️)/.test(msg)?12000:6000);
 }
 window.addEventListener('rru3d-ready',()=>{tab3Stale=true;if(tab3Active())renderTab3();});
+
+// =====================================================
+// 📐 機構圖定位（kcp/：dxf.js、calib.js、kcp.js、kcp.css）—— 外掛分頁，做法同 3D 模擬視圖
+// 打開這一頁才載入模組。模組讀目前專案的元件；按「套用到 5G RRU」時交回：
+//   元件相對高度 Height(mm)＝同一列最高那顆（溫度偏保守）、每顆橫向 layout3d.posW、同一列高度差 > 2 mm 時每顆的長度位置 layout3d.posL
+//   → 這裡寫進元件與 layout3d、重算；要按「💾 儲存專案」才寫進資料庫（跟在元件設定改高度一樣）。
+// 定位工作紀錄（用哪張圖、對位、每顆點在圖上的座標、上次套用的值）存在共用 DB 的頂層 collection kcp_layouts[專案 id]；
+// 圖面檔 gzip 壓縮後存 SharePoint 的 ToolDatabase/KCP/<專案 id>/（同 AI-Thermal 規格書），紀錄裡只記路徑。
+// 離線資料庫／本機模式傳不上 SharePoint → 紀錄只記檔名與雜湊，下次請使用者再開同一個檔（雜湊相同才還原）。
+// =====================================================
+var kcpRecord=null;        // kcp_layouts[目前專案]：載入時讀、存檔時寫（沒有＝null）
+var kcpSavedDigest=null;   // 上次存進資料庫的紀錄指紋（沒變就不重寫）
+var kcpFiles={};           // 這次新開、還沒上傳的圖面 { TOP|BOTTOM: {name,size,hash,bytes} }
+var kcpSession=0;          // 換了專案（載入／匯入／複製）就 +1 → 模組全部重來、從紀錄還原
+var kcpApi=null,kcpLoadP=null;
+function kcpReset(){kcpRecord=null;kcpSavedDigest=null;kcpFiles={};kcpSession++;}
+function tab5Active(){const t=document.getElementById('tab5');return !!(t&&t.classList.contains('active'));}
+/* 紀錄的指紋（未存修改用）：不含路徑、存檔時間這些存檔時才補的欄位 */
+function kcpDigest(r){
+  if(!r)return null;
+  const d={};Object.keys(r.drawings||{}).sort().forEach(k=>{const x=r.drawings[k]||{};d[k]={n:x.name,h:x.hash,s:x.side,m:x.mode,p:x.pts,o:x.off};});
+  return CompMerge.canon({d,p:r.picks||[],a:r.applied||null});
+}
+function kcpLoadModule(){
+  if(window.KCPmod)return Promise.resolve();
+  if(kcpLoadP)return kcpLoadP;
+  const v=encodeURIComponent(String(window.APP_VERSION||''));
+  const one=src=>new Promise((ok,ng)=>{const s=document.createElement('script');s.src=src+'?v='+v;s.onload=ok;s.onerror=()=>ng(new Error('載入 '+src+' 失敗'));document.head.appendChild(s);});
+  kcpLoadP=one('kcp/dxf.js').then(()=>one('kcp/calib.js')).then(()=>one('kcp/kcp.js')).catch(e=>{kcpLoadP=null;throw e;});
+  return kcpLoadP;
+}
+function kcpPosLOf(c){const L=layout3d&&layout3d.posL,a=c&&c._cid&&L?L[c._cid]:null;return Array.isArray(a)&&a.some(v=>typeof v==='number')?a:null;}
+function kcpRows(){
+  const out=[],P=(layout3d&&layout3d.posW)||{};
+  [['rf','RF'],['digital','Digital'],['pwr','PWR']].forEach(([cat,lab])=>(components[cat]||[]).forEach(c=>{
+    if(!c||!c.Component)return;
+    out.push({cid:c._cid||null,name:String(c.Component),type:c.Type||'',qty:_num(c.Qty),cat:lab,curH:_num(c['Height(mm)']),
+      curW:c._cid&&Array.isArray(P[c._cid])?P[c._cid]:null,curL:kcpPosLOf(c),padL:_num(c.Pad_L),padW:_num(c.Pad_W),bt:c.Board_Type||'',excluded:!!c._excluded});
+  }));
+  return out;
+}
+function kcpData(){
+  return {session:kcpSession,projectId:currentProjectId||null,projectName:projectNameGet()||'（未命名）',L:_num(G.L_pcb),W:_num(G.W_pcb),rows:kcpRows(),
+    record:kcpRecord?CompMerge.clone(kcpRecord):null};
+}
+const kcpHost={
+  isActive:()=>tab5Active(),
+  onRecord(rec){kcpRecord=rec;},                       // 點位、對位、圖層有變 → 記下來（存檔時寫）
+  onFile(slot,f){kcpFiles[slot]=f;},                   // 新開的圖面 → 存檔時壓縮上傳
+  onApply(rows){return kcpApply(rows);},
+  fetchDrawing:p=>kcpFetchDrawing(p),
+};
+function kcpFit(){const el=document.getElementById('tab5-kcp');if(!el||!tab5Active())return;const top=el.getBoundingClientRect().top;el.style.height=Math.max(540,Math.round(window.innerHeight-Math.max(top,0)-16))+'px';}
+function renderTab5(force){
+  if(!force&&!tab5Active())return;
+  const msg=document.getElementById('tab5-msg'),box=document.getElementById('tab5-kcp');
+  kcpLoadModule().then(()=>{
+    msg.hidden=true;box.hidden=false;
+    if(!kcpApi)kcpApi=KCPmod.mount(box,kcpHost);
+    kcpFit();kcpApi.update(kcpData());kcpApi.resize();
+  }).catch(e=>{msg.innerHTML='<div class="alert alert-danger">⚠️ 機構圖定位模組載入失敗：'+_vEsc(e.message||String(e))+'</div>';msg.hidden=false;box.hidden=true;});
+}
+window.addEventListener('resize',()=>{if(tab5Active()&&kcpApi){kcpFit();kcpApi.resize();}});
+/* 套用：寫進元件（Height(mm)、_hgt_src）與 layout3d（posW、posL）→ 重算。回傳給模組顯示的說明 */
+function kcpApply(rows){
+  ['rf','digital','pwr'].forEach(cat=>CompMerge.ensureCids(components[cat]));   // layout3d 以 _cid 為 key
+  const all=l3dComps(),L=layout3d?CompMerge.clone(layout3d):{},at=new Date().toISOString();
+  L.posW=L.posW||{};L.posL=L.posL||{};
+  let nH=0,nW=0,nL=0;const miss=[];
+  rows.forEach(r=>{
+    const c=(r.cid&&all.find(x=>x._cid===r.cid))||all.find(x=>String(x.Component)===r.name);
+    if(!c){miss.push(r.name);return;}
+    if(_num(c['Height(mm)'])!==r.height)nH++;
+    c['Height(mm)']=r.height;
+    c._hgt_src={v:r.height,file:(r.files||[]).join('、'),at};   // 來源標記：元件設定的高度格標 📐；之後手動改掉 → 標「與機構圖不同」
+    const id=c._cid;
+    if(r.posW.some(v=>typeof v==='number')){L.posW[id]=r.posW.slice();nW+=r.posW.filter(v=>typeof v==='number').length;}
+    if(r.posL&&r.posL.some(v=>typeof v==='number')){L.posL[id]=r.posL.slice();nL++;}else delete L.posL[id];
+  });
+  if(!Object.keys(L.posL).length)delete L.posL;
+  if(!Object.keys(L.posW).length)delete L.posW;
+  layout3d=Object.keys(L).length?L:null;
+  recalc();
+  return '已套用：'+rows.length+' 列的元件相對高度（'+nH+' 列有變）、'+nW+' 顆的 3D 橫向'+(nL?'、'+nL+' 列每顆各自的高度（3D 用）':'')+
+    (miss.length?'；找不到：'+miss.join('、'):'')+'。按「💾 儲存專案」才會寫進資料庫。';
+}
+function kcpHLockHtml(row,cat,i){
+  const pl=kcpPosLOf(row),hs=pl.filter(v=>typeof v==='number'),h=_num(row['Height(mm)']);
+  const tip='這一列在機構圖上不在同一個高度（'+hs.map(v=>v.toFixed(1)).join('、')+' mm）：溫度用最高那顆算（偏保守），3D 每顆各自擺放。要改回整列一個高度，按 ✂。';
+  return '<div class="kcp-hlock" title="'+_vEsc(tip)+'"><span class="ro-val">'+(isFinite(h)?h:'—')+'</span><button class="btn btn-sm" onclick="kcpClearPosL(\''+cat+'\','+i+')" title="清除逐顆位置（回到整列一個高度，之後可以自己改）" aria-label="清除逐顆位置">✂</button><small>取最高 · 📐 機構圖</small></div>';
+}
+function kcpSrcHtml(row){
+  const s=row&&row._hgt_src;if(!s||typeof s.v!=='number')return '';
+  const h=_num(row['Height(mm)']),same=isFinite(h)&&Math.abs(h-s.v)<0.05,when=String(s.at||'').slice(0,10);
+  return same?'<div class="kcp-src" title="取自機構圖 '+_vEsc(s.file||'')+'（'+_vEsc(when)+'）">📐 機構圖</div>'
+    :'<div class="kcp-src warn" title="這個高度在 '+_vEsc(when)+' 取自機構圖 '+_vEsc(s.file||'')+' 是 '+s.v+' mm，之後被改過">📐 與機構圖不同（圖面 '+s.v+'）</div>';
+}
+function kcpClearPosL(cat,i){
+  const c=components[cat]&&components[cat][i];if(!c||!c._cid||!layout3d||!layout3d.posL)return;
+  if(!confirm('清除「'+c.Component+'」的逐顆位置？\n3D 會回到整列一個高度（'+_num(c['Height(mm)'])+' mm），之後可以自己改高度。'))return;
+  delete layout3d.posL[c._cid];if(!Object.keys(layout3d.posL).length)delete layout3d.posL;if(!l3dHas())layout3d=null;
+  recalc();
+}
+/* 圖面：gzip 壓縮後存 SharePoint（瀏覽器內建 CompressionStream，不需要第三方套件）；重開時下載＋解壓縮 */
+async function kcpGzip(buf){return await new Response(new Blob([buf]).stream().pipeThrough(new CompressionStream('gzip'))).blob();}
+async function kcpGunzip(blob){return await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();}
+async function kcpFetchDrawing(path){return await kcpGunzip(await dbAdapter.downloadFile(path));}
+function kcpDrawingPath(docId,name){const ts=new Date().toISOString().replace(/[-:]/g,'').replace(/\..+$/,'').replace('T','-');return 'KCP/'+docId+'/'+ts+'__'+name+'.gz';}
+/* 存檔時（專案已經寫成功）：新開的圖面上傳、工作紀錄寫進 kcp_layouts。回傳 {ok, note}；紀錄沒變、也沒有新圖面 → 不寫 */
+async function kcpPersist(docId){
+  if(!kcpRecord)return {ok:true};
+  const rec=CompMerge.clone(kcpRecord),sp=!!(dbAdapter.isSharePointMode&&dbAdapter.isSharePointMode());
+  const pending=['TOP','BOTTOM'].filter(k=>{const d=rec.drawings&&rec.drawings[k],f=kcpFiles[k];return d&&f&&f.hash===d.hash&&!d.path;});
+  if(!pending.length&&kcpDigest(rec)===kcpSavedDigest)return {ok:true};
+  const notes=[];let up=0;
+  for(const k of pending){
+    const d=rec.drawings[k],f=kcpFiles[k];
+    if(!sp){notes.push(k+' 圖沒有上傳（離線資料庫／本機模式；下次開同一個檔就會還原）');continue;}
+    try{d.path=await dbAdapter.uploadFile(kcpDrawingPath(docId,f.name),await kcpGzip(f.bytes));delete kcpFiles[k];up++;}
+    catch(e){console.warn('[KCP] upload failed:',e);notes.push(k+' 圖上傳失敗：'+e.message);}
+  }
+  const acc=dbAdapter.getAccountInfo&&dbAdapter.getAccountInfo();
+  rec.at=new Date().toISOString();rec.by=acc?(acc.name||acc.email||''):'';
+  try{await dbAdapter.setDoc('kcp_layouts',docId,rec);}
+  catch(e){console.warn('[KCP] record save failed:',e);return {ok:false,note:'⚠ 機構圖定位的紀錄沒存成功：'+e.message};}
+  kcpRecord=rec;kcpSavedDigest=kcpDigest(rec);
+  if(kcpApi&&tab5Active())kcpApi.update(kcpData());   // 模組拿到圖面路徑
+  return {ok:true,note:['📐 機構圖定位：紀錄已存'+(up?'、圖面上傳 '+up+' 張':'')].concat(notes).join('；')};
+}
 /* 參數控制台流阻比卡片的「找最低流阻比的 air gap」（使用者要求 2026-11）：與敏感度分析 ① 同一組計算（saGapData：4～20 mm、每 0.5 mm，
    每一點重新設計，DRC 不通過的點不算）。結果只是建議：按「套用」才寫回 Air Gap（UX 慣例 4：click-to-apply）。
    參數或元件一改，結果就過時 → arFindStale 收起來（recalc → updateHDisplay 呼叫）。 */
@@ -5038,6 +5187,7 @@ function renderGlobalsBanner(){
 function handleFileLoad(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=function(ev){try{let d=JSON.parse(ev.target.result);
   CompMerge.ensureProjectCids(d);
   layout3d=d.layout3d&&typeof d.layout3d==='object'?CompMerge.clone(d.layout3d):null;   // 3D 頁的調整跟著檔案走
+  kcpReset();   // 匯出檔不含機構圖定位的紀錄
   setProjThermalSpecs(d.thermal_specs);   // 檔案裡有 AI-Thermal 的規格（完整專案 document）才有；本工具匯出的專案檔沒有 → Thermal Via 用通用值
   setProjPcbThickness(d.pcb_thickness);   // 同上：完整專案 document 才有 → 沒有就用參數控制台的 t_PCB
   setGlobalsNotes(loadGlobalsForProject(d.global_params),d.global_params);
@@ -5152,7 +5302,7 @@ function projScreenDigest(){
   const g={};PROJECT_GLOBAL_KEYS.forEach(k=>g[k]=G[k]);
   const fs=document.getElementById('fin_tech_selector_v2');g.fin_tech_selector_v2=fs?fs.value:undefined;
   const norm=arr=>(arr||[]).map(CompMerge.normalizeComp);
-  return CompMerge.canon({name:projectNameGet(),g,rf:norm(components.rf),digital:norm(components.digital),pwr:norm(components.pwr),l3d:l3dHas()?layout3d:null});
+  return CompMerge.canon({name:projectNameGet(),g,rf:norm(components.rf),digital:norm(components.digital),pwr:norm(components.pwr),l3d:l3dHas()?layout3d:null,kcp:kcpDigest(kcpRecord)});
 }
 function markProjectClean(){projClean=projScreenDigest();}
 function projectIsDirty(){return projClean!==null&&projScreenDigest()!==projClean;}
@@ -5433,14 +5583,16 @@ async function cloudSaveProject(opts){
     if(!res.ok)return {ok:false,why:auto?'有欄位你和資料庫兩邊都改了，需要你選擇保留哪一邊':'已取消'};
   }catch(e){say('❌ 儲存失敗: '+e.message);return {ok:false,why:'儲存失敗：'+e.message};}
   finally{_saveBusy=false;}
+  const kp=await kcpPersist(docId);   // 📐 機構圖定位：新開的圖面壓縮上傳＋工作紀錄（kcp_layouts）
   // Thermal Via 的逐顆 K_eff 讀 thermal_specs：換成「這個 document 現在在資料庫裡的」那一份
   // （AI-Thermal 可能剛改過 via 設計；匯入的檔案另存成新專案時，新文件沒有 AI-Thermal 的資料）
   const viaBefore=viaKSig();
   setProjThermalSpecs(CompMerge.clone(curSpecs));
   setProjPcbThickness(curPcb);
   adoptWrittenProject(docId,written);
+  if(!kp.ok)projClean=projClean+'#kcp-unsaved';   // 定位紀錄沒存成功 → 仍算有未存修改（離開頁面會提醒、下次存檔再寫）
   variantsCache=null; renderTab0();   // 專案集合改變 → 失效快選快取，下次重繪重新聚合
-  const note=[merged?CompMerge.summaryText(merged):'',
+  const note=[merged?CompMerge.summaryText(merged):'',kp.note||'',
     refDropped?'清掉 '+refDropped+' 顆元件的失效參照（來源專案已刪除或已找不到同名元件）':''].filter(Boolean).join('\n');
   const viaNote=viaKSig()!==viaBefore?viaKChangeText():'';
   say('✅ 專案「'+written.project_name+'」已儲存！'+(note?'\n'+note:'')+(viaNote?'\n'+viaNote:''));
@@ -5496,6 +5648,7 @@ async function confirmCopyProject(){
     recalc();
     const aiLost=viaKSig()!==viaBefore||pcbThickSig()!==pcbBefore;
     const viaNote=aiLost?'\n\n注意：AI-Thermal 的資料（含 Thermal Via 設計與分類 PCB 板厚）不會跟著複製；Thermal Via 元件的板厚改用參數控制台的 PCB 板厚度。'+viaKChangeText():'';
+    kcpReset();   // 複本沒有機構圖定位的紀錄（圖面屬於原專案；位置已經在元件與 3D 調整裡）
     projBase=projBaseFrom(fields);markProjectClean();_staleNotice=null;renderStaleBanner();
     closeCopyModal();
     alert('✅ 已複製為新專案「'+name+'」！'+viaNote);
@@ -5537,6 +5690,8 @@ async function cloudLoadOne(docId,opts){
     CompMerge.ensureProjectCids(d);
     // 3D 頁的調整（layout3d）與 AI-Thermal 的規格（3D 用元件本體大小／高度，唯讀）；不可沿用上一個專案的
     layout3d=d.layout3d&&typeof d.layout3d==='object'?CompMerge.clone(d.layout3d):null;
+    kcpReset();                             // 📐 機構圖定位：這個專案的工作紀錄（圖面、對位、點位）；不可沿用上一個專案的
+    try{const kr=await dbAdapter.getDoc('kcp_layouts',docId);if(kr&&typeof kr==='object'){kcpRecord=kr;kcpSavedDigest=kcpDigest(kr);}}catch(e){console.warn('[KCP] record load failed:',e);}
     setProjThermalSpecs(d.thermal_specs);   // 也是 Thermal Via 逐顆 K_eff 的來源（唯讀）
     setProjPcbThickness(d.pcb_thickness);   // AI-Thermal 的分類 PCB 板厚（Thermal Via 元件的板厚，唯讀）
     dbSpecs3dCache=null;

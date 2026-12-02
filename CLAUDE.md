@@ -24,7 +24,7 @@
   "projects": {
     "<project_id>": {
       // 5G-RRU 寫: meta, project_name, global_params, rf_data, digital_data, pwr_data,
-      //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」）,
+      //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置，見「📐 機構圖定位」）,
       //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN；熱網路工具 06 唯讀，見「鰭片係數與設計結果」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
       //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize），永遠不寫
@@ -43,6 +43,10 @@
     }
   },
   "feedback_items":  { ... },   // AI-Thermal Tab5
+  "kcp_layouts":     { "<project_id>": { v, drawings: { TOP|BOTTOM: { name, size, hash, path, side, mode, pts, off } },
+                                         picks: [{ cid, name, slot, p, src }], applied: { at, rows: { <cid>: { h, w, l } } }, at, by } },
+                                // 📐 機構圖定位的工作紀錄（只有本工具寫；AI-Thermal 整檔寫回時原樣保留，2026-12-02 讀它的 graphDb 確認過）。
+                                // 圖面檔本身不在這裡：gzip 後存 SharePoint 的 ToolDatabase/KCP/<project_id>/，path 只記路徑
   "tim_library":     { "<id>": { model, timType, k, thickness, gapThickness, gapUnlock,
                                  vendor, note, at, by, updatedAt, updatedBy,
                                  src?, srcId? } },   // src='tim-manager'＋srcId＝TIM 管理工具的材料 id（連結時才有）
@@ -819,7 +823,7 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   - 3D 頁不在畫面上時 `renderTab3` 只標 `tab3Stale`，切過去才重建（3D 重建要花時間）；同一個專案重算後保留視角與選取。
   - 擋下計算／DRC 不通過：`#tab3-msg` 顯示跟其他頁同一份 `calcGateHtml`，3D 收起來。
 - **3D 頁的調整＝專案欄位 `layout3d`**（專案層級，只有本工具寫；AI-Thermal 原樣保留、不讀）：
-  `{ posW: {_cid: [每顆橫向 mm（元件中心距 PCB 左緣）或 null＝自動]}, turn: {_cid: [每顆 0／90]}, io: [{id, type, pos, y?}], ant: [{id, type, pos}], shd: {on, roof, wall, rim, fmax}, pair: false, cut: {x, len, wid?} }`
+  `{ posW: {_cid: [每顆橫向 mm（元件中心距 PCB 左緣）或 null＝自動]}, posL: {_cid: [每顆長度位置 mm 或 null]}（📐 機構圖定位寫，3D 只讀，見該節）, turn: {_cid: [每顆 0／90]}, io: [{id, type, pos, y?}], ant: [{id, type, pos}], shd: {on, roof, wall, rim, fmax}, pair: false, cut: {x, len, wid?} }`
   （`pair` 只有「通道配對」關掉時才寫 `false`，開著＝沒有這個 key；`l3dHas` 把 `pair:false` 算成有調整；`cut`＝鰭片截斷，關掉＝沒有這個 key，見上方「鰭片截斷」）
   - `turn`＝**跟預設方向差 90°**（見下方「元件預設轉向」）。舊版存的是 `rot`（絕對角度，0＝原方向、一列裡沒動過的也補 0）：
     `l3dToEdit` 照樣讀進來，檢視器 `update()` 時 `migrateRot` 轉成 `turn` —— Final PA／Driver 的舊 `rot` 一律回到新預設（舊的 90＝現在的預設、
@@ -976,6 +980,43 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   [T] 擠出件實心（有號體積）、屏蔽罩缺口離螺絲柱 ≥ 2 mm、接地帶跟著缺口繞、鰭片 air gap／fin pitch 分開寫）；
   `tests/dimensions.test.js` [C] 驗 3D 吃同一組 L／W／鰭片數。
 
+### 📐 機構圖定位（`kcp/`：外掛分頁，2026-12-02）⚠️ 改這一頁或 posL 前先看這裡
+
+讀機構的 PCB 2D 圖（DXF），點出元件位置，換算成「元件相對高度」與 3D 的位置。原本是獨立工具 `Tedus-AI/Key-Component-Positioning-Tool`
+（規劃書與使用者的決定在那邊的 `docs/PLAN.md`），使用者決定**外掛進 5G RRU**：**程式碼的單一事實來源是這裡的 `kcp/`**，獨立工具只是雛形，不再更新。
+
+- **做法同 3D 模擬視圖**：分頁「📐 機構圖定位」（`#tab5`），**打開才載入** `kcp/dxf.js`、`kcp/calib.js`、`kcp/kcp.js`（`kcpLoadModule`）；
+  畫面在 **Shadow DOM** 裡（`KCPmod.mount(#tab5-kcp, kcpHost)`），樣式 `kcp/kcp.css` 只作用在裡面，5G RRU 的 `.btn`、`.card` 影響不到它（反之亦然）。
+  樣式表載入前先藏起來（不閃沒樣式的畫面）。進這一頁跟 3D 一樣自動收合參數控制台（`switchTab` 的 `isW`）。
+- **資料進出**（`kcpData()` → `kcpApi.update`；每次 `recalc()` 都會叫 `renderTab5()`）：元件來自目前專案（`kcpRows`：cid、名稱、數量、分類、
+  目前高度、`posW`／`posL`、E-Pad、導熱方式、排除）、PCB 長寬取參數控制台（`L_pcb`／`W_pcb`，沒填就擋）。`session`（`kcpSession`）＝換專案
+  （載入／匯入本機檔／複製專案，`kcpReset()`）就 +1 → 模組全部重來、從紀錄還原；同一個專案只更新元件。
+- **套用**（模組按「套用到 5G RRU」→ `kcpHost.onApply` → `kcpApply`）：
+  - `Height(mm)`＝這一列點到的各顆裡**最高**那顆（溫度偏保守；使用者決定不在 AI-Thermal 拆列），四捨五入到 0.1 mm；
+  - `layout3d.posW[_cid]`＝每顆橫向（陣列長度＝數量，編號由左到右，沒點的 `null`）；
+  - 同一列高度差 > 2 mm（`Calib.rowSummary`）→ `layout3d.posL[_cid]`＝每顆的長度位置（給 3D）；否則刪掉 posL；
+  - 元件標 `_hgt_src = { v, file, at }`（底線內部欄位）→ 元件設定的高度格標「📐 機構圖」，之後手動改掉 → 琥珀色「與機構圖不同」（`kcpSrcHtml`）；
+  - 然後 `recalc()`；**要按「💾 儲存專案」才寫進資料庫**（跟在元件設定改高度一樣）。
+- **`posL`（逐顆長度位置）**：
+  - 3D（`viewer3d.js`）：有 `posL[i]` 的那一顆長度位置用它（**優先於**整列高度與 FDD 自動錯開；`o.dwg = true`），只能左右拖（`lockH`），
+    3D 側欄那一列的高度格唯讀；tooltip 寫「取自機構圖」。**沒有 posL 的專案 3D 跟原本完全一樣**（使用者要求：前期照 5G RRU 的規則自動排，
+    中期拿到機構圖才用點位更新）。
+  - 元件設定：有 posL 的列高度格**鎖定**（＝最高那顆，`kcpHLockHtml`）＋ ✂「清除逐顆位置」（`kcpClearPosL`，回到整列一個高度、可以再改）。
+  - `l3dToEdit`／`l3dFromEdit` **一定要帶著 posL**：沒帶的話在 3D 改任何東西（`r3dOnEdit`）都會把它丟掉（`tests/kcp.test.js` [F]）。
+- **存檔**（`cloudSaveProject` 專案寫成功之後 → `kcpPersist`）：
+  - 新開的圖面（`kcpFiles`，模組 `onFile` 交來的原始位元組）**gzip 壓縮**（瀏覽器內建 `CompressionStream`，不需要第三方套件）後上傳
+    `ToolDatabase/KCP/<專案 id>/<時間>__<檔名>.gz`（`graphDb.uploadFile`，同 AI-Thermal 規格書的 `uploadSpec`）；範例 DXF 3,286 KB → 314 KB；
+  - 工作紀錄寫 `kcp_layouts[專案 id]`（`setDoc`；紀錄沒變、也沒有新圖面 → 不寫）；寫不成功 → 仍算未存修改（`projClean+'#kcp-unsaved'`）。
+  - 離線資料庫／本機模式：傳不上 SharePoint → 紀錄只記檔名與雜湊（`path: null`），存檔訊息寫「沒有上傳」；重開時請使用者開**同一個檔**（雜湊相同）才還原。
+- **重開專案**：`cloudLoadOne` 讀 `kcp_layouts[id]`；模組自動下載（`graphDb.downloadFile`）＋解壓縮＋還原對位與點位；還原不算未存修改
+  （`kcpDigest` 不含路徑、存檔時間）。複製專案、匯入本機檔：沒有紀錄（圖面屬於原專案；位置已經在元件與 layout3d 裡）。
+- 座標定義、對位方式（點 PCB 外框／點三個角＋虛擬角）、圖層白話分組都在 `kcp/` 的程式註解與獨立工具的 `docs/PLAN.md`、`CLAUDE.md`；
+  **橫向「左緣」＝從散熱器（鰭片）側看、I/O 端朝下時的左手邊**（＝3D 的 posW），機構圖多半從濾波器側畫 → 對位時一定要選從哪一面看（不給預設）。
+- 還沒做（等使用者決定）：`compMerge.js` 的 `GROUPS` 把 `Height(mm)` 與 `_hgt_src` 綁成一組（兩個 repo 要一起改；目前兩邊各改一半時，標記會顯示「與機構圖不同」）；
+  AI-Thermal 的 CLAUDE.md schema 表補 `kcp_layouts`、`layout3d.posL`（這個 session 只能唯讀 AI-Thermal）；PDF、DWG。
+- 契約測試：`tests/kcp.test.js`（合成的缺角板子 `tests/fixtures/notched-board.dxf`，36 項：載入、對位、定位、套用、存檔＋gzip 上傳、重開還原、
+  3D 逐顆位置（WebGL）、✂、離線模式）；`tests/kcp-calib.unit.test.js`（對位數學）。
+
 ### 限溫對象（`Limit_Ref`：Tj／Tc）與允許溫升基準 ⚠️ 兩個工具共用
 
 「限溫」指的是 Tj（晶片接面）還是 Tc（外殼／本體）。原本是本工具寫死的名稱規則（PWR 類或名稱含 ddr → Tc），
@@ -1097,7 +1138,7 @@ AI-Thermal 下次存檔覆寫，還讓兩邊數字對不起來 → `rjcCellHtml`
 | 欄位 | 誰有畫面可編輯 |
 |---|---|
 | `Component`、`Qty`、`Power(W)`、`Limit(C)`、`Limit_Ref` | **只有 AI-Thermal**（2026-11 起 5G-RRU 唯讀，見「元件表唯讀」）|
-| `Height(mm)` | 只有 5G-RRU（AI-Thermal 一律不寫）|
+| `Height(mm)` | 只有 5G-RRU（AI-Thermal 一律不寫）；📐 機構圖定位「套用」時也寫（同一列取最高）並標 `_hgt_src` |
 | `Thick(mm)` | 只有 5G-RRU，且**由 AI-Thermal 的分類 PCB 板厚（Thermal Via）／參數控制台的 PCB 板厚度／銅塊厚度推導**（見「Thick(mm)」一節）；AI-Thermal 一律不寫 |
 | `Board_Type`、`Pad_L`、`Pad_W`、`TIM_Model`、`TIM_Type` | **只有 AI-Thermal**（Tab1/Tab2 推導；5G-RRU 唯讀，見「元件表唯讀」）|
 | `R_jc` | **有 `_rjc_from` 且有值時本工具鎖定不可改**（見下節）；沒有標記（或值是空的）才可自行輸入 |
