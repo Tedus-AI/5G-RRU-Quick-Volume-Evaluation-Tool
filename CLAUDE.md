@@ -1012,8 +1012,9 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   （`kcpDigest` 不含路徑、存檔時間）。複製專案、匯入本機檔：沒有紀錄（圖面屬於原專案；位置已經在元件與 layout3d 裡）。
 - 座標定義、對位方式（點 PCB 外框／點三個角＋虛擬角）、圖層白話分組都在 `kcp/` 的程式註解與獨立工具的 `docs/PLAN.md`、`CLAUDE.md`；
   **橫向「左緣」＝從散熱器（鰭片）側看、I/O 端朝下時的左手邊**（＝3D 的 posW），機構圖多半從濾波器側畫 → 對位時一定要選從哪一面看（不給預設）。
-- 還沒做（等使用者決定）：`compMerge.js` 的 `GROUPS` 把 `Height(mm)` 與 `_hgt_src` 綁成一組（兩個 repo 要一起改；目前兩邊各改一半時，標記會顯示「與機構圖不同」）；
-  AI-Thermal 的 CLAUDE.md schema 表補 `kcp_layouts`、`layout3d.posL`（這個 session 只能唯讀 AI-Thermal）；PDF、DWG。
+- `Height(mm)` 與 `_hgt_src` **不必**在 `compMerge.js` 綁成一組：AI-Thermal 一律不寫 `Height(mm)`，`_hgt_src` 它也原樣保留（載入的元件物件照存）。
+  兩個 5G RRU 同時改同一顆的高度時，衝突視窗選了手動的高度 → 標記照舊是機構圖的值 → 顯示「與機構圖不同」，這正是實際狀況。
+- 還沒做：AI-Thermal 的 CLAUDE.md schema 表補 `kcp_layouts`、`layout3d.posL`；PDF、DWG。
 - 契約測試：`tests/kcp.test.js`（合成的缺角板子 `tests/fixtures/notched-board.dxf`，36 項：載入、對位、定位、套用、存檔＋gzip 上傳、重開還原、
   3D 逐顆位置（WebGL）、✂、離線模式）；`tests/kcp-calib.unit.test.js`（對位數學）。
 
@@ -1335,6 +1336,17 @@ await dbAdapter.updateDoc('projects', docId, {
 ```
 
 參考歷史 fix：5G-RRU PR #53（`claude/fix-database-overwrite-bug-W1bT1`）。
+
+## 公司資料不進 repo ⚠️
+
+repo 是公開的，而且 GitHub Pages 部署整個 repo（`path: .`）→ 放進 repo 的檔案任何人都下載得到。
+**資料庫備份（`thermal_db_backup*.json`）、機構圖（`*.dxf`／`*.dwg`）、規格書不可以 commit**（`.gitignore` 已擋；
+2026-12-02 使用者決定：repo 維持公開，把公司資料移出 repo）。
+
+- 本文件裡「備份裡的 …」「備份實測」指的是使用者本機的資料庫備份（「💾 備份資料庫」下載的檔），要驗證時請使用者提供、放在 repo 外面。
+- 測試一律用合成資料或內建範例（例：`tests/fixtures/notched-board.dxf` 是程式產生的假板子）；要讀真實資料的段落一律做成「有檔才跑」
+  （例：`tests/stamped-defaults.test.js` [G]、`tests/widen.test.js` 的 `FDD_FILE`）。
+- 移出 repo 不等於從 git 歷史消失：舊的 commit 裡還看得到。
 
 ## 軟體版本戳記是「自動」的，不要手改 ⚠️
 
