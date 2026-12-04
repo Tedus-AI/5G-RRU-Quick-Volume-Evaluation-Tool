@@ -1,7 +1,8 @@
 /* 產生測試用的合成 DXF（不是公司資料）：node tests/fixtures/make-notched-board.js
  * PCB 寬 250（x）× 長 350（y），左下角在 (100, 50)，I/O 端在下（y＝50）。
  * 四個角被螺絲孔閃避吃掉（凹進去的 1/4 圓，r 8），兩條長邊中間各一個半圓缺口（r 6）—— 跟使用者實際的板子一樣，角上沒有線可以點。
- * PA 絲印 20 × 10 × 4 顆：中心高度 252.1、從散熱器側看的橫向 34.25／94.75／155.25／215.75。 */
+ * PA 絲印 20 × 10 × 4 顆：中心高度 252.1、從散熱器側看的橫向 34.25／94.75／155.25／215.75。
+ * PCB 鎖附孔 8 個（Ø3.3＋焊盤 Ø6.5）、干擾的小孔 Ø2.0 × 2（④ 螺絲孔與缺口用）。 */
 'use strict';
 const fs = require('fs'), path = require('path');
 const X0 = 100, Y0 = 50, W = 250, L = 350, RC = 8, RM = 6, YM = Y0 + L / 2;
@@ -31,14 +32,19 @@ rect('0', X0 + W / 2, YT - 57, W - 8, 106); [1, 2, 3].forEach(i => line('0', X0 
 });
 // 一顆 FPGA（數位區）
 rect('PG_SILKSCREEN_TOP', X0 + 120, Y0 + 90, 35, 35);
+// PCB 鎖附孔（④ 螺絲孔與缺口）：鑽孔 Ø3.3（DRILL）＋焊盤 Ø6.5（PIN_TOP，同心）；[橫向 w, 高度 h]
+const HOLES = [[8, 240], [64.5, 240], [125, 240], [185.5, 240], [242, 240], [12, 12], [238, 12], [125, 120]];
+HOLES.forEach(([w, h]) => { circle('DRILL', X0 + w, Y0 + h, 1.65); circle('PIN_TOP', X0 + w, Y0 + h, 3.25); });
+// 干擾：Ø2.0 的小孔（不是鎖附孔，預設不採用）
+[[60, 60], [190, 60]].forEach(([w, h]) => circle('DRILL', X0 + w, Y0 + h, 1));
 ents.push(['POINT', 'Defpoints', [10, 0], [20, 0]]);
 
-const layers = ['0', O, '00-SCRW', 'PG_SILKSCREEN_TOP', 'PIN_TOP', 'Defpoints'];
+const layers = ['0', O, '00-SCRW', 'PG_SILKSCREEN_TOP', 'PIN_TOP', 'Defpoints', 'DRILL'];
 const out = [];
 const put = (c, v) => out.push(String(c), String(v));
 put(0, 'SECTION'); put(2, 'HEADER'); put(9, '$ACADVER'); put(1, 'AC1009'); put(9, '$INSUNITS'); put(70, 4); put(0, 'ENDSEC');
 put(0, 'SECTION'); put(2, 'TABLES'); put(0, 'TABLE'); put(2, 'LAYER'); put(70, layers.length);
-layers.forEach((n, i) => { put(0, 'LAYER'); put(2, n); put(70, 0); put(62, [7, 2, 5, 3, 1, 8][i]); put(6, 'CONTINUOUS'); });
+layers.forEach((n, i) => { put(0, 'LAYER'); put(2, n); put(70, 0); put(62, [7, 2, 5, 3, 1, 8, 4][i]); put(6, 'CONTINUOUS'); });
 put(0, 'ENDTAB'); put(0, 'ENDSEC');
 put(0, 'SECTION'); put(2, 'ENTITIES');
 ents.forEach(([t, layer, ...gs]) => { put(0, t); put(8, layer); gs.forEach(([c, v]) => put(c, v)); });

@@ -24,7 +24,8 @@
   "projects": {
     "<project_id>": {
       // 5G-RRU 寫: meta, project_name, global_params, rf_data, digital_data, pwr_data,
-      //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置，見「📐 機構圖定位」）,
+      //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
+      //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
       //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN；熱網路工具 06 唯讀，見「鰭片係數與設計結果」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
       //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize），永遠不寫
@@ -44,9 +45,11 @@
   },
   "feedback_items":  { ... },   // AI-Thermal Tab5
   "kcp_layouts":     { "<project_id>": { v, drawings: { TOP|BOTTOM: { name, size, hash, path, side, mode, pts, off } },
-                                         picks: [{ cid, name, slot, p, src }], applied: { at, rows: { <cid>: { h, w, l } } }, at, by } },
+                                         picks: [{ cid, name, slot, p, src }], applied: { at, rows: { <cid>: { h, w, l } }, mech?: { holes, notches } },
+                                         mech?: { slot, holes: [{ p, ru, rgu, on, src, layers }], notches: [{ p, ru, on, src, layer }] }, at, by } },
                                 // 📐 機構圖定位的工作紀錄（只有本工具寫；AI-Thermal 整檔寫回時原樣保留，2026-12-02 讀它的 graphDb 確認過）。
-                                // 圖面檔本身不在這裡：gzip 後存 SharePoint 的 ToolDatabase/KCP/<project_id>/，path 只記路徑
+                                // 圖面檔本身不在這裡：gzip 後存 SharePoint 的 ToolDatabase/KCP/<project_id>/，path 只記路徑。
+                                // mech＝④ 找到的螺絲孔與缺口（圖面座標 p、圖面單位的半徑 ru；on＝有沒有採用），重開時還原勾選
   "tim_library":     { "<id>": { model, timType, k, thickness, gapThickness, gapUnlock,
                                  vendor, note, at, by, updatedAt, updatedBy,
                                  src?, srcId? } },   // src='tim-manager'＋srcId＝TIM 管理工具的材料 id（連結時才有）
@@ -823,7 +826,7 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   - 3D 頁不在畫面上時 `renderTab3` 只標 `tab3Stale`，切過去才重建（3D 重建要花時間）；同一個專案重算後保留視角與選取。
   - 擋下計算／DRC 不通過：`#tab3-msg` 顯示跟其他頁同一份 `calcGateHtml`，3D 收起來。
 - **3D 頁的調整＝專案欄位 `layout3d`**（專案層級，只有本工具寫；AI-Thermal 原樣保留、不讀）：
-  `{ posW: {_cid: [每顆橫向 mm（元件中心距 PCB 左緣）或 null＝自動]}, posL: {_cid: [每顆長度位置 mm 或 null]}（📐 機構圖定位寫，3D 只讀，見該節）, turn: {_cid: [每顆 0／90]}, io: [{id, type, pos, y?}], ant: [{id, type, pos}], shd: {on, roof, wall, rim, fmax}, pair: false, cut: {x, len, wid?} }`
+  `{ posW: {_cid: [每顆橫向 mm（元件中心距 PCB 左緣）或 null＝自動]}, posL: {_cid: [每顆長度位置 mm 或 null]}（📐 機構圖定位寫，3D 只讀，見該節）, mech: {holes: [[h, w, 孔徑, 焊盤外徑]], notches: [[h, w, R]], file, at}（📐 ④ 寫，3D 只讀，見該節）, turn: {_cid: [每顆 0／90]}, io: [{id, type, pos, y?}], ant: [{id, type, pos}], shd: {on, roof, wall, rim, fmax}, pair: false, cut: {x, len, wid?} }`
   （`pair` 只有「通道配對」關掉時才寫 `false`，開著＝沒有這個 key；`l3dHas` 把 `pair:false` 算成有調整；`cut`＝鰭片截斷，關掉＝沒有這個 key，見上方「鰭片截斷」）
   - `turn`＝**跟預設方向差 90°**（見下方「元件預設轉向」）。舊版存的是 `rot`（絕對角度，0＝原方向、一列裡沒動過的也補 0）：
     `l3dToEdit` 照樣讀進來，檢視器 `update()` 時 `migrateRot` 轉成 `turn` —— Final PA／Driver 的舊 `rot` 一律回到新預設（舊的 90＝現在的預設、
@@ -857,6 +860,8 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   屏蔽罩頂板 2.5／隔牆 2／外框 3 mm（格子怎麼切見下一段）；分模面螺絲（M3）在牆內往內凸成螺絲柱、
   防水膠條繞孔走（Ω 形）、PCB／屏蔽罩外框與頂板／濾波器上蓋在螺絲柱處缺口、螺絲從濾波器背面鎖進 HSK 牙孔，
   自動避開接頭、靠板邊的元件、PCB 鎖附孔（＝屏蔽罩螺絲）、接到外框的屏蔽罩牆（碰到元件 → 元件分頁提醒）；
+  **有 `layout3d.mech`（📐 ④ 套用過）時改照機構圖**：分模面螺絲＝圖面的板邊缺口（`dwgSpots`，不挪、不避讓，碰到元件／I/O 照樣提醒）、
+  PCB 鎖附孔＝圖面的孔（`holes0`，有屏蔽罩時每一個孔就是一支屏蔽罩螺絲，不再自動放在牆的交點），見「📐 機構圖定位」的 ④；
   **缺口間隙**：PCB 缺口離螺絲柱 `NOTCH_C = 0.5 mm`（`LAY.loops.pcb`）、**屏蔽罩缺口離螺絲柱 `SHD_NOTCH_C = 2 mm`**（使用者定義：至少 2 mm，
   `LAY.loops.shd`／`shdIn`／`fip`；屏蔽罩頂板與外框的外形都用 `shd`，不再跟 PCB 共用外形）。有屏蔽罩時分模面螺絲的避讓範圍＝屏蔽罩缺口＋繞缺口的外框
   （`screwSpots` 的 `Rn`＝螺絲柱＋2＋外框厚）：範例的 SFP（佔板面 50 × 50、貼在角落）因此會被提醒碰到角落螺絲的屏蔽罩缺口 —— 那是真的碰到外框；
@@ -1019,9 +1024,33 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   **橫向「左緣」＝從散熱器（鰭片）側看、I/O 端朝下時的左手邊**（＝3D 的 posW），機構圖多半從濾波器側畫 → 對位時一定要選從哪一面看（不給預設）。
 - `Height(mm)` 與 `_hgt_src` **不必**在 `compMerge.js` 綁成一組：AI-Thermal 一律不寫 `Height(mm)`，`_hgt_src` 它也原樣保留（載入的元件物件照存）。
   兩個 5G RRU 同時改同一顆的高度時，衝突視窗選了手動的高度 → 標記照舊是機構圖的值 → 顯示「與機構圖不同」，這正是實際狀況。
-- 還沒做：AI-Thermal 的 CLAUDE.md schema 表補 `kcp_layouts`、`layout3d.posL`；PDF、DWG。
-- 契約測試：`tests/kcp.test.js`（合成的缺角板子 `tests/fixtures/notched-board.dxf`，36 項：載入、對位、定位、套用、存檔＋gzip 上傳、重開還原、
-  3D 逐顆位置（WebGL）、✂、離線模式）；`tests/kcp-calib.unit.test.js`（對位數學）。
+- **④ 螺絲孔與缺口（2026-12-04，使用者要求）**：抓 PCB 的**鎖附孔**與板邊的**半圓缺口**（閃避外殼牆往內凸的螺絲柱），交給 3D 重畫。
+  **案子中期拿到機構圖才用（可略過）；沒套用＝3D 照自己的規則**（使用者定義，跟 posL 同一個原則）。步驟順序 ①載入 ②對位 ③定位元件 ④螺絲孔與缺口 ⑤套用
+  （DOM 上 ④ 是 `data-step="6"`、⑤ 是 5 —— 為了不動原本的編號與紀錄）。
+  - **找的規則在 `kcp/calib.js`**（純函式、有單元測試）：
+    - `findHoles`：板內的圓（CIRCLE、凸度折線圍成的整圓、攤平成 12 段以上的圓），直徑 `HOLE_D` 1.8～8.5 mm，整個圓在板內（離板邊 0.2 mm）；
+      同心（0.15 mm 內）的併成一個：孔徑＝最小那圈（鑽孔）、`ring`＝最大那圈（焊盤）。`holeGroups` 依孔徑（0.1 mm）分組，
+      **預設只採用 `HOLE_DEF` 2.6～4.6 mm（M2.5～M4 的過孔）**，其他組預設不用、勾一下整組採用。
+    - `findNotches`：板框上的圓弧（ARC 與折線的凸度段；`arcList` 把同圖層、同圓心同半徑、首尾相接的接成一段 —— Allegro 常把一個缺口切成幾段），
+      半徑 `NOTCH_R` 3～20 mm、掃角 ≥ 40°、中點凹進板內 ≥ 0.3 mm 且比圓心更裡面（排除外凸的板角圓角）、兩端離板邊 ≤ 2 mm（排除接地帶之類的同心圓弧）、
+      圓心往內 ≤ R。同一個圓心 0.5 mm 內只留一個：板框圖層優先 → 兩端最貼板邊 → 半徑小的。`notchEdge` 判斷在哪一邊／哪個角（與 3D 的 `dwgSide` 同一套編號）。
+    - `kcp/dxf.js` 的 LWPOLYLINE／POLYLINE 凸度段另外留下 `arcs`（世界座標的圓心、半徑、逆時針 a0→a1；圖塊等比變換才有，鏡像會把角度反過來）。
+  - 畫面：打開 ④ 自動從對位好的圖找（換圖面 → 那張圖的 ④ 清掉）；孔依孔徑分組勾選、缺口逐個勾選；**圖上點記號＝採用／不用、點沒抓到的圓或圓弧＝加進來**
+    （只認畫面上看得到的線：鑽孔、焊盤圖層預設關著）；採用的孔實線、缺口琥珀色虛線圓＋圓心十字。底下寫「3D 目前：自動／照機構圖」＋「清除（3D 回到自動）」（`kcpClearMech`）。
+  - **套用**（⑤，跟元件一起；沒點元件只做 ④ 也可以）：`kcpApply(rows, mech)` → **`layout3d.mech = { holes: [[h, w, 孔徑, 焊盤外徑]], notches: [[h, w, R]], file, at }`**
+    （mm、0.01；h＝距 I/O 端板邊、w＝距左緣，跟 posW 同一套座標）。孔、缺口都不用再套用 → 刪掉 mech（3D 回到自動）。要按「💾 儲存專案」才寫進資料庫。
+    `l3dToEdit`／`l3dFromEdit` 帶著 mech（同 posL）；`kcpDigest` 含 `mech`（勾選改了算未存修改）。
+  - **3D**（`viewer3d.js`，`mechOf` 檢查格式，不對就當沒有）：
+    - 分模面螺絲＝圖面的缺口（`dwgSpots`，`LAY.screws` 每一支帶 `dwg`）：PCB 缺口半徑＝圖面 R（`rN`）、螺絲柱 `rb = max(SC_TAP + 1.5, R − NOTCH_C)`、
+      膠條繞孔半徑跟著縮、屏蔽罩缺口＝`rb + SHD_NOTCH_C`。圓心離牆比螺絲柱半徑遠 → 加大圓角讓螺絲柱接到牆、提醒「螺絲柱離牆」（`far`）；
+      圓心在殼外 → 提醒（`out`）—— 多半是參數控制台的防水邊距跟圖面對不上。`omegaLoop` 的半徑與圓角可以是每一支螺絲各自的（函式）。
+    - PCB 鎖附孔＝圖面的孔（`LAY.holes0`，孔徑＝圖面、焊盤＝圖面）；有屏蔽罩 → 每一個孔就是一支屏蔽罩螺絲（`dwg`，照圖面、不往外框挪；
+      離牆交點 4 mm 內算那個交點的種類，壓在隔牆上的 `wall`，其餘螺絲柱 `post`），**不再自動放在牆的交點**。
+    - 「假設」分頁 ⑦「螺絲孔與板邊缺口」寫出來源與提醒；屏蔽罩分頁、3D PDF 的說明寫「取自機構圖」。
+- 還沒做：AI-Thermal 的 CLAUDE.md schema 表補 `kcp_layouts`、`layout3d.posL`／`mech`；PDF、DWG。
+- 契約測試：`tests/kcp.test.js`（合成的缺角板子 `tests/fixtures/notched-board.dxf`：四角 R8、長邊中間 R6 的缺口、8 個 Ø3.3 鎖附孔＋2 個 Ø2.0 干擾孔；73 項：
+  載入、對位、定位、套用、存檔＋gzip 上傳、重開還原、3D 逐顆位置（WebGL）、✂、離線模式、④ 找孔與缺口／勾選／點圖加入／套用／存檔還原／3D 照圖面／清除／只做 ④）；
+  `tests/kcp-calib.unit.test.js`（對位數學＋找孔、找缺口、DXF 凸度圓弧在旋轉／鏡像圖塊裡的座標）。
 
 ### 限溫對象（`Limit_Ref`：Tj／Tc）與允許溫升基準 ⚠️ 兩個工具共用
 

@@ -4306,7 +4306,10 @@ function renderTab2(){
 // 整理成檢視器要的格式；檢視器不自己算熱。
 // 3D 頁的調整（元件橫向位置、轉向、數位 I/O、天線座、屏蔽罩設定）是專案的一部分：
 //   layout3d＝{ posW:{_cid:[每顆橫向 mm 或 null]}, turn:{_cid:[每顆 0／90＝跟預設方向差 90°]}, io:[…], ant:[…], shd:{…}, pair:false（通道配對關掉才寫）,
-//               cut:{x,len,wid?}（鰭片截斷：中心距底端、沿鰭片長度、跨鰭片寬度；沒有 wid＝全寬） }
+//               cut:{x,len,wid?}（鰭片截斷：中心距底端、沿鰭片長度、跨鰭片寬度；沒有 wid＝全寬）,
+//               posL:{_cid:[…]}（📐 機構圖定位的逐顆長度位置，3D 只讀）,
+//               mech:{holes:[[h,w,孔徑,焊盤外徑]…], notches:[[h,w,半徑]…], file, at}（📐 機構圖定位 ④ 的 PCB 鎖附孔與板邊缺口，3D 只讀；
+//                    沒有＝3D 照自己的規則擺分模面螺絲與 PCB 鎖附孔） }
 //   （Final PA／Driver 預設轉 90°；舊版存的 rot 是絕對角度 → 交給檢視器的 migrateRot 轉成 turn，之後只寫 turn）
 //   → 跟著「💾 儲存專案」寫進共用 DB（專案層級欄位，只有本工具寫；以 _cid 為 key，元件改名不會掉）。
 // 元件相對高度在 3D 上改＝寫回元件設定的 Height(mm) 並重算（跟在元件設定改是同一件事）。
@@ -4322,7 +4325,7 @@ function l3dHas(){return !!layout3d&&Object.keys(layout3d).some(k=>{const v=layo
 function l3dComps(){return ['rf','digital','pwr'].flatMap(cat=>(components[cat]||[]).filter(c=>c&&c.Component));}
 // layout3d（以 _cid 為 key）→ 檢視器的編輯狀態（以元件名稱為 key；同名的以第一顆為準）
 function l3dToEdit(L){
-  const E={posW:{},posL:{},hgt:{},turn:{},rot:{},io:null,ant:null,shd:{},cut:null};
+  const E={posW:{},posL:{},hgt:{},turn:{},rot:{},io:null,ant:null,shd:{},cut:null,mech:null};
   if(!L)return E;
   l3dComps().forEach(c=>{
     const id=c._cid,n=String(c.Component);if(!id)return;
@@ -4336,6 +4339,7 @@ function l3dToEdit(L){
   if(L.cut&&typeof L.cut==='object')E.cut=CompMerge.clone(L.cut);   // 鰭片截斷（空氣層）
   if(L.shd&&typeof L.shd==='object')E.shd=CompMerge.clone(L.shd);
   if(L.pair===false)E.pair=false;   // 通道配對（FDD）關掉：3D 的 RF 元件照舊排法（預設開，開著不寫）
+  if(kcpMechHas(L.mech))E.mech=CompMerge.clone(L.mech);   // 機構圖的螺絲孔與缺口（3D 只讀）
   return E;
 }
 // 檢視器的編輯狀態 → layout3d；已經刪掉的元件的調整不留
@@ -4351,6 +4355,7 @@ function l3dFromEdit(E){
   if(E.shd&&Object.keys(E.shd).length)L.shd=CompMerge.clone(E.shd);
   if(E.pair===false)L.pair=false;
   if(E.cut&&typeof E.cut==='object'&&typeof E.cut.len==='number')L.cut=CompMerge.clone(E.cut);
+  if(kcpMechHas(E.mech))L.mech=CompMerge.clone(E.mech);   // ⚠ 一定要帶著（同 posL）：沒寫的話在 3D 改任何東西都會把機構圖的螺絲孔與缺口丟掉
   return Object.keys(L).length?L:null;
 }
 // 檢視器每存一次調整就交過來（saveEdit）：元件相對高度寫回元件設定 → 重算；其餘轉成 layout3d
@@ -4470,7 +4475,8 @@ window.addEventListener('rru3d-ready',()=>{tab3Stale=true;if(tab3Active())render
 // =====================================================
 // 📐 機構圖定位（kcp/：dxf.js、calib.js、kcp.js、kcp.css）—— 外掛分頁，做法同 3D 模擬視圖
 // 打開這一頁才載入模組。模組讀目前專案的元件；按「套用到 5G RRU」時交回：
-//   元件相對高度 Height(mm)＝同一列最高那顆（溫度偏保守）、每顆橫向 layout3d.posW、同一列高度差 > 2 mm 時每顆的長度位置 layout3d.posL
+//   元件相對高度 Height(mm)＝同一列最高那顆（溫度偏保守）、每顆橫向 layout3d.posW、同一列高度差 > 2 mm 時每顆的長度位置 layout3d.posL、
+//   ④ 螺絲孔與缺口（案子中期拿到機構圖才有）→ layout3d.mech（PCB 鎖附孔、板邊缺口＝外殼螺絲柱；3D 有它就照圖面，沒有照自己的規則）
 //   → 這裡寫進元件與 layout3d、重算；要按「💾 儲存專案」才寫進資料庫（跟在元件設定改高度一樣）。
 // 定位工作紀錄（用哪張圖、對位、每顆點在圖上的座標、上次套用的值）存在共用 DB 的頂層 collection kcp_layouts[專案 id]；
 // 圖面檔 gzip 壓縮後存 SharePoint 的 ToolDatabase/KCP/<專案 id>/（同 AI-Thermal 規格書），紀錄裡只記路徑。
@@ -4487,7 +4493,7 @@ function tab5Active(){const t=document.getElementById('tab5');return !!(t&&t.cla
 function kcpDigest(r){
   if(!r)return null;
   const d={};Object.keys(r.drawings||{}).sort().forEach(k=>{const x=r.drawings[k]||{};d[k]={n:x.name,h:x.hash,s:x.side,m:x.mode,p:x.pts,o:x.off};});
-  return CompMerge.canon({d,p:r.picks||[],a:r.applied||null});
+  return CompMerge.canon({d,p:r.picks||[],a:r.applied||null,m:r.mech||null});
 }
 function kcpLoadModule(){
   if(window.KCPmod)return Promise.resolve();
@@ -4507,15 +4513,20 @@ function kcpRows(){
   }));
   return out;
 }
+/* layout3d.mech 有沒有內容（孔或缺口至少一個） */
+function kcpMechHas(m){return !!m&&typeof m==='object'&&((Array.isArray(m.holes)&&m.holes.length>0)||(Array.isArray(m.notches)&&m.notches.length>0));}
 function kcpData(){
+  const m=layout3d&&layout3d.mech;
   return {session:kcpSession,projectId:currentProjectId||null,projectName:projectNameGet()||'（未命名）',L:_num(G.L_pcb),W:_num(G.W_pcb),rows:kcpRows(),
-    record:kcpRecord?CompMerge.clone(kcpRecord):null};
+    record:kcpRecord?CompMerge.clone(kcpRecord):null,
+    mech3d:kcpMechHas(m)?{holes:(m.holes||[]).length,notches:(m.notches||[]).length,file:m.file||'',at:m.at||''}:null};   // 3D 目前用的螺絲孔與缺口（④ 顯示、清除用）
 }
 const kcpHost={
   isActive:()=>tab5Active(),
   onRecord(rec){kcpRecord=rec;},                       // 點位、對位、圖層有變 → 記下來（存檔時寫）
   onFile(slot,f){kcpFiles[slot]=f;},                   // 新開的圖面 → 存檔時壓縮上傳
-  onApply(rows){return kcpApply(rows);},
+  onApply(rows,mech){return kcpApply(rows,mech);},
+  onClearMech(){return kcpClearMech();},
   fetchDrawing:p=>kcpFetchDrawing(p),
 };
 function kcpFit(){const el=document.getElementById('tab5-kcp');if(!el||!tab5Active())return;const top=el.getBoundingClientRect().top;el.style.height=Math.max(540,Math.round(window.innerHeight-Math.max(top,0)-16))+'px';}
@@ -4529,8 +4540,9 @@ function renderTab5(force){
   }).catch(e=>{msg.innerHTML='<div class="alert alert-danger">⚠️ 機構圖定位模組載入失敗：'+_vEsc(e.message||String(e))+'</div>';msg.hidden=false;box.hidden=true;});
 }
 window.addEventListener('resize',()=>{if(tab5Active()&&kcpApi){kcpFit();kcpApi.resize();}});
-/* 套用：寫進元件（Height(mm)、_hgt_src）與 layout3d（posW、posL）→ 重算。回傳給模組顯示的說明 */
-function kcpApply(rows){
+/* 套用：寫進元件（Height(mm)、_hgt_src）與 layout3d（posW、posL、mech）→ 重算。回傳給模組顯示的說明。
+   mech：undefined＝這次沒做 ④（3D 的螺絲照舊）；有值＝換成機構圖的（孔、缺口都不用＝刪掉 → 3D 回到自動） */
+function kcpApply(rows,mech){
   ['rf','digital','pwr'].forEach(cat=>CompMerge.ensureCids(components[cat]));   // layout3d 以 _cid 為 key
   const all=l3dComps(),L=layout3d?CompMerge.clone(layout3d):{},at=new Date().toISOString();
   L.posW=L.posW||{};L.posL=L.posL||{};
@@ -4547,10 +4559,25 @@ function kcpApply(rows){
   });
   if(!Object.keys(L.posL).length)delete L.posL;
   if(!Object.keys(L.posW).length)delete L.posW;
+  let mTxt='';
+  if(mech&&typeof mech==='object'){
+    const num=a=>Array.isArray(a)&&a.every(v=>typeof v==='number'&&isFinite(v));
+    const holes=(mech.holes||[]).filter(a=>num(a)&&a.length>=3&&a[2]>0).map(a=>a.slice(0,4)),notches=(mech.notches||[]).filter(a=>num(a)&&a.length>=3&&a[2]>0).map(a=>a.slice(0,3));
+    if(holes.length||notches.length){L.mech={holes,notches,file:String(mech.file||''),at};mTxt='、3D 的螺絲孔與缺口（PCB 鎖附孔 '+holes.length+'、板邊缺口 '+notches.length+'）';}
+    else if(L.mech){delete L.mech;mTxt='、3D 的螺絲孔與缺口回到自動';}
+  }
   layout3d=Object.keys(L).length?L:null;
   recalc();
-  return '已套用：'+rows.length+' 列的元件相對高度（'+nH+' 列有變）、'+nW+' 顆的 3D 橫向'+(nL?'、'+nL+' 列每顆各自的高度（3D 用）':'')+
+  return '已套用：'+(rows.length?rows.length+' 列的元件相對高度（'+nH+' 列有變）、'+nW+' 顆的 3D 橫向'+(nL?'、'+nL+' 列每顆各自的高度（3D 用）':''):'元件位置沒有變')+mTxt+
     (miss.length?'；找不到：'+miss.join('、'):'')+'。按「💾 儲存專案」才會寫進資料庫。';
+}
+/* ④ 的「清除（3D 回到自動）」：拿掉 layout3d.mech → 3D 的分模面螺絲、PCB 缺口與鎖附孔照自己的規則 */
+function kcpClearMech(){
+  if(!layout3d||!layout3d.mech)return '3D 本來就是自動的';
+  if(!confirm('清除 3D 的螺絲孔與缺口？\n3D 的分模面螺絲、PCB 缺口與鎖附孔回到自動規則（要按「💾 儲存專案」才寫進資料庫）。'))return '';
+  delete layout3d.mech;if(!l3dHas())layout3d=null;
+  recalc();
+  return '3D 的螺絲孔與缺口已回到自動。按「💾 儲存專案」才會寫進資料庫。';
 }
 function kcpHLockHtml(row,cat,i){
   const pl=kcpPosLOf(row),hs=pl.filter(v=>typeof v==='number'),h=_num(row['Height(mm)']);
