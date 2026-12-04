@@ -9,7 +9,8 @@
  *   {k:'L', layer, c, x1,y1,x2,y2}                線段
  *   {k:'A', layer, c, cx,cy,r,a0,a1}              圓弧（弧度，由 a0 逆時針到 a1）
  *   {k:'C', layer, c, cx,cy,r}                    圓
- *   {k:'P', layer, c, pts:[[x,y]…], closed}       折線（凸度、橢圓、雲形線都先攤平成折線）
+ *   {k:'P', layer, c, pts:[[x,y]…], closed, arcs?} 折線（凸度、橢圓、雲形線都先攤平成折線）；
+                                                 arcs＝凸度段原本的圓弧 [{cx,cy,r,a0,a1}]（世界座標，找板邊缺口、圓孔用；非等比變換時沒有）
  *   {k:'T', layer, c, x,y,h,rot,s}                文字（只畫、不吸附）
  *   {k:'X', layer, c, x,y}                        點
  * c ＝ ACI 色號（已解出 BYLAYER／BYBLOCK）。
@@ -127,7 +128,7 @@
   const ap = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 
   /* 凸度（bulge）折線段攤平 */
-  function bulgeSeg(out, x1, y1, x2, y2, b) {
+  function bulgeSeg(out, x1, y1, x2, y2, b, arcs) {
     if (!b) { out.push([x2, y2]); return; }
     const th = 4 * Math.atan(b), dx = x2 - x1, dy = y2 - y1, chord = Math.hypot(dx, dy);
     if (chord < 1e-12) { out.push([x2, y2]); return; }
@@ -139,6 +140,7 @@
     const rr = Math.abs(r);
     for (let k = 1; k <= n; k++) { const a = a0 + th * k / n; out.push([cx + rr * Math.cos(a), cy + rr * Math.sin(a)]); }
     out[out.length - 1] = [x2, y2];
+    if (arcs) arcs.push(th > 0 ? [cx, cy, rr, a0, a0 + th] : [cx, cy, rr, a0 + th, a0]);   // 逆時針：a0 → a1
   }
   function arcPts(cx, cy, r, a0, a1, step = Math.PI / 32) {
     let sweep = a1 - a0; while (sweep <= 0) sweep += TAU;
@@ -167,6 +169,22 @@
       const W = (x, y) => ap(M, x, y);
       const det = M[0] * M[3] - M[1] * M[2], sxy = Math.sqrt(Math.abs(det));
       const uniform = Math.abs(Math.hypot(M[0], M[1]) - Math.hypot(M[2], M[3])) < 1e-9 * Math.max(1, sxy) && Math.abs(M[0] * M[2] + M[1] * M[3]) < 1e-9 * Math.max(1, sxy * sxy);
+      // 折線凸度段的圓弧（OCS）→ 世界座標；算法同 ARC（鏡像 → 角度反過來、等比變換才保得住圓）
+      const arcsW = list => {
+        if (!list.length || !uniform) return null;
+        const rot = Math.atan2(M[1], M[0]), mir = det < 0;
+        return list.map(([cx, cy, r, a0, a1]) => {
+          [cx, cy] = ocs(cx, cy);
+          if (flipX) { const b0 = Math.PI - a1, b1 = Math.PI - a0; a0 = b0; a1 = b1; }
+          const [wx, wy] = W(cx, cy); let w0 = a0, w1 = a1;
+          if (mir) { w0 = -a1; w1 = -a0; }
+          return { cx: wx, cy: wy, r: r * sxy, a0: w0 + rot, a1: w1 + rot };
+        });
+      };
+      const polyOut = (vs, closed) => {
+        const arcs = [], pts = polyPts(vs, closed, arcs).map(([x, y]) => W(...ocs(x, y))), aw = arcsW(arcs);
+        const o = { k: 'P', layer, c, pts, closed }; if (aw) o.arcs = aw; out.push(o);
+      };
       if (t === 'LINE') {
         const [x1, y1] = W(gn(e, 10), gn(e, 20)), [x2, y2] = W(gn(e, 11), gn(e, 21));
         out.push({ k: 'L', layer, c, x1, y1, x2, y2 });
@@ -193,11 +211,11 @@
           else if (k === 42 && cur) cur.b = num(v);
         }
         const closed = !!(gn(e, 70) & 1);
-        if (vs.length) out.push({ k: 'P', layer, c, pts: polyPts(vs, closed).map(([x, y]) => W(...ocs(x, y))), closed });
+        if (vs.length) polyOut(vs, closed);
       } else if (t === 'POLYLINE') {
         const vs = (e._verts || []).map(v => ({ x: gn(v, 10), y: gn(v, 20), b: gn(v, 42) }));
         const closed = !!(gn(e, 70) & 1);
-        if (vs.length) out.push({ k: 'P', layer, c, pts: polyPts(vs, closed).map(([x, y]) => W(...ocs(x, y))), closed });
+        if (vs.length) polyOut(vs, closed);
       } else if (t === 'ELLIPSE') {
         const cx = gn(e, 10), cy = gn(e, 20), mx = gn(e, 11), my = gn(e, 21), ratio = gn(e, 40, 1);
         let s0 = gn(e, 41, 0), s1 = gn(e, 42, TAU); if (s1 <= s0) s1 += TAU;
@@ -256,10 +274,10 @@
     out._att = true;
     return out;
   }
-  function polyPts(vs, closed) {
+  function polyPts(vs, closed, arcs) {
     const out = [[vs[0].x, vs[0].y]];
-    for (let i = 1; i < vs.length; i++) bulgeSeg(out, vs[i - 1].x, vs[i - 1].y, vs[i].x, vs[i].y, vs[i - 1].b);
-    if (closed && vs.length > 1) bulgeSeg(out, vs[vs.length - 1].x, vs[vs.length - 1].y, vs[0].x, vs[0].y, vs[vs.length - 1].b);
+    for (let i = 1; i < vs.length; i++) bulgeSeg(out, vs[i - 1].x, vs[i - 1].y, vs[i].x, vs[i].y, vs[i - 1].b, arcs);
+    if (closed && vs.length > 1) bulgeSeg(out, vs[vs.length - 1].x, vs[vs.length - 1].y, vs[0].x, vs[0].y, vs[vs.length - 1].b, arcs);
     return out;
   }
 

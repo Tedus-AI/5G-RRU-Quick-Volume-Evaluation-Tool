@@ -1,5 +1,7 @@
 /* kcp/kcp.js — 📐 機構圖定位（5G RRU 的外掛分頁；原本的獨立工具 Key-Component-Positioning-Tool 搬進來）
- * 流程：① 載入圖面（DXF）→ ② 對位 → ③ 定位元件 → ④ 套用到 5G RRU
+ * 流程：① 載入圖面（DXF）→ ② 對位 → ③ 定位元件 → ④ 螺絲孔與缺口（可略過）→ ⑤ 套用到 5G RRU
+ * ④ 是案子中期拿到機構圖才用：PCB 鎖附孔與板邊缺口（閃避外殼牆的螺絲柱）交給 3D 重畫；沒套用＝3D 照自己的規則。
+ *   內部的步驟編號：④ 是 data-step="6"（後加的，⑤ 套用仍是 5，測試與既有程式不用改）
  * 做法同 3D 模擬視圖（viewer3d.js）：5G RRU 把目前專案交給本模組（KCPmod.mount → api.update），
  * 本模組改好的位置交回 5G RRU（HOST.onApply），由 5G RRU 原本的「💾 儲存專案」寫進資料庫；
  * 圖面檔（HOST.onFile）與定位工作紀錄（HOST.onRecord）也交給 5G RRU，存檔時一起存。
@@ -13,7 +15,8 @@
   <button type="button" data-step="2"><i>1</i>載入圖面</button>
   <button type="button" data-step="3"><i>2</i>對位</button>
   <button type="button" data-step="4"><i>3</i>定位元件</button>
-  <button type="button" data-step="5"><i>4</i>套用到 5G RRU</button>
+  <button type="button" data-step="6"><i>4</i>螺絲孔與缺口</button>
+  <button type="button" data-step="5"><i>5</i>套用到 5G RRU</button>
   <span class="bar-note" id="proj-line"></span>
 </nav>
 <div class="shell">
@@ -62,15 +65,30 @@
       <div id="cand" class="card cand" hidden></div>
       <div id="side-warn" class="card warn" hidden></div>
       <div class="rows" id="rows"></div>
+      <div class="next"><button type="button" class="btn primary" data-go="6">下一步：螺絲孔與缺口 →</button></div>
+    </section>
+
+    <section class="panel" data-panel="6" hidden>
+      <h2>④ 螺絲孔與缺口 <span class="cnt" id="mech-cnt"></span></h2>
+      <p class="hint">案子中期拿到機構圖才用（可略過）：抓 PCB 的<b>鎖附孔</b>與板邊的<b>半圓缺口</b>（閃避外殼牆往內凸的螺絲柱），交給 3D 重畫。沒套用＝3D 照自己的規則。</p>
+      <div id="mech-src" class="card"></div>
+      <h3>PCB 鎖附孔 <span class="cnt" id="mh-cnt"></span></h3>
+      <ul class="mlist" id="mh-groups"></ul>
+      <h3>板邊缺口（外殼螺絲柱） <span class="cnt" id="mn-cnt"></span></h3>
+      <ul class="mlist" id="mn-list"></ul>
+      <p class="hint">在圖上點記號＝採用／不用；點沒抓到的圓或圓弧＝加進來（只認畫面上看得到的線：鑽孔、焊盤圖層預設關著，要點的話先在 ① 打開）。</p>
+      <div class="btn-row tight"><button type="button" class="btn sm" id="mech-redo">重新找</button><button type="button" class="btn sm" id="mech-none">全部不用</button></div>
+      <div id="mech-3d" class="card"></div>
       <div class="next"><button type="button" class="btn primary" data-go="5">下一步：套用到 5G RRU →</button></div>
     </section>
 
     <section class="panel" data-panel="5" hidden>
-      <h2>④ 套用到 5G RRU</h2>
+      <h2>⑤ 套用到 5G RRU</h2>
       <p class="hint">「元件相對高度」＝這一列裡<b>最高</b>那顆（溫度計算用、偏保守）；同一列高度差超過 2 mm 時，每顆的位置另外交給 3D。</p>
       <div class="btn-row col">
         <button type="button" class="btn primary" id="apply">套用到 5G RRU</button>
       </div>
+      <p class="hint" id="apply-mech"></p>
       <p class="hint">套用後到「📝 元件設定」與「🧊 3D 模擬視圖」看結果。要按「💾 儲存專案」才會寫進資料庫（圖面與對位紀錄一起存）。</p>
       <div class="btn-row col">
         <button type="button" class="btn" id="exp-copy">複製表格（可貼到 Excel）</button>
@@ -129,6 +147,7 @@
     sel: { row: null, pick: null }, undo: [], redo: [],
     hover: null, hoverIdx: 0, hoverList: [], cand: null, snapV: null,
     drag: null, zoomBox: false, space: false, alt: false, mouse: null,
+    mech: null, mechHover: null, mechHi: null,   // ④ 螺絲孔與缺口：{ slot, holes:[{id,p,ru,rgu,on,src,layers}], notches:[{id,p,ru,on,src,layer}] }（p、ru＝圖面座標與半徑）
   };
   function newSlot(id) {
     return { id, file: '', dxf: null, prims: null, ext: null, layers: [], vis: {}, groups: [], points: [], texts: [], loops: [], lgrid: null,
@@ -203,6 +222,7 @@
       else {
         if (pend) toast('跟上次的圖不是同一個檔：這張圖上次的點位已清掉，請重新對位、定位', true);
         S.picks = S.picks.filter(p => p.slot !== sl.id); S.undo = []; S.redo = [];
+        if (S.mech && S.mech.slot === sl.id) S.mech = null;   // 螺絲孔與缺口也是這張圖上的
       }
       if (!(same && pend.path) && HOST.onFile) HOST.onFile(sl.id, { name: file.name, size: buf.byteLength, hash, bytes: buf });   // 要上傳的新圖
       emitRecord(); renderAll();
@@ -406,6 +426,7 @@
         label(X + 12, Y - 12, (isSel ? r.name.slice(0, 18) + ' ' : '') + '#' + n, isSel ? o.lab : col, o.labBg, 'left', 11);
       });
     }
+    mechOverlay(sl);
     // 拖框
     if (S.drag && S.drag.box) { const d = S.drag; ctx.setLineDash([4, 3]); ctx.strokeStyle = o.box; ctx.lineWidth = 1.5; ctx.strokeRect(Math.min(d.x0, d.x), Math.min(d.y0, d.y), Math.abs(d.x - d.x0), Math.abs(d.y - d.y0)); ctx.setLineDash([]); }
   }
@@ -437,7 +458,7 @@
     if (fresh) {
       S.session = data.session;
       S.slots = { TOP: newSlot('TOP'), BOTTOM: newSlot('BOTTOM') }; S.slot = 'TOP';
-      S.picks = []; S.undo = []; S.redo = []; S.sel = { row: null, pick: null }; S.cand = null; S.hover = null;
+      S.picks = []; S.undo = []; S.redo = []; S.sel = { row: null, pick: null }; S.cand = null; S.hover = null; S.mech = null; S.mechHover = null;
       S.record = data.record ? JSON.parse(JSON.stringify(data.record)) : null;
       goStep(2);
       restoreFromRecord(data.session);
@@ -458,6 +479,7 @@
       const r = S.rows.find(x => pk.cid && x.cid === pk.cid) || S.rows.find(x => x.name === pk.name);
       return r && Array.isArray(pk.p) ? { id: 'p' + (S.seq++), row: r.id, slot: pk.slot, p: pk.p.slice(), src: pk.src || 'point' } : null;
     }).filter(Boolean);
+    S.mech = mechFromRecord(rec.mech);
     for (const k of SLOTS) {
       const d = (rec.drawings || {})[k]; if (!d) continue;
       const sl = S.slots[k];
@@ -502,7 +524,18 @@
         pts: (c.pts || []).map(q => [r4(q[0]), r4(q[1])]), off: sl.meta ? sl.layers.filter(l => !sl.vis[l.name]).map(l => l.name) : (m.off || null) };
     });
     const picks = S.picks.map(p => { const r = rowById(p.row); return r ? { cid: r.cid, name: r.name, slot: p.slot, p: [r4(p.p[0]), r4(p.p[1])], src: p.src } : null; }).filter(Boolean);
-    return { v: 1, drawings, picks, applied: applied || prev.applied || null };
+    const rec = { v: 1, drawings, picks, applied: applied || prev.applied || null };
+    if (S.mech) rec.mech = { slot: S.mech.slot,
+      holes: S.mech.holes.map(h => ({ p: [r4(h.p[0]), r4(h.p[1])], ru: r4(h.ru), rgu: r4(h.rgu || h.ru), on: !!h.on, src: h.src, layers: h.layers || [] })),
+      notches: S.mech.notches.map(n => ({ p: [r4(n.p[0]), r4(n.p[1])], ru: r4(n.ru), on: !!n.on, src: n.src, layer: n.layer || '' })) };
+    return rec;
+  }
+  function mechFromRecord(m) {
+    if (!m || !SLOTS.includes(m.slot)) return null;
+    const ok = x => x && Array.isArray(x.p) && x.p.length === 2 && x.ru > 0;
+    return { slot: m.slot,
+      holes: (m.holes || []).filter(ok).map(h => ({ id: 'm' + (S.seq++), p: h.p.slice(), ru: +h.ru, rgu: +(h.rgu || h.ru), on: !!h.on, src: h.src || 'auto', layers: h.layers || [] })),
+      notches: (m.notches || []).filter(ok).map(n => ({ id: 'm' + (S.seq++), p: n.p.slice(), ru: +n.ru, on: !!n.on, src: n.src || 'auto', layer: n.layer || '' })) };
   }
   function emitRecord(applied) {
     if (S.restoring) return;
@@ -511,18 +544,180 @@
   }
   /* 套用到 5G RRU：每一列的元件相對高度（最高那顆）、每顆橫向、高度差 > 2 mm 時每顆的長度位置 */
   function applyTo5G() {
-    const rs = resultRows().filter(x => x.ps.length);
-    if (!rs.length) return toast('還沒點任何元件', true);
+    const rs = resultRows().filter(x => x.ps.length), mp = mechPayload();
+    if (!rs.length && !mp) return toast('還沒點任何元件', true);
     const payload = rs.map(({ r, ps, s }) => {
       const posW = Array(r.qty).fill(null), posL = s.perInstance ? Array(r.qty).fill(null) : null;
       ps.slice(0, r.qty).forEach((x, i) => { posW[i] = rd1(x.q.w); if (posL) posL[i] = rd1(x.q.h); });
       return { cid: r.cid, name: r.name, height: rd1(s.height), posW, posL, placed: ps.length, qty: r.qty,
         files: [...new Set(ps.map(x => (S.slots[x.p.slot].meta || {}).name).filter(Boolean))] };
     });
-    const msg = HOST.onApply ? HOST.onApply(payload) : '';
-    emitRecord({ at: new Date().toISOString(), rows: Object.fromEntries(payload.filter(p => p.cid).map(p => [p.cid, { h: p.height, w: p.posW, l: p.posL }])) });
+    const msg = HOST.onApply ? HOST.onApply(payload, mp || undefined) : '';
+    const applied = { at: new Date().toISOString(), rows: Object.fromEntries(payload.filter(p => p.cid).map(p => [p.cid, { h: p.height, w: p.posW, l: p.posL }])) };
+    if (mp) applied.mech = { holes: mp.holes.length, notches: mp.notches.length };
+    else if (S.record && S.record.applied && S.record.applied.mech) applied.mech = S.record.applied.mech;
+    emitRecord(applied);
     toast(msg || '已套用到 5G RRU');
     renderAll();
+  }
+
+
+  /* ─────────── ④ 螺絲孔與缺口（機構圖 → 3D）───────────
+     PCB 鎖附孔：板內的圓，依孔徑分組（預設採用 M2.5～M4 的過孔）；板邊缺口：板框上凹進板內的圓弧＝外殼牆往內凸的螺絲柱。
+     找的規則在 calib.js（findHoles／findNotches，有單元測試）；這裡只管哪些採用、畫在圖上、交給 5G RRU。
+     座標跟元件一樣走 Calib.toPcb（高度＝距 I/O 端板邊、橫向＝距左緣），3D 用同一套。 */
+  const EDGE_N = ['左邊', '遠端', '右邊', 'I/O 端'], CORNER_N = ['I/O 端左角', '遠端左角', '遠端右角', 'I/O 端右角'];
+  const mechSl = () => (S.mech ? S.slots[S.mech.slot] : null);
+  const mechCal = () => { const sl = mechSl(); return sl && sl.cal ? sl.cal : null; };
+  const holeD = (h, cal) => 2 * h.ru * cal.s, holeRing = (h, cal) => 2 * (h.rgu || h.ru) * cal.s;
+  function mechDetect(sid) {
+    const sl = S.slots[sid]; if (!sl || !sl.cal) return false;
+    const cal = sl.cal, s = cal.s;
+    const holes = Calib.findHoles(sl.prims, cal), defK = new Set(Calib.holeGroups(holes).filter(g => g.def).map(g => g.key));
+    const notches = Calib.findNotches(sl.prims, cal, { prefer: ly => DXF.layerKind(ly).grp === 'board' });
+    S.mech = { slot: sid,
+      holes: holes.map(h => ({ id: 'm' + (S.seq++), p: h.p.slice(), ru: h.d / 2 / s, rgu: h.ring / 2 / s, on: defK.has(Calib.holeKey(h.d)), src: 'auto', layers: h.layers })),
+      notches: notches.map(n => ({ id: 'm' + (S.seq++), p: n.p.slice(), ru: n.r / s, on: true, src: 'auto', layer: n.layer })) };
+    S.mechHover = null; emitRecord();
+    return true;
+  }
+  /* 圖上每一個記號的 5G RRU 座標與尺寸（mm）；notch 另帶在哪一邊 */
+  function mechItems() {
+    const cal = mechCal(); if (!cal) return { holes: [], notches: [] };
+    return {
+      holes: S.mech.holes.map(h => ({ it: h, q: Calib.toPcb(cal, h.p), d: holeD(h, cal), ring: holeRing(h, cal) })),
+      notches: S.mech.notches.map(n => { const q = Calib.toPcb(cal, n.p), r = n.ru * cal.s; return Object.assign({ it: n, q, r }, Calib.notchEdge(q, r, cal.L, cal.W)); }),
+    };
+  }
+  const notchWhere = n => n.corner ? CORNER_N[n.k] : EDGE_N[n.k];
+  /* 交給 5G RRU 的（只有採用的）：holes＝[h, w, 孔徑, 焊盤外徑]、notches＝[h, w, 半徑]（mm，0.01） */
+  const rd2 = v => Math.round(v * 100) / 100;
+  function mechPayload() {
+    if (!S.mech) return null;
+    const cal = mechCal(); if (!cal) return null;
+    const m = mechItems();
+    return { slot: S.mech.slot, file: (mechSl().meta || {}).name || '',
+      holes: m.holes.filter(x => x.it.on).map(x => [rd2(x.q.h), rd2(x.q.w), rd2(x.d), rd2(x.ring)]),
+      notches: m.notches.filter(x => x.it.on).map(x => [rd2(x.q.h), rd2(x.q.w), rd2(x.r)]) };
+  }
+  /* 圖上點一下：點到記號＝採用／不用；沒點到記號 → 點到的是圓（板內）＝加一個孔、圓弧（或跨板邊的圓）＝加一個缺口 */
+  function mechHit(sl, X, Y) {
+    if (!S.mech || S.mech.slot !== sl.id) return null;
+    let best = null, bd = Infinity;
+    S.mech.holes.concat(S.mech.notches).forEach(it => {
+      const c = toS(sl.view, it.p[0], it.p[1]), d = Math.hypot(c[0] - X, c[1] - Y), r = Math.max(9, it.ru * sl.view.k + 4);
+      if (d <= r && d < bd) { bd = d; best = it; }
+    });
+    return best;
+  }
+  function mechCircleAt(sl, P) {
+    const i = nearestPrim(sl, P[0], P[1], 10 / sl.view.k); if (i == null) return null;
+    const p = sl.prims[i], c = Calib.circleOf(p);
+    if (c) return c;
+    if (p.k === 'A') return { cx: p.cx, cy: p.cy, r: p.r, arc: true };
+    if (p.k === 'P' && p.arcs && p.arcs.length) {
+      let best = null, bd = Infinity;
+      p.arcs.forEach(a => { const d = Math.abs(Math.hypot(P[0] - a.cx, P[1] - a.cy) - a.r); if (d < bd) { bd = d; best = a; } });
+      return best ? { cx: best.cx, cy: best.cy, r: best.r, arc: true } : null;
+    }
+    return null;
+  }
+  function mechClick(sl, X, Y) {
+    if (!sl.cal) return toast('這張圖還沒對位 → 先到 ② 對位', true);
+    if (!S.mech || S.mech.slot !== sl.id) { if (!mechDetect(sl.id)) return; renderAll(); toast('改用 ' + sl.id + ' 圖找螺絲孔與缺口'); return; }
+    const hit = mechHit(sl, X, Y);
+    if (hit) { hit.on = !hit.on; emitRecord(); renderMech(); redraw(); return; }
+    const P = toD(sl.view, X, Y), c = mechCircleAt(sl, P);
+    if (!c) return toast('這裡沒有圓或圓弧：點孔的圓、或板邊缺口的圓弧', true);
+    const cal = sl.cal, q = Calib.toPcb(cal, [c.cx, c.cy]), r = c.r * cal.s, inD = Math.min(q.h, cal.L - q.h, q.w, cal.W - q.w);
+    if (!c.arc && inD > r + 0.2) {
+      if (2 * r > Calib.HOLE_D[1] * 2) return toast('這個圓 Ø' + f1(2 * r) + ' mm 太大，不像鎖附孔', true);
+      S.mech.holes.push({ id: 'm' + (S.seq++), p: [c.cx, c.cy], ru: c.r, rgu: c.r, on: true, src: 'click', layers: [] });
+      toast('加了一個孔 Ø' + f1(2 * r) + '（高度 ' + f1(q.h) + '、橫向 ' + f1(q.w) + '）');
+    } else {
+      if (inD < -r || inD > r) return toast('這個圓弧不在板邊（圓心離板邊 ' + f1(Math.abs(inD)) + ' mm、半徑 ' + f1(r) + '）', true);
+      if (r < 1.5 || r > 30) return toast('這個圓弧半徑 ' + f1(r) + ' mm，不像外殼螺絲柱的缺口', true);
+      S.mech.notches.push({ id: 'm' + (S.seq++), p: [c.cx, c.cy], ru: c.r, on: true, src: 'click', layer: '' });
+      toast('加了一個缺口 R' + f1(r) + '（' + notchWhere(Calib.notchEdge(q, r, cal.L, cal.W)) + '）');
+    }
+    emitRecord(); renderMech(); redraw();
+  }
+  function renderMech() {
+    const src = $('#mech-src'), sl = mechSl(), cal = mechCal();
+    const cals = SLOTS.filter(k => S.slots[k].cal);
+    $('#mh-groups').innerHTML = $('#mn-list').innerHTML = '';
+    $('#mh-cnt').textContent = $('#mn-cnt').textContent = $('#mech-cnt').textContent = '';
+    if (!cals.length && !S.mech) { src.className = 'card warn'; src.innerHTML = '還沒有對位好的圖 → 先到 ② 對位'; render3dState(); return; }
+    if (S.mech && !cal) {
+      src.className = 'card warn';
+      src.innerHTML = '上次從 <b>' + S.mech.slot + ' 圖</b>抓了 ' + S.mech.holes.filter(h => h.on).length + ' 個孔、' + S.mech.notches.filter(n => n.on).length + ' 個缺口；' +
+        (sl && sl.prims ? '這張圖還沒對位 → 先到 ② 對位' : '這張圖還沒載入（① 開同一個檔就會還原）');
+      render3dState(); return;
+    }
+    if (!S.mech) { src.className = 'card'; src.innerHTML = '<button type="button" class="btn sm primary" id="mech-find">從 ' + esc(cur().cal ? S.slot : cals[0]) + ' 圖找</button>'; render3dState(); return; }
+    const other = SLOTS.find(k => k !== S.mech.slot && S.slots[k].cal);
+    src.className = 'card';
+    src.innerHTML = '取自 <b>' + esc(S.mech.slot) + ' 圖</b>' + (sl.meta ? '（' + esc(sl.meta.name) + '）' : '') +
+      (S.slot !== S.mech.slot ? '<div class="warn-t">畫面上是 ' + esc(S.slot) + ' 圖：切到 ' + esc(S.mech.slot) + ' 圖才看得到記號</div>' : '') +
+      (other ? '<div class="btn-row tight"><button type="button" class="btn sm" id="mech-other" data-slot="' + other + '">改用 ' + other + ' 圖重新找</button></div>' : '');
+    const m = mechItems(), on = x => x.it.on;
+    // 孔：依孔徑分組（0.1 mm）
+    const gs = new Map();
+    m.holes.forEach(x => { const k = Calib.holeKey(x.d); if (!gs.has(k)) gs.set(k, { key: k, d: +k, ls: [], ring: 0, layers: new Set(), click: 0 }); const g = gs.get(k); g.ls.push(x); g.ring = Math.max(g.ring, x.ring); (x.it.layers || []).forEach(l => g.layers.add(l)); if (x.it.src === 'click') g.click++; });
+    const glist = [...gs.values()].sort((a, b) => b.ls.length - a.ls.length || a.d - b.d);
+    $('#mh-cnt').textContent = m.holes.length ? '採用 ' + m.holes.filter(on).length + '／' + m.holes.length : '';
+    $('#mh-groups').innerHTML = glist.length ? glist.map(g => {
+      const n = g.ls.filter(on).length;
+      return '<li data-mgk="' + g.key + '"><label><input type="checkbox" data-mg="' + g.key + '"' + (n === g.ls.length ? ' checked' : '') + (n && n < g.ls.length ? ' data-mixed="1"' : '') + '>' +
+        '<span class="mt"><b>Ø' + esc(g.key) + ' mm × ' + g.ls.length + '</b><small>' + esc([g.ring > g.d + 0.3 ? '焊盤 Ø' + f1(g.ring) : '', [...g.layers].join('、'), g.click ? '手動加 ' + g.click : ''].filter(Boolean).join(' · ')) + '</small></span>' +
+        '<span class="mc">' + n + '</span></label></li>';
+    }).join('') : '<li class="empty">沒找到板內的圓孔（Ø' + Calib.HOLE_D[0] + '～' + Calib.HOLE_D[1] + '）</li>';
+    $$('#mh-groups input[data-mixed]').forEach(i => { i.indeterminate = true; });
+    $('#mn-cnt').textContent = m.notches.length ? '採用 ' + m.notches.filter(on).length + '／' + m.notches.length : '';
+    $('#mn-list').innerHTML = m.notches.length ? m.notches.map(x => '<li data-mid="' + x.it.id + '"' + (S.mechHi === x.it.id ? ' class="hi"' : '') + '><label><input type="checkbox" data-mn="' + x.it.id + '"' + (x.it.on ? ' checked' : '') + '>' +
+      '<span class="mt"><b>R' + f1(x.r) + ' · ' + esc(notchWhere(x)) + '</b><small>高 ' + f1(x.q.h) + ' · 橫 ' + f1(x.q.w) + (x.it.src === 'click' ? ' · 手動加' : x.it.layer ? ' · ' + esc(x.it.layer) : '') + '</small></span></label></li>').join('')
+      : '<li class="empty">沒找到板邊的圓弧缺口（R' + Calib.NOTCH_R[0] + '～' + Calib.NOTCH_R[1] + '）</li>';
+    const nh = m.holes.filter(on).length, nn = m.notches.filter(on).length;
+    $('#mech-cnt').textContent = '孔 ' + nh + ' · 缺口 ' + nn;
+    render3dState();
+  }
+  /* 3D 目前用的是什麼（5G RRU 交來的 layout3d.mech 摘要）＋清除 */
+  function render3dState() {
+    const box = $('#mech-3d'), m = S.data && S.data.mech3d;
+    box.className = 'card';
+    box.innerHTML = m ? '3D 目前：<b>照機構圖</b>（板邊缺口 ' + m.notches + '、PCB 鎖附孔 ' + m.holes + (m.file ? '；' + esc(m.file) : '') + '）' +
+        '<div class="btn-row tight"><button type="button" class="btn sm" id="mech-clear" title="3D 的螺絲柱、缺口、PCB 鎖附孔回到自動規則（要按「💾 儲存專案」才寫進資料庫）">清除（3D 回到自動）</button></div>'
+      : '3D 目前：<b>自動</b>（照 3D 自己的規則；到 ⑤ 套用才會換成機構圖的）';
+  }
+  function mechOverlay(sl) {
+    if (!S.mech || S.mech.slot !== sl.id || !sl.cal || (S.step !== 6 && S.step !== 5)) return;
+    const o = OV(), dim = S.bg === 'dark' ? 'rgba(180,200,220,.55)' : 'rgba(80,90,110,.55)', k = sl.view.k;
+    S.mech.holes.forEach(h => {
+      const [X, Y] = toS(sl.view, h.p[0], h.p[1]), r = Math.max(3, h.ru * k), hi = S.mechHover === h.id;
+      ctx.setLineDash(h.on ? [] : [3, 3]); ctx.strokeStyle = h.on ? o.io : dim; ctx.lineWidth = hi ? 3 : h.on ? 2 : 1.2;
+      ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      if (h.on) { ctx.beginPath(); ctx.arc(X, Y, r + 4, 0, Math.PI * 2); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1; }
+    });
+    S.mech.notches.forEach(n => {
+      const [X, Y] = toS(sl.view, n.p[0], n.p[1]), r = Math.max(4, n.ru * k), hi = S.mechHover === n.id || S.mechHi === n.id;
+      ctx.setLineDash(n.on ? [6, 4] : [3, 4]); ctx.strokeStyle = n.on ? o.amber : dim; ctx.lineWidth = hi ? 3 : n.on ? 2 : 1.2;
+      ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.beginPath(); ctx.moveTo(X - 5, Y); ctx.lineTo(X + 5, Y); ctx.moveTo(X, Y - 5); ctx.lineTo(X, Y + 5); ctx.stroke();
+      if (n.on && r > 14) label(X, Y - r - 10, 'R' + f1(n.ru * sl.cal.s), o.amber, o.labBg, 'center', 10);
+    });
+  }
+  function mechTip(sl, X, Y) {
+    const it = mechHit(sl, X, Y); S.mechHover = it ? it.id : null;
+    const cal = sl.cal;
+    if (it) {
+      const q = Calib.toPcb(cal, it.p), isH = S.mech.holes.includes(it);
+      return (isH ? '孔 Ø' + f2(holeD(it, cal)) + (holeRing(it, cal) > holeD(it, cal) + 0.3 ? ' · 焊盤 Ø' + f1(holeRing(it, cal)) : '') : '缺口 R' + f2(it.ru * cal.s) + ' · ' + notchWhere(Calib.notchEdge(q, it.ru * cal.s, cal.L, cal.W))) +
+        '<br>高度 ' + f1(q.h) + ' · 橫向 ' + f1(q.w) + ' · ' + (it.on ? '<span class="ok">採用</span>（點一下：不用）' : '不用（點一下：採用）');
+    }
+    const c = mechCircleAt(sl, toD(sl.view, X, Y));
+    if (c) { const q = Calib.toPcb(cal, [c.cx, c.cy]), r = c.r * cal.s, inD = Math.min(q.h, cal.L - q.h, q.w, cal.W - q.w);
+      return '點一下加進來：' + (!c.arc && inD > r + 0.2 ? '孔 Ø' + f2(2 * r) : '缺口 R' + f2(r)) + '<br>高度 ' + f1(q.h) + ' · 橫向 ' + f1(q.w); }
+    return '';
   }
 
   /* ─────────── 對位 ─────────── */
@@ -655,7 +850,7 @@
     if (!sl.cal) return toast('這張圖還沒對位 → 先到 ② 對位', true);
     if (!r) return toast('先在左邊選一個元件', true);
     if (r.skip) return toast('這一列不需要定位（' + r.skip + '）', true);
-    if (picksOf(r.id).length >= r.qty) { const n = nextUnplaced(r.id); if (n) { S.sel.row = n.id; renderRows(); return toast('「' + r.name + '」已經點滿 ' + r.qty + ' 顆，改點「' + n.name + '」'); } return toast('全部元件都點完了 ✓ 到 ④ 套用到 5G RRU'); }
+    if (picksOf(r.id).length >= r.qty) { const n = nextUnplaced(r.id); if (n) { S.sel.row = n.id; renderRows(); return toast('「' + r.name + '」已經點滿 ' + r.qty + ' 顆，改點「' + n.name + '」'); } return toast('全部元件都點完了 ✓ 下一步：④ 螺絲孔與缺口（可略過）→ ⑤ 套用'); }
     const q = Calib.toPcb(sl.cal, pt);
     if (!Calib.inside(sl.cal, q)) toast('這一點在 PCB 外面（高度 ' + f1(q.h) + '、橫向 ' + f1(q.w) + '）。確定點對了嗎？可以按 Ctrl+Z 復原', true);
     S.cand = null;
@@ -698,6 +893,7 @@
     if (n === 2) return SLOTS.some(k => S.slots[k].prims);
     if (n === 3) return SLOTS.some(k => S.slots[k].cal);
     if (n === 4) return rowsOk && S.rows.filter(r => !r.skip).every(r => picksOf(r.id).length >= r.qty);
+    if (n === 6) return !!(S.mech && mechCal() && (S.mech.holes.some(h => h.on) || S.mech.notches.some(x => x.on)));
     return false;
   }
   function renderSteps() {
@@ -714,6 +910,12 @@
     $$('.panel').forEach(p => { p.hidden = +p.dataset.panel !== n; });
     $('#results').hidden = n !== 5; if (n === 5) renderResults();
     if (n === 4 && !S.sel.row) { const r = nextUnplaced(null); if (r) S.sel.row = r.id; }
+    if (n === 6 && !S.mech) {                             // 第一次進來 → 自動找：目前這張圖有對位就用它（上次存的紀錄照用，不重找）
+      const sid = cur().cal ? S.slot : SLOTS.find(k => S.slots[k].cal);
+      if (sid) mechDetect(sid);
+    }
+    if (n === 6 && S.mech && S.mech.slot !== S.slot && S.slots[S.mech.slot].prims) S.slot = S.mech.slot;   // 切到記號所在的那張圖
+    S.mechHover = null;
     renderAll(); $('#side').scrollTop = 0;
   }
   function renderHint() {
@@ -730,6 +932,9 @@
     } else if (S.step === 4) {
       const r = selRow();
       t = !sl.cal ? '這張圖還沒對位 → 先到 ② 對位' : r ? '「' + r.name + '」第 ' + (picksOf(r.id).length + 1) + '／' + r.qty + ' 顆：點中心或拖框 · Enter 下一列 · Ctrl+Z 復原 · [ ] 換外框' : '在左邊選一個元件';
+    } else if (S.step === 6) {
+      t = !sl.cal ? '這張圖還沒對位 → 先到 ② 對位' : S.mech && S.mech.slot !== sl.id ? '螺絲孔與缺口取自 ' + S.mech.slot + ' 圖（在這張圖點一下＝改用這張圖重新找）'
+        : '點記號＝採用／不用 · 點沒抓到的圓、圓弧＝加進來 · 拖曳平移';
     } else t = '滾輪縮放 · 右鍵／中鍵拖曳平移（或按住空白鍵）· Z 框選放大 · F 看全部 · R 旋轉';
     h.innerHTML = esc(t);
   }
@@ -846,7 +1051,12 @@
       w.hidden = false; w.innerHTML = '「' + esc(r.name) + '」導熱方式是 ' + esc(r.bt) + ' → 本體在<b>' + (r.side === 'filter' ? '濾波器側' : '散熱器側') + '</b>；這張圖是從' + (sl.cal.side === 'filter' ? '濾波器側' : '散熱器側') + '看的。' + (other ? '它應該在 ' + other.id + ' 圖上。' : '確定在這張圖上嗎？');
     } else w.hidden = true;
   }
-  function renderAll() { renderSteps(); renderProj(); renderDxfInfo(); renderCal(); renderRows(); renderCand(); if (S.step === 5) renderResults(); redraw(); }
+  function renderAll() { renderSteps(); renderProj(); renderDxfInfo(); renderCal(); renderRows(); renderCand(); renderMech(); renderApplyMech(); if (S.step === 5) renderResults(); redraw(); }
+  function renderApplyMech() {
+    const mp = mechPayload(), el = $('#apply-mech');
+    el.innerHTML = mp ? '④ 螺絲孔與缺口也一起交給 3D：PCB 鎖附孔 <b>' + mp.holes.length + '</b>、板邊缺口 <b>' + mp.notches.length + '</b>' + (mp.holes.length + mp.notches.length ? '' : '（都不用＝3D 回到自動）') + '。'
+      : S.mech ? '④ 螺絲孔與缺口：那張圖還沒對位／載入，這次不交給 3D。' : '沒有做 ④ 螺絲孔與缺口 → 3D 的螺絲照原本的。';
+  }
 
   /* ─────────── 結果 ─────────── */
   function resultRows() {
@@ -859,7 +1069,7 @@
   function renderResults() {
     const host = $('#results'), rs = resultRows(), any = rs.some(x => x.ps.length);
     const head = '<h2>結果' + (S.data ? ' · ' + esc(S.data.projectName || '') : '') + '</h2><p class="sub">PCB ' + f1(L()) + ' × ' + f1(W()) + ' mm · 元件相對高度＝元件中心距 I/O 端板邊；橫向＝距左緣（從散熱器側看、I/O 端朝下時的左手邊）· 溫度約＝ΔH × 0.03 °C/mm</p>';
-    if (!any) { host.innerHTML = head + '<div class="empty-res">還沒有點任何元件 → 到 ③ 定位元件</div>'; return; }
+    if (!any) { host.innerHTML = head + '<div class="empty-res">還沒有點任何元件 → 到 ③ 定位元件</div>' + mechResHtml(); return; }
     let h = '<table class="rt"><thead><tr><th>元件</th><th>數量</th><th>已定位</th><th>元件相對高度<span class="u">寫入值（最高）mm</span></th><th>同一列的高度<span class="u">分群</span></th><th>橫向<span class="u">由左到右 mm</span></th><th>元件設定目前<span class="u">高度 mm</span></th><th>ΔH<span class="u">mm</span></th><th>溫度約<span class="u">°C</span></th></tr></thead><tbody>';
     rs.forEach(({ r, ps, s }) => {
       const d = s && Number.isFinite(r.curH) ? s.height - r.curH : null;
@@ -871,11 +1081,29 @@
         '<td class="n">' + (d == null ? '' : sgn(d)) + '</td><td class="n">' + (d == null ? '' : sgnT(d * Calib.SLOPE)) + '</td></tr>';
     });
     h += '</tbody></table>';
-    host.innerHTML = head + h;
+    host.innerHTML = head + h + mechResHtml();
+  }
+  /* 結果頁的 ④：採用的板邊缺口逐個列、鎖附孔依孔徑分組 */
+  function mechResHtml() {
+    let h = '<h3>④ 螺絲孔與缺口（交給 3D）</h3>';
+    if (!S.mech) return h + '<p class="sub">沒有做 → 3D 的分模面螺絲、PCB 缺口與鎖附孔照 3D 自己的規則。</p>';
+    if (!mechCal()) return h + '<p class="sub">' + esc(S.mech.slot) + ' 圖還沒對位／載入，這次不交給 3D。</p>';
+    const m = mechItems(), ns = m.notches.filter(x => x.it.on), hs = m.holes.filter(x => x.it.on), gs = {};
+    hs.forEach(x => { const k = Calib.holeKey(x.d); gs[k] = (gs[k] || 0) + 1; });
+    h += '<p class="sub">取自 ' + esc(S.mech.slot) + ' 圖 · PCB 鎖附孔 ' + hs.length + (hs.length ? '（' + Object.keys(gs).map(k => 'Ø' + k + ' ×' + gs[k]).join('、') + '）' : '') + ' · 板邊缺口 ' + ns.length +
+      (hs.length + ns.length ? '' : ' → 套用＝3D 回到自動') + '</p>';
+    if (ns.length) h += '<table class="rt"><thead><tr><th>板邊缺口</th><th>位置</th><th>高度<span class="u">mm</span></th><th>橫向<span class="u">mm</span></th><th>半徑<span class="u">mm</span></th></tr></thead><tbody>' +
+      ns.map((x, i) => '<tr><td>#' + (i + 1) + '</td><td>' + esc(notchWhere(x)) + '</td><td class="n">' + f1(x.q.h) + '</td><td class="n">' + f1(x.q.w) + '</td><td class="n">' + f2(x.r) + '</td></tr>').join('') + '</tbody></table>';
+    return h;
   }
   function tsv(sep) {
     const rows = [['元件', '分類', '數量', '編號', '元件相對高度(mm)', '橫向(mm)', '這一列寫入的高度(mm)', '圖', '圖面X', '圖面Y', '方式']];
     resultRows().forEach(({ r, ps, s }) => ps.forEach((x, i) => rows.push([r.name, r.cat, r.qty, i + 1, f2(x.q.h), f2(x.q.w), f2(s.height), x.p.slot, f2(x.p.p[0]), f2(x.p.p[1]), x.p.src === 'loop' ? '吸附外框' : x.p.src === 'box' ? '拖框' : '點選'])));
+    if (S.mech && mechCal()) {
+      const m = mechItems(), hs = m.holes.filter(x => x.it.on), ns = m.notches.filter(x => x.it.on);
+      hs.forEach((x, i) => rows.push(['PCB 鎖附孔', '機構', hs.length, i + 1, f2(x.q.h), f2(x.q.w), '', S.mech.slot, f2(x.it.p[0]), f2(x.it.p[1]), 'Ø' + f2(x.d)]));
+      ns.forEach((x, i) => rows.push(['板邊缺口（' + notchWhere(x) + '）', '機構', ns.length, i + 1, f2(x.q.h), f2(x.q.w), '', S.mech.slot, f2(x.it.p[0]), f2(x.it.p[1]), 'R' + f2(x.r)]));
+    }
     return rows.map(r => r.map(v => { v = String(v); return sep === ',' && /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(sep)).join('\n');
   }
   function resultJson() {
@@ -889,6 +1117,7 @@
         posW: ps.map(x => +x.q.w.toFixed(2)), posL: s.perInstance ? ps.map(x => +x.q.h.toFixed(2)) : null,
         groups: s.groups.map(g => ({ h: +g.h.toFixed(2), n: g.n })), current: { 'Height(mm)': r.curH, posW: r.curW },
       })),
+      mech: mechPayload(),
     };
   }
   function download(name, text, type) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
@@ -905,7 +1134,7 @@
   cv.addEventListener('pointerdown', e => {
     const sl = cur(); if (!sl.prims) return; cv.focus(); cv.setPointerCapture(e.pointerId);
     const [X, Y] = evPt(e), pan = e.button === 1 || e.button === 2 || S.space;
-    const mode = pan ? 'pan' : S.zoomBox ? 'zoom' : S.step === 4 ? 'place' : S.step === 3 ? 'cal' : 'pan';
+    const mode = pan ? 'pan' : S.zoomBox ? 'zoom' : S.step === 4 ? 'place' : S.step === 3 ? 'cal' : S.step === 6 ? 'mech' : 'pan';
     S.drag = { mode, x0: X, y0: Y, x: X, y: Y, moved: false, tx: sl.view.tx, ty: sl.view.ty };
   });
   cv.addEventListener('pointermove', e => {
@@ -917,7 +1146,7 @@
     const d = S.drag;
     if (d) {
       d.x = X; d.y = Y; if (Math.hypot(X - d.x0, Y - d.y0) > 5) d.moved = true;
-      if (d.mode === 'pan' || (d.mode === 'cal' && d.moved)) { d.mode = 'pan'; sl.view.tx = d.tx + X - d.x0; sl.view.ty = d.ty + Y - d.y0; }
+      if (d.mode === 'pan' || ((d.mode === 'cal' || d.mode === 'mech') && d.moved)) { d.mode = 'pan'; sl.view.tx = d.tx + X - d.x0; sl.view.ty = d.ty + Y - d.y0; }
       else if ((d.mode === 'zoom' || d.mode === 'place') && d.moved) d.box = true;
       redraw(); return;
     }
@@ -940,6 +1169,7 @@
       const sp = !S.alt && snapAt(sl, P);
       calClick(sl, sp ? sp.p : P); return;
     }
+    if (d.mode === 'mech' && !d.moved) { mechClick(sl, X, Y); return; }
     if (d.mode === 'place') {
       if (d.box) {
         const a = toD(sl.view, d.x0, d.y0), b = toD(sl.view, X, Y), c = toD(sl.view, d.x0, Y), e2 = toD(sl.view, X, d.y0);
@@ -979,6 +1209,11 @@
         S.snapV = snapAt(sl, P);
         if (S.snapV && S.snapV.virt) tip = '虛擬角：兩條板邊延伸的交點<br><span class="ok">角被缺口吃掉也能對位</span>';
       }
+    }
+    if (S.step === 6) {
+      const prevH = S.mechHover; S.mechHover = null;
+      if (sl.cal && S.mech && S.mech.slot === sl.id) tip = mechTip(sl, X, Y);
+      if (S.mechHover !== prevH) redraw();
     }
     if (S.step === 4 && sl.cal && !S.alt) {
       S.hoverList = loopsAt(sl, P[0], P[1]);
@@ -1031,7 +1266,7 @@
   function nextRow() {
     const rs = rowOrder().filter(r => !r.skip), i0 = rs.findIndex(r => r.id === S.sel.row);
     for (let k = 1; k <= rs.length; k++) { const r = rs[(i0 + k + rs.length) % rs.length]; if (picksOf(r.id).length < r.qty) { S.sel = { row: r.id, pick: null }; S.cand = null; renderRows(); renderCand(); renderHint(); redraw(); return; } }
-    toast('全部元件都點完了 ✓ 到 ④ 套用到 5G RRU');
+    toast('全部元件都點完了 ✓ 下一步：④ 螺絲孔與缺口（可略過）→ ⑤ 套用');
   }
   document.addEventListener('keyup', e => {
     if (!active()) return;
@@ -1082,6 +1317,34 @@
   $('#exp-copy').addEventListener('click', () => { const t = tsv('\t'); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast('已複製，可以直接貼到 Excel'), () => { download(baseName() + '.tsv', t, 'text/tab-separated-values'); toast('瀏覽器不讓複製 → 改成下載 .tsv'); }); });
   $('#exp-csv').addEventListener('click', () => download(baseName() + '.csv', '﻿' + tsv(','), 'text/csv'));
   $('#apply').addEventListener('click', applyTo5G);
+  // ④ 螺絲孔與缺口
+  $('#mh-groups').addEventListener('change', e => {
+    const k = e.target.dataset.mg, cal = mechCal(); if (k == null || !S.mech || !cal) return;
+    S.mech.holes.forEach(h => { if (Calib.holeKey(holeD(h, cal)) === k) h.on = e.target.checked; });
+    emitRecord(); renderMech(); renderSteps(); redraw();
+  });
+  $('#mn-list').addEventListener('change', e => {
+    const id = e.target.dataset.mn, n = id && S.mech && S.mech.notches.find(x => x.id === id); if (!n) return;
+    n.on = e.target.checked; emitRecord(); renderMech(); renderSteps(); redraw();
+  });
+  const mechHiSet = id => { if (S.mechHi !== id) { S.mechHi = id; $$('#mn-list li').forEach(li => li.classList.toggle('hi', li.dataset.mid === id)); redraw(); } };
+  $('#mn-list').addEventListener('mouseover', e => { const li = e.target.closest('li[data-mid]'); mechHiSet(li ? li.dataset.mid : null); });
+  $('#mn-list').addEventListener('mouseleave', () => mechHiSet(null));
+  $('#mn-list').addEventListener('focusin', e => { const li = e.target.closest('li[data-mid]'); mechHiSet(li ? li.dataset.mid : null); });
+  $('#mn-list').addEventListener('focusout', () => mechHiSet(null));
+  $('#mech-redo').addEventListener('click', () => {
+    const sid = S.mech ? S.mech.slot : cur().cal ? S.slot : SLOTS.find(k => S.slots[k].cal);
+    if (!sid || !S.slots[sid].cal) return toast('這張圖還沒對位 → 先到 ② 對位', true);
+    if (S.mech && (S.mech.holes.concat(S.mech.notches).some(x => x.src === 'click')) && !confirm('重新找會清掉手動加的孔與缺口，確定嗎？')) return;
+    mechDetect(sid); renderAll(); toast('已重新找');
+  });
+  $('#mech-none').addEventListener('click', () => { if (!S.mech) return; S.mech.holes.concat(S.mech.notches).forEach(x => { x.on = false; }); emitRecord(); renderAll(); });
+  $('#side').addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.id === 'mech-find') { const sid = cur().cal ? S.slot : SLOTS.find(k => S.slots[k].cal); if (sid) { mechDetect(sid); if (S.slot !== sid) S.slot = sid; renderAll(); } }
+    else if (t.id === 'mech-other') { mechDetect(t.dataset.slot); S.slot = t.dataset.slot; renderAll(); toast('改用 ' + t.dataset.slot + ' 圖重新找'); }
+    else if (t.id === 'mech-clear') { const msg = HOST.onClearMech ? HOST.onClearMech() : ''; if (msg) toast(msg); }
+  });
   // 拖放
   const stage = $('#stage');
   stage.addEventListener('dragover', e => { e.preventDefault(); $('#drop').hidden = false; $('#drop').classList.add('on'); });
@@ -1103,7 +1366,7 @@
   const api = {
     update, left() { S.hover = null; S.drag = null; $('#tag').hidden = true; },
     resize() { sizeCanvas(); const sl = cur(); if (sl.prims && !sl.fitted && cw > 50) { fitBox(sl, sl.ext); sl.fitted = true; if (sl.cal) ioDown(sl); } redraw(); },
-    dbg: { S, root, toS: (x, y) => toS(cur().view, x, y), toD: (X, Y) => toD(cur().view, X, Y), goStep, resultJson, numbered, pickQ, applyTo5G },
+    dbg: { S, root, toS: (x, y) => toS(cur().view, x, y), toD: (X, Y) => toD(cur().view, X, Y), goStep, resultJson, numbered, pickQ, applyTo5G, mechPayload, mechItems, mechDetect },
   };
   sizeCanvas(); goStep(2);
   return api;
