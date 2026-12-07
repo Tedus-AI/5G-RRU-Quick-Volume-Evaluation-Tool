@@ -135,6 +135,16 @@ kbd { font-family: var(--num); font-size: .78em; padding: 0 5px; border-radius: 
 .mlist .mt small { font-family: var(--num); font-size: .7rem; color: var(--sb-hint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mlist .mc { font-family: var(--num); font-size: .72rem; color: var(--sb-hint); }
 .mlist li.empty { font-size: .78rem; color: var(--sb-hint); padding: 2px 6px; }
+/* ④ 圖上標記的圖例（跟 mechOverlay 同一組色：深色畫布）＋淡化底圖開關 */
+.mleg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 2px 0 6px; font-size: .76rem; color: var(--sb-text); }
+.mleg span { display: inline-flex; align-items: center; gap: 6px; }
+.mleg .sw { width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box; flex-shrink: 0; }
+.mleg .sw.hole { background: radial-gradient(circle, transparent 3px, #ff8a3d 3.5px); border: 1.5px solid #fff; }
+.mleg .sw.off { border: 1.5px dashed rgba(180,200,220,.75); }
+.mleg .sw.notch { border: 1.5px dashed #ffd166; }
+.mtog { display: flex; align-items: center; gap: 8px; padding: 4px 6px; margin-bottom: 4px; border-radius: 6px; cursor: pointer; font-size: .8rem; color: var(--sb-text); }
+.mtog:hover, .mtog:focus-within { background: rgba(127,211,255,.12); }
+.mtog input { accent-color: var(--primary-l); }
 
 /* ── 畫布 ── */
 .stage { position: relative; flex: 1; min-width: 0; background: #0a1320; overflow: hidden; }

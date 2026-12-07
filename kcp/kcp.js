@@ -77,6 +77,8 @@
       <h3>板邊缺口（外殼螺絲柱） <span class="cnt" id="mn-cnt"></span></h3>
       <ul class="mlist" id="mn-list"></ul>
       <p class="hint">在圖上點記號＝採用／不用；點沒抓到的圓或圓弧＝加進來（只認畫面上看得到的線：鑽孔、焊盤圖層預設關著，要點的話先在 ① 打開）。</p>
+      <p class="mleg" aria-label="圖上標記"><span><i class="sw hole"></i>採用的孔</span><span><i class="sw off"></i>不用</span><span><i class="sw notch"></i>缺口</span></p>
+      <label class="mtog" title="進 ④ 時把圖面調淡，已採用的孔（橘色實心圈）更容易看出來；要找沒抓到的圓、對照圖面細節時可以關掉"><input type="checkbox" id="mech-dim" checked>淡化底圖（標記更明顯）</label>
       <div class="btn-row tight"><button type="button" class="btn sm" id="mech-redo">重新找</button><button type="button" class="btn sm" id="mech-none">全部不用</button></div>
       <div id="mech-3d" class="card"></div>
       <div class="next"><button type="button" class="btn primary" data-go="5">下一步：套用到 5G RRU →</button></div>
@@ -147,7 +149,8 @@
     sel: { row: null, pick: null }, undo: [], redo: [],
     hover: null, hoverIdx: 0, hoverList: [], cand: null, snapV: null,
     drag: null, zoomBox: false, space: false, alt: false, mouse: null,
-    mech: null, mechHover: null, mechHi: null,   // ④ 螺絲孔與缺口：{ slot, holes:[{id,p,ru,rgu,on,src,layers}], notches:[{id,p,ru,on,src,layer}] }（p、ru＝圖面座標與半徑）
+    mech: null, mechHover: null, mechHi: null, mechDim: true,   // mechDim：④ 時淡化底圖（只在這次檢視，不存）
+      // ④ 螺絲孔與缺口：{ slot, holes:[{id,p,ru,rgu,on,src,layers}], notches:[{id,p,ru,on,src,layer}] }（p、ru＝圖面座標與半徑）
   };
   function newSlot(id) {
     return { id, file: '', dxf: null, prims: null, ext: null, layers: [], vis: {}, groups: [], points: [], texts: [], loops: [], lgrid: null,
@@ -322,23 +325,25 @@
     const m = M(sl.view);
     ctx.setTransform(m.a * dpr, m.b * dpr, m.c * dpr, m.d * dpr, m.e * dpr, m.f * dpr);
     ctx.lineWidth = 1 / sl.view.k; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    const solo = S.solo;
+    const solo = S.solo, fade = mechFade(sl);   // ④：圖面調淡，已採用的孔（實心圈）才看得出來
     for (const gr of sl.groups) {
       const me = gr.layer === solo, show = me || sl.vis[gr.layer]; if (!show) continue;
-      ctx.globalAlpha = solo && !me ? 0.1 : 1; ctx.lineWidth = (me ? 1.8 : 1) / sl.view.k;
+      ctx.globalAlpha = (solo && !me ? 0.1 : 1) * fade; ctx.lineWidth = (me ? 1.8 : 1) / sl.view.k;
       ctx.strokeStyle = colorOf(gr.c); ctx.stroke(gr.path);
     }
-    ctx.globalAlpha = 1; ctx.lineWidth = 1 / sl.view.k;
+    ctx.globalAlpha = fade; ctx.lineWidth = 1 / sl.view.k;
     for (const t of sl.texts) if (sl.vis[t.layer] && t.h * sl.view.k > 4) {
       ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.rot); ctx.scale(1, -1); ctx.fillStyle = colorOf(t.c); ctx.font = t.h + 'px sans-serif'; ctx.fillText(t.s, 0, 0); ctx.restore();
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     for (const p of sl.points) if (sl.vis[p.layer]) { const [X, Y] = toS(sl.view, p.x, p.y); ctx.strokeStyle = colorOf(p.c); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X - 3, Y - 3); ctx.lineTo(X + 3, Y + 3); ctx.moveTo(X + 3, Y - 3); ctx.lineTo(X - 3, Y + 3); ctx.stroke(); }
+    ctx.globalAlpha = 1;
     drawOverlay(sl);
   }
   const OV = () => S.bg === 'dark'
-    ? { pcb: '#7fd3ff', io: '#00e0c6', lab: '#ffffff', labBg: 'rgba(10,19,32,.85)', amber: '#ffd166', sel: '#ffd166', box: '#7fd3ff', cand: '#ffd166', pt: '#ffffff' }
-    : { pcb: '#0079c8', io: '#00897b', lab: '#0f1b2d', labBg: 'rgba(255,255,255,.9)', amber: '#b26a00', sel: '#b26a00', box: '#0079c8', cand: '#b26a00', pt: '#0f1b2d' };
+    ? { pcb: '#7fd3ff', io: '#00e0c6', lab: '#ffffff', labBg: 'rgba(10,19,32,.85)', amber: '#ffd166', sel: '#ffd166', box: '#7fd3ff', cand: '#ffd166', pt: '#ffffff', hole: '#ff8a3d', holeEdge: '#ffffff', halo: '#0a1320' }
+    : { pcb: '#0079c8', io: '#00897b', lab: '#0f1b2d', labBg: 'rgba(255,255,255,.9)', amber: '#b26a00', sel: '#b26a00', box: '#0079c8', cand: '#b26a00', pt: '#0f1b2d', hole: '#c2410c', holeEdge: '#7c2d12', halo: '#ffffff' };
+  // ④ 已採用的孔：橘色（避開圖層常用的青／綠／紫；紅色留給錯誤）。底色要跟 draw() 的底色一致（halo＝描在外圈、跟任何線條隔開）
   function label(X, Y, txt, color, bg, align = 'center', size = 12) {
     ctx.font = '600 ' + size + 'px ' + getComputedStyle(document.body).fontFamily;
     const w = ctx.measureText(txt).width + 10, h = size + 8, x = align === 'center' ? X - w / 2 : align === 'right' ? X - w : X;
@@ -689,14 +694,24 @@
         '<div class="btn-row tight"><button type="button" class="btn sm" id="mech-clear" title="3D 的螺絲柱、缺口、PCB 鎖附孔回到自動規則（要按「💾 儲存專案」才寫進資料庫）">清除（3D 回到自動）</button></div>'
       : '3D 目前：<b>自動</b>（照 3D 自己的規則；到 ⑤ 套用才會換成機構圖的）';
   }
+  /* ④ 時把圖面調淡（mechDim，預設開）：只在這張圖有找過孔、已對位時 */
+  function mechFade(sl) { return S.step === 6 && S.mechDim && S.mech && S.mech.slot === sl.id && sl.cal ? 0.28 : 1; }
   function mechOverlay(sl) {
     if (!S.mech || S.mech.slot !== sl.id || !sl.cal || (S.step !== 6 && S.step !== 5)) return;
     const o = OV(), dim = S.bg === 'dark' ? 'rgba(180,200,220,.55)' : 'rgba(80,90,110,.55)', k = sl.view.k;
     S.mech.holes.forEach(h => {
       const [X, Y] = toS(sl.view, h.p[0], h.p[1]), r = Math.max(3, h.ru * k), hi = S.mechHover === h.id;
-      ctx.setLineDash(h.on ? [] : [3, 3]); ctx.strokeStyle = h.on ? o.io : dim; ctx.lineWidth = hi ? 3 : h.on ? 2 : 1.2;
-      ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      if (h.on) { ctx.beginPath(); ctx.arc(X, Y, r + 4, 0, Math.PI * 2); ctx.globalAlpha = 0.35; ctx.stroke(); ctx.globalAlpha = 1; }
+      if (!h.on) {          // 不用：灰色細虛線圈
+        ctx.setLineDash([3, 3]); ctx.strokeStyle = dim; ctx.lineWidth = hi ? 2.5 : 1.2;
+        ctx.beginPath(); ctx.arc(X, Y, r, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        return;
+      }
+      // 採用：實心環（DXF 全是細線，實心的東西一眼就跳出來）＝焊盤外徑、最小 6 px（整張板子縮小時也看得到）；中間挖空＝孔本身（放大時看得到底下的圖面）
+      const R = Math.max(6, (h.rgu || h.ru) * k + 1.5) + (hi ? 2 : 0), ri = Math.min(R - 3, Math.max(1.5, r));
+      ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.lineWidth = 4; ctx.strokeStyle = o.halo; ctx.stroke();
+      ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.arc(X, Y, ri, 0, Math.PI * 2, true);
+      ctx.fillStyle = o.hole; ctx.globalAlpha = 0.92; ctx.fill('evenodd'); ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(X, Y, R, 0, Math.PI * 2); ctx.lineWidth = hi ? 2.5 : 1.5; ctx.strokeStyle = o.holeEdge; ctx.stroke();
     });
     S.mech.notches.forEach(n => {
       const [X, Y] = toS(sl.view, n.p[0], n.p[1]), r = Math.max(4, n.ru * k), hi = S.mechHover === n.id || S.mechHi === n.id;
@@ -1338,6 +1353,7 @@
     if (S.mech && (S.mech.holes.concat(S.mech.notches).some(x => x.src === 'click')) && !confirm('重新找會清掉手動加的孔與缺口，確定嗎？')) return;
     mechDetect(sid); renderAll(); toast('已重新找');
   });
+  $('#mech-dim').addEventListener('change', e => { S.mechDim = e.target.checked; redraw(); });
   $('#mech-none').addEventListener('click', () => { if (!S.mech) return; S.mech.holes.concat(S.mech.notches).forEach(x => { x.on = false; }); emitRecord(); renderAll(); });
   $('#side').addEventListener('click', e => {
     const t = e.target.closest('button'); if (!t) return;
@@ -1366,7 +1382,7 @@
   const api = {
     update, left() { S.hover = null; S.drag = null; $('#tag').hidden = true; },
     resize() { sizeCanvas(); const sl = cur(); if (sl.prims && !sl.fitted && cw > 50) { fitBox(sl, sl.ext); sl.fitted = true; if (sl.cal) ioDown(sl); } redraw(); },
-    dbg: { S, root, toS: (x, y) => toS(cur().view, x, y), toD: (X, Y) => toD(cur().view, X, Y), goStep, resultJson, numbered, pickQ, applyTo5G, mechPayload, mechItems, mechDetect },
+    dbg: { S, root, redraw: () => redraw(), zoom: b => { fitBox(cur(), b, 0.02); redraw(); }, toS: (x, y) => toS(cur().view, x, y), toD: (X, Y) => toD(cur().view, X, Y), goStep, resultJson, numbered, pickQ, applyTo5G, mechPayload, mechItems, mechDetect },
   };
   sizeCanvas(); goStep(2);
   return api;

@@ -13,7 +13,8 @@
  *   [H] ✂ 清除逐顆位置
  *   [I] 離線／本機模式：不上傳、紀錄沒有路徑；重開 → 請開同一個檔 → 還原；開不同的檔 → 那張圖的點位清掉
  *   ④ 螺絲孔與缺口（機構圖 → 3D；案子中期才用，沒有就照 3D 自己的規則）：
- *   [M1] 自動找：8 個 Ø3.3 鎖附孔（預設採用）、Ø2.0 × 2（預設不用）、6 個板邊缺口（4 角 R8、2 長邊 R6）；分組勾選、圖上點＝採用／不用、點沒抓到的圓弧／圓＝加進來
+ *   [M1] 自動找：8 個 Ø3.3 鎖附孔（預設採用）、Ø2.0 × 2（預設不用）、6 個板邊缺口（4 角 R8、2 長邊 R6）；分組勾選、圖上點＝採用／不用、點沒抓到的圓弧／圓＝加進來；
+ *        標記：採用＝橘色實心環、④ 時圖面淡化（開關預設開，⑤ 恢復）
  *   [M2] 套用：layout3d.mech（孔 [h, w, 孔徑, 焊盤]、缺口 [h, w, R]）；④ 顯示「3D 目前照機構圖」；存檔＋重開還原（[D][E]）；3D 編輯來回保留（[F]）
  *   [M3] 3D（WebGL）：分模面螺絲＝圖面缺口（照圖面、不挪）、PCB 缺口照圖面半徑、PCB 鎖附孔＝圖面的孔（屏蔽罩螺絲）；清除 → 回到自動
  *   [J] 只做 ④ 沒點元件 → 照樣能套用（元件不動）；全部不用再套用 → 3D 回到自動
@@ -168,6 +169,35 @@ const PROJ = name => ({ project_name: name, global_params: { L_pcb: 350, W_pcb: 
   const g2 = (await mItems()).holes.filter(x => x.on).length;
   await K('#mh-groups input[data-mg="2.0"]').click();
   ok('勾 Ø2.0 那一組 → 10 個；再取消 → 8 個', g2 === 10 && (await mItems()).holes.filter(x => x.on).length === 8, g2);
+  // 標記（使用者選的方案 D）：採用＝橘色實心環、不用＝灰色虛線圈；進 ④ 時圖面淡化（開關預設開）
+  const px = (x, y, d = 0) => page.evaluate(([x, y, d]) => {      // 圖面座標 (x, y) 往右 d px 那一點的顏色（畫布像素）
+    const cv = kcpApi.dbg.root.querySelector('#cv'), r = cv.width / cv.clientWidth, [X, Y] = kcpApi.dbg.toS(x, y);
+    return Array.from(cv.getContext('2d').getImageData(Math.round((X + d) * r), Math.round(Y * r), 1, 1).data.slice(0, 3)); }, [x, y, d]);
+  const orange = c => c[0] > 200 && c[1] > 100 && c[1] < 170 && c[2] < 110;
+  // 屏蔽罩隔牆那一段（圖面 x 150～180、y 320～380：只有 DXF 的一條直線、沒有任何標記）的線條亮度＝每點比底色亮多少的總和
+  const meanLum = () => page.evaluate(() => { const cv = kcpApi.dbg.root.querySelector('#cv'), r = cv.width / cv.clientWidth;
+    const a = kcpApi.dbg.toS(150, 380), b = kcpApi.dbg.toS(180, 320), x0 = Math.round(Math.min(a[0], b[0]) * r), y0 = Math.round(Math.min(a[1], b[1]) * r);
+    const d = cv.getContext('2d').getImageData(x0, y0, Math.round(Math.abs(b[0] - a[0]) * r), Math.round(Math.abs(b[1] - a[1]) * r)).data;
+    let t = 0; for (let i = 0; i < d.length; i += 4) t += Math.max(0, d[i] - 10) + Math.max(0, d[i + 1] - 19) + Math.max(0, d[i + 2] - 32); return t; });
+  const frame = () => page.waitForTimeout(120);
+  await page.mouse.move(5, 5); await frame();
+  const mk = await page.evaluate(() => { const r = document.getElementById('tab5-kcp').shadowRoot;
+    return { dim: r.querySelector('#mech-dim').checked, S: kcpApi.dbg.S.mechDim, leg: r.querySelector('.mleg') && r.querySelector('.mleg').textContent }; });
+  ok('④：「淡化底圖」預設開、圖例（採用的孔／不用／缺口）', mk.dim && mk.S === true && /採用的孔/.test(mk.leg) && /不用/.test(mk.leg) && /缺口/.test(mk.leg), mk);
+  const kPx = await page.evaluate(() => kcpApi.dbg.S.slots.TOP.view.k);
+  const ringD = Math.max(6, 3.25 * kPx + 1.5) - 1.5;              // 實心環上的一點（焊盤外徑附近，深色描邊以內）
+  const on1 = await px(100 + 8, 50 + 240, ringD), off1 = await px(100 + 60, 50 + 60, Math.max(3, 1 * kPx) + 2);
+  ok('採用的孔＝橘色實心環；不用的孔不是橘色', orange(on1) && !orange(off1), { on1, off1, kPx });
+  const lumDim = await meanLum();
+  await K('#mech-dim').click(); await frame();
+  const lumFull = await meanLum(), on2 = await px(100 + 8, 50 + 240, ringD);
+  ok('關掉「淡化底圖」→ 圖面變亮（標記照舊）', lumDim > 0 && lumFull > lumDim * 2.5 && orange(on2) && (await page.evaluate(() => kcpApi.dbg.S.mechDim)) === false, { lumDim, lumFull });
+  await K('#mech-dim').click(); await frame();
+  ok('再打開 → 又淡化', (await meanLum()) === lumDim);
+  await K('[data-step="5"]').click(); await frame();
+  const lum5 = await meanLum();
+  await K('[data-step="6"]').click(); await frame();
+  ok('只有 ④ 淡化：到 ⑤ 圖面恢復', lum5 === lumFull, { lum5, lumDim, lumFull });
   await clickAt(100 + 125, 50 + 120);           // 點中間那個孔（橫向 125、高度 120）→ 不用
   const t1 = await mItems();
   await clickAt(100 + 125, 50 + 120);           // 再點 → 採用
