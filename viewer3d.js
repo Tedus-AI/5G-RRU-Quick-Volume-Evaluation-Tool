@@ -290,7 +290,16 @@ let LAY = null;
    hgt＝元件相對高度：只是「還沒寫回」的暫存 → saveEdit 時由工具寫回元件設定並重算，寫回後就清空。 */
 const HOST = { E: null, onEdit: null, onSave: null };
 let SKIP_REBUILD = false, REFRAME = false;
-const normEdit = v => Object.assign({ posW: {}, posL: {}, hgt: {}, turn: {}, rot: {}, io: null, ant: null, shd: {}, cut: null }, v || {});   // posL＝機構圖定位給的逐顆長度位置（只讀，見 layout()）
+const normEdit = v => Object.assign({ posW: {}, posL: {}, hgt: {}, turn: {}, rot: {}, io: null, ant: null, shd: {}, cut: null, mech: null }, v || {});   // posL＝機構圖定位給的逐顆長度位置（只讀，見 layout()）
+/* mech＝機構圖定位抓到的 PCB 鎖附孔與板邊缺口（只讀；案子中期拿到 DXF 才有，沒有＝照 3D 自己的規則）：
+   holes＝[[h, w, 孔徑, 焊盤外徑], …]、notches＝[[h, w, 缺口半徑], …]（h＝距 PCB I/O 端板邊、w＝距 PCB 左緣，mm；跟 posW／posL 同一套座標）。
+   缺口的圓心＝外殼牆往內凸的螺絲柱（分模面螺絲）→ 有 notches 就取代 screwSpots() 的自動擺位。 */
+function mechOf(k) {
+  const m = ed().mech;
+  if (!m || !Array.isArray(m[k])) return null;
+  const a = m[k].filter(v => Array.isArray(v) && v.length >= 3 && v.slice(0, 3).every(x => typeof x === 'number' && isFinite(x)) && v[2] > 0);
+  return a.length ? a : null;
+}
 function ed() { if (!HOST.E) HOST.E = normEdit(null); return HOST.E; }
 function saveEdit() {
   const E = ed(); ioList(); antList();                     // 預設清單在第一次改的時候才落地（改別的東西也一併存，內容相同）
@@ -561,9 +570,11 @@ function layout() {
       o.z = z === null ? zMid : z; o.overlap = z === null; o.src = 'auto'; placed.push(o); prev = o;
     });
   });
-  // PCB 鎖附孔（示意）：四角＋長邊中點，避開元件。有屏蔽罩時，RF 區裡的換成牆交點的螺絲（shieldLayout），大空間裡的變成螺絲柱
-  const holes = [];
-  [[x0 + 6, z0 + 6], [x0 + Lp - 6, z0 + 6], [x0 + 6, z0 + Wp - 6], [x0 + Lp - 6, z0 + Wp - 6], [x0 + Lp / 2, z0 + 6], [x0 + Lp / 2, z0 + Wp - 6]]
+  // PCB 鎖附孔：機構圖定位抓到的（mech.holes：[x, z, 孔徑, 焊盤外徑]）照圖面；沒有才用示意的四角＋長邊中點（避開元件）。
+  // 有屏蔽罩時：自動的 → RF 區裡換成牆交點的螺絲、大空間裡變成螺絲柱；機構圖的 → 每一個孔就是一支屏蔽罩螺絲（shieldLayout）
+  const MH = mechOf('holes'), MN = mechOf('notches'), holes = [];
+  if (MH) MH.forEach(([h, w, d, ring]) => holes.push([x0 + h, z0 + w, d, ring > d ? ring : 0]));
+  else [[x0 + 6, z0 + 6], [x0 + Lp - 6, z0 + 6], [x0 + 6, z0 + Wp - 6], [x0 + Lp - 6, z0 + Wp - 6], [x0 + Lp / 2, z0 + 6], [x0 + Lp / 2, z0 + Wp - 6]]
     .forEach(([x, z]) => { if (!placed.some(q => Math.abs(q.x - x) < q.fpL / 2 + 5 && Math.abs(q.z - z) < q.fpW / 2 + 5)) holes.push([x, z]); });
   // 疊層：PCB 的 HSK 側板面直接貼在基板內側（距分模面 H_shield）→ 濾波器側到分模面＝H_shield − 板厚＝屏蔽罩高度
   const S = shdCfg(), D = g.H_shield, df = Math.max(0, D - tP), yTop = g.H_shield + g.t_base, tb = g.t_base;
@@ -584,15 +595,15 @@ function layout() {
     if (o.pocket) o.pocket.boss = Math.max(0, depth - (tb - T_MIN));        // 凹槽底到鰭片側不到 T_MIN → 補肉的高度
   });
   const byK = k => inst.filter(o => o.body.hK === k).length;
-  LAY = { inst, N, laneW, pair: PR, G, fdd: FD ? Object.assign({ F }, FD) : null, holes, holes0: holes, D, df, yTop, tb, cavD, maxDown, maxUp,
+  LAY = { inst, N, laneW, pair: PR, G, fdd: FD ? Object.assign({ F }, FD) : null, holes, holes0: holes, mechH: !!MH, mechN: MN, D, df, yTop, tb, cavD, maxDown, maxUp,
           clash: inst.filter(o => o.clash).length,
           clamped: inst.filter(o => Math.abs(o.clampD) > 0.5), moved: inst.filter(o => Math.abs(o.shift - o.clampD) > 0.5),
           overlaps: inst.filter(o => o.overlap).length, src: { ait: byK('ait'), data: byK('data'), prov: byK('prov') } };
   LAY.conns = connsNow();
   LAY.bosses = bossesNow();
   shieldLayout();
-  if (LAY.shd.S.on) LAY.holes = LAY.shd.screws.map(p => [p.x, p.z]);   // PCB 鎖附孔＝屏蔽罩螺絲（同一支螺絲穿過屏蔽罩、PCB 鎖進基板）
-  LAY.screws = screwSpots();             // 分模面螺絲：避開元件、接頭、PCB 孔、屏蔽罩牆
+  if (LAY.shd.S.on) LAY.holes = LAY.shd.screws.map(p => [p.x, p.z, p.d || 0, p.ring || 0]);   // PCB 鎖附孔＝屏蔽罩螺絲（同一支螺絲穿過屏蔽罩、PCB 鎖進基板）
+  LAY.screws = screwSpots();             // 分模面螺絲：機構圖的缺口照圖面；沒有就自動擺（避開元件、接頭、PCB 孔、屏蔽罩牆）
   LAY.loops = loopsNow();                // 膠條、螺絲柱、PCB／屏蔽罩外形
   return LAY;
 }
@@ -744,18 +755,27 @@ function shieldLayout() {
   X.forEach(h => { if (h.a < Rf.z0 + eps) J.push({ x: h.pos, z: z0 + sIn, kind: 'frame', e: ['z', z0, 1] }); if (h.b > Rf.z1 - eps) J.push({ x: h.pos, z: z0 + Wp - sIn, kind: 'frame', e: ['z', z0 + Wp, -1] }); });
   Z.forEach(v => { if (v.b > Rf.x1 - eps) J.push({ x: x0 + Lp - sIn, z: v.pos, kind: 'frame', e: ['x', x0 + Lp, -1] }); if (v.a < Rf.x0 + eps) J.push({ x: x0 + sIn, z: v.pos, kind: 'frame', e: ['x', x0, 1] }); });
   const screws = [];
-  J.forEach(p => { if (!screws.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 2)) screws.push(p); });
-  (LAY.holes0 || []).forEach(([x, z]) => {
-    if (cells.some(c => x > c.x0 - 6 && x < c.x1 + 6 && z > c.z0 - 6 && z < c.z1 + 6) || screws.some(q => Math.hypot(q.x - x, q.z - z) < 12)) return;
-    screws.push({ x, z, kind: 'post' });
-  });
+  if (LAY.mechH) {
+    // 機構圖的 PCB 鎖附孔：每一個孔就是一支屏蔽罩螺絲（照圖面、不挪）；離牆交點 4 mm 內算那個交點，壓在隔牆上的算「隔牆上」，其餘＝螺絲柱
+    const onWall = (x, z) => walls.some(q => q.axis === 'x' ? Math.abs(x - q.pos) < w / 2 + SJ_R && z > q.a - SJ_R && z < q.b + SJ_R : Math.abs(z - q.pos) < w / 2 + SJ_R && x > q.a - SJ_R && x < q.b + SJ_R);
+    LAY.holes0.forEach(([x, z, d, ring]) => {
+      let best = null, bd = 4; J.forEach(p => { const dd = Math.hypot(p.x - x, p.z - z); if (dd < bd) { bd = dd; best = p; } });
+      screws.push({ x, z, d, ring, dwg: true, kind: best ? best.kind : onWall(x, z) ? 'wall' : 'post' });
+    });
+  } else {
+    J.forEach(p => { if (!screws.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 2)) screws.push(p); });
+    (LAY.holes0 || []).forEach(([x, z]) => {
+      if (cells.some(c => x > c.x0 - 6 && x < c.x1 + 6 && z > c.z0 - 6 && z < c.z1 + 6) || screws.some(q => Math.hypot(q.x - x, q.z - z) < 12)) return;
+      screws.push({ x, z, kind: 'post' });
+    });
+  }
   // 碰到元件（濾波器側的本體碰到凸台；兩面的佔板面，含 HSK 側的銅塊底板，碰到過孔）或盲插接頭 → 提醒
   const confAt = (x, z) => [...new Set(LAY.inst.filter(o => (o.side === 'filter' && Math.abs(o.x - x) < o.bL / 2 + SJ_R && Math.abs(o.z - z) < o.bW / 2 + SJ_R)
       || (Math.abs(o.x - x) < o.fpL / 2 + SC_HOLE + 0.5 && Math.abs(o.z - z) < o.fpW / 2 + SC_HOLE + 0.5)).map(o => o.row.name))]
     .concat(LAY.conns.some(c => Math.hypot(c.x - x, c.z - z) < CONN_KEEP + SJ_R) ? ['盲插接頭'] : []);
   screws.forEach(p => {
     p.conf = confAt(p.x, p.z);
-    if (!p.conf.length || !p.e) return;                                   // 接外框的碰到了 → 沿著那道牆往外框靠（孔心最近離外框內面 0.8 mm），讓得開就不提醒
+    if (!p.conf.length || !p.e || p.dwg) return;                          // 接外框的碰到了 → 沿著那道牆往外框靠（孔心最近離外框內面 0.8 mm），讓得開就不提醒（機構圖的孔照圖面，不挪）
     const [ax, e0, sg] = p.e;
     for (const d of [1.6, 1.2, 0.8]) { const q = { x: p.x, z: p.z }; q[ax] = e0 + sg * (S.rim + d); const c = confAt(q.x, q.z); if (!c.length) { p[ax] = q[ax]; p.conf = c; break; } }
   });
@@ -1057,7 +1077,7 @@ function buildHSK() {
   // 鰭片：片數、厚度、間距照計算結果（Die-casting 畫成根厚尖薄的梯形）；一律從基板長到鰭尖，補肉疊在上面（只讓開凹槽，見 buildFins）
   const fg = new THREE.Group(); fg.name = 'fins'; grp.add(fg); grp.userData.fins = fg; buildFins(fg);
   // PCB 鎖在 HSK 上的螺絲孔、分模面鎖附孔（示意）
-  LAY.holes.forEach(([x, z]) => { const h = mesh(new THREE.CylinderGeometry(1.6, 1.6, 0.3, 16), MAT.hole, 'hole'); h.position.set(x, D - 0.1, z); grp.add(h); reg('rib', h); });
+  LAY.holes.forEach(([x, z, d]) => { const rr0 = d ? Math.min(1.6, d * 0.4) : 1.6, h = mesh(new THREE.CylinderGeometry(rr0, rr0, 0.3, 16), MAT.hole, 'hole'); h.position.set(x, D - 0.1, z); grp.add(h); reg('rib', h); });
   buildScrewsHSK(grp);                                    // 牆往內凸的螺絲柱＋牙孔
   // 數位 I/O（側欄清單）：在 I/O 端的端面上
   const io = buildIO(); grp.add(io); grp.userData.io = io; reg('io', io);
@@ -1110,7 +1130,46 @@ function cavRect() {
   return [sd[3].w, sd[0].w, L - sd[1].w, W - sd[2].w, Math.max(0.8, 6 - Math.max(...sd.map(s => s.w)))];
 }
 function sideXZ(k, u, v) { const L = P.r.L, W = P.r.W; return k === 0 ? [u, v] : k === 1 ? [L - v, u] : k === 2 ? [u, W - v] : [v, u]; }   // 沿第 k 邊 u、距外緣 v → (x, z)
+/* 機構圖的板邊缺口在哪一邊：k＝0 左（w＝0）、1 遠端（h＝L_pcb）、2 右、3 I/O 端；圓跨過相鄰兩條板邊＝角（角 c 在第 (c+3)%4 邊與第 c 邊之間，
+   跟 omegaLoop 同一套）。⚠ kcp/calib.js 的 notchEdge 用同一套規則 */
+function dwgSide(h, w, r) {
+  const g = P.g, d = [w, g.L_pcb - h, g.W_pcb - w, h], x = d.map(v => v < r - 0.05);
+  for (let c = 0; c < 4; c++) if (x[(c + 3) % 4] && x[c]) return { k: c, corner: true, d };
+  let k = 0; for (let i = 1; i < 4; i++) if (d[i] < d[k]) k = i;
+  return { k, corner: false, d };
+}
+/* 分模面螺絲＝機構圖的板邊缺口（mech.notches）：圓心就是外殼牆往內凸的螺絲柱。PCB 缺口照圖面的半徑；螺絲柱＝缺口半徑 − NOTCH_C；
+   膠條繞孔的半徑縮到螺絲柱裡面；屏蔽罩缺口＝螺絲柱＋SHD_NOTCH_C（跟自動擺位同一套）。
+   螺絲柱接不到牆（離牆太遠：參數控制台的防水邊距可能跟機構圖不一致）→ 用加大的圓角接到牆、提醒（far）；圓心在外殼外面 → 提醒（out） */
+function dwgSpots(MN) {
+  const g = P.g, L = P.r.L, W = P.r.W, sd = wallSides(), SH0 = LAY.shd, shdOn = !!(SH0 && SH0.S.on);
+  const ports = portsLayout(ioList(), IO_TYPES).concat(portsLayout(antList(), ANT_TYPES));
+  return MN.map(([h, w, r]) => {
+    const x = g.Btm + h, z = g.Left + w, sdd = dwgSide(h, w, r), ks = sdd.corner ? [(sdd.k + 3) % 4, sdd.k] : [sdd.k];
+    const rN = r, rb = Math.max(SC_TAP + 1.5, r - NOTCH_C), rg = Math.min(GK_R, Math.max(SC_HOLE + GK_W / 2 + 0.3, rb - GK_W / 2 - 0.5));
+    let rfB = BOSS_F, rfG = GK_F, far = 0, out = false;
+    ks.forEach(k => {
+      const e = sd[k].M + sdd.d[k], cvB = e - sd[k].w, cvG = e - sd[k].m;       // 圓心距外緣、距牆內面、距膠條直線
+      if (e < 0.5) out = true;
+      if (cvB > rb + 2 * BOSS_F - 0.3) rfB = Math.max(rfB, (cvB - rb) / 2 + 0.3);
+      if (cvG > rg + 2 * GK_F - 0.3) rfG = Math.max(rfG, (cvG - rg) / 2 + 0.3);
+      far = Math.max(far, cvB - rb);
+    });
+    const Rk = shdOn ? rb + SHD_NOTCH_C + SH0.S.rim : rN;                         // 缺口佔掉的範圍（有屏蔽罩＝屏蔽罩缺口＋繞缺口的外框）
+    const conf = [...new Set(LAY.inst.filter(o => Math.abs(o.x - x) < o.fpL / 2 + Rk && Math.abs(o.z - z) < o.fpW / 2 + Rk && Math.hypot(Math.max(0, Math.abs(o.x - x) - o.fpL / 2), Math.max(0, Math.abs(o.z - z) - o.fpW / 2)) < Rk).map(o => o.row.name))];
+    if (ks.includes(3) && ports.some(p => Math.abs(p.z - z) < p.w * 0.36 + rb)) conf.push('I/O 接頭');
+    return { x, z, k: sdd.k, corner: sdd.corner, u: sdd.k % 2 ? z : x, conf, dwg: true, rN, rb, rg, rfB, rfG, far: far > 0.5 ? far : 0, out,
+      depth: Math.max(...ks.map(k => rN - sdd.d[k])) };
+  });
+}
+/* PCB 缺口最深多少（距 PCB 板邊往內）：機構圖的照圖面；自動的＝孔心離 PCB 邊 + 缺口半徑 */
+function notchDepth() {
+  const sp = LAY.screws || [];
+  if (sp.some(s => s.depth != null)) return Math.max(0, ...sp.map(s => s.depth || 0));
+  return Math.max(...wallSides().map(q => q.e + BOSS_R + NOTCH_C - q.M));
+}
 function screwSpots() {
+  if (LAY.mechN) return dwgSpots(LAY.mechN);
   const L = P.r.L, W = P.r.W, sd = wallSides(), out = [], SH0 = LAY.shd;
   const Rn = SH0 && SH0.S.on ? BOSS_R + SHD_NOTCH_C + SH0.S.rim : BOSS_R + NOTCH_C;   // 缺口佔掉的半徑（孔心起算）：有屏蔽罩＝屏蔽罩缺口＋繞缺口的外框，否則＝PCB 缺口
   const hwOf = s => Math.sqrt(Math.max(0, (Rn + 1) ** 2 - (1 + s.M - s.e) ** 2)) + 0.5;          // 缺口在 PCB 邊上的半寬
@@ -1169,12 +1228,13 @@ function screwSpots() {
    回傳 { pts: [[x, z], …], det: [{ spot, pts, corner }] }（det＝每支螺絲繞的那一段；角落的附上兩條直線的交點，螺絲柱用） */
 function omegaLoop(off, R, rf) {
   const L = P.r.L, W = P.r.W, SP = LAY.screws || [];
+  const Rof = s => typeof R === 'function' ? R(s) : R, rfOf = s => typeof rf === 'function' ? rf(s) : rf;   // 每支螺絲各自的半徑、圓角（機構圖的缺口大小不一）
   const lines = [{ P: [0, off[0]], d: [1, 0], n: [0, 1] }, { P: [L - off[1], 0], d: [0, 1], n: [-1, 0] },
                  { P: [L, W - off[2]], d: [-1, 0], n: [0, -1] }, { P: [off[3], W], d: [0, -1], n: [1, 0] }];
   const cornerPt = c => [c === 0 || c === 3 ? off[3] : L - off[1], c < 2 ? off[0] : W - off[2]];
   const rel = (ln, C) => { const dx = C[0] - ln.P[0], dz = C[1] - ln.P[1]; return [dx * ln.d[0] + dz * ln.d[1], dx * ln.n[0] + dz * ln.n[1]]; };
   const at = (ln, s, v) => [ln.P[0] + ln.d[0] * s + ln.n[0] * v, ln.P[1] + ln.d[1] * s + ln.n[1] * v];
-  const fil = (ln, C, sg, r = rf) => {           // 圓角（半徑 r）：貼著直線內側、跟主圓外切；sg＝−1 進、＋1 出；r＝0＝不加圓角（直線與主圓的交點）
+  const fil = (ln, C, sg, r, R) => {             // 圓角（半徑 r）：貼著直線內側、跟主圓（半徑 R）外切；sg＝−1 進、＋1 出；r＝0＝不加圓角（直線與主圓的交點）
     const [cu, cv] = rel(ln, C), q = (R + r) ** 2 - (r - cv) ** 2; if (q <= 0 || cv + R < 0.05) return null;
     const s = cu + sg * Math.sqrt(q), F = at(ln, s, r), k = r / (R + r);
     return { s, F, Q: at(ln, s, 0), T: [F[0] + (C[0] - F[0]) * k, F[1] + (C[1] - F[1]) * k] };
@@ -1186,9 +1246,9 @@ function omegaLoop(off, R, rf) {
   // 缺口：先照圓角 rf 畫；畫出來有點跑到直線外側（缺口比圓角還淺：螺絲柱只擦到角落零點幾 mm，例：邊距 16 mm 的角落）→ 改成不加圓角；
   // 還是在外側＝圓根本沒碰到角落（只碰到直線的延長線）→ 不開缺口（用轉角點）
   const inner = (lnA, lnB, d) => !!d && d.o.every(p => Math.min(rel(lnA, p)[1], rel(lnB, p)[1]) > -1e-6);
-  const detour = (lnA, lnB, C) => { for (const r of rf ? [rf, 0] : [0]) { const d = detourR(lnA, lnB, C, r); if (inner(lnA, lnB, d)) return d; } return null; };
-  const detourR = (lnA, lnB, C, rf) => {
-    const e1 = fil(lnA, C, -1, rf), e2 = fil(lnB, C, 1, rf); if (!e1 || !e2) return null;
+  const detour = (lnA, lnB, C, R, rf) => { for (const r of rf ? [rf, 0] : [0]) { const d = detourR(lnA, lnB, C, r, R); if (inner(lnA, lnB, d)) return d; } return null; };
+  const detourR = (lnA, lnB, C, rf, R) => {
+    const e1 = fil(lnA, C, -1, rf, R), e2 = fil(lnB, C, 1, rf, R); if (!e1 || !e2) return null;
     const o = [e1.Q];
     arc(o, e1.F, rf, ang(e1.F, e1.Q), short(ang(e1.F, e1.Q), ang(e1.F, e1.T)));
     // 從內側繞過去：兩段圓弧（逆時針 ccw／順時針 ccw − 2π）取「中點在兩條直線內側較深」的那一段。
@@ -1203,12 +1263,12 @@ function omegaLoop(off, R, rf) {
   const pts = [], det = [];
   for (let k = 0; k < 4; k++) {
     const lp = lines[(k + 3) % 4], ln = lines[k], cs = SP.find(s => s.corner && s.k === k);
-    const cd = cs ? detour(lp, ln, [cs.x, cs.z]) : null;
+    const cd = cs ? detour(lp, ln, [cs.x, cs.z], Rof(cs), rfOf(cs)) : null;
     let last = -Infinity;
     if (cd) { pts.push(...cd.o); det.push({ spot: cs, pts: cd.o, corner: cornerPt(k) }); last = cd.s2; } else pts.push(cornerPt(k));
-    const nc = SP.find(s => s.corner && s.k === (k + 1) % 4), ncE = nc ? fil(ln, [nc.x, nc.z], -1) : null, lim = ncE ? ncE.s : Infinity;
+    const nc = SP.find(s => s.corner && s.k === (k + 1) % 4), ncE = nc ? fil(ln, [nc.x, nc.z], -1, rfOf(nc), Rof(nc)) : null, lim = ncE ? ncE.s : Infinity;
     SP.filter(s => !s.corner && s.k === k).map(s => ({ s, cu: rel(ln, [s.x, s.z])[0] })).sort((a, b) => a.cu - b.cu).forEach(({ s }) => {
-      const d = detour(ln, ln, [s.x, s.z]);
+      const d = detour(ln, ln, [s.x, s.z], Rof(s), rfOf(s));
       if (!d || d.s1 < last + 0.3 || d.s2 > lim - 0.3) return;                                // 跟前後重疊就不繞（不會發生：擺位時已經留間距）
       pts.push(...d.o); det.push({ spot: s, pts: d.o }); last = d.s2;
     });
@@ -1217,14 +1277,16 @@ function omegaLoop(off, R, rf) {
   return { pts, det };
 }
 function loopsNow() {
-  const sd = wallSides(), rim = (LAY.shd ? LAY.shd.S : shdCfg()).rim, Rn = BOSS_R + NOTCH_C, Rs = BOSS_R + SHD_NOTCH_C, o = f => sd.map(f);
+  const sd = wallSides(), rim = (LAY.shd ? LAY.shd.S : shdCfg()).rim, o = f => sd.map(f);
+  // 每支螺絲的半徑：自動擺的用固定值；機構圖的缺口（dwg）用 dwgSpots 算好的 rN（PCB 缺口＝圖面）、rb（螺絲柱）、rg（膠條）
+  const rb = s => s.rb != null ? s.rb : BOSS_R, Rs = s => rb(s) + SHD_NOTCH_C;
   return {
-    gasket: omegaLoop(o(s => s.m), GK_R, GK_F),                     // 防水膠條中線（走在 3 mm 牆頂中間，到螺絲往內繞）
-    boss: omegaLoop(o(s => s.w), BOSS_R, BOSS_F),                   // 牆內面（含螺絲柱）＝濾波器外框的內緣、上蓋外形
-    pcb: omegaLoop(o(s => s.M), Rn, 1),                             // PCB 外形（缺口離螺絲柱 NOTCH_C）
-    shd: omegaLoop(o(s => s.M), Rs, 1),                             // 屏蔽罩外緣：沿 PCB 邊，缺口離螺絲柱 SHD_NOTCH_C（比 PCB 缺口大）
-    shdIn: omegaLoop(o(s => s.M + rim), Rs + rim, 0.6),             // 屏蔽罩外框內緣
-    fip: omegaLoop(o(s => s.M + rim / 2), Rs + rim / 2, 0.8),       // 屏蔽罩外框上的 FIP 導電膠條
+    gasket: omegaLoop(o(s => s.m), s => s.rg != null ? s.rg : GK_R, s => s.rfG || GK_F),   // 防水膠條中線（走在 3 mm 牆頂中間，到螺絲往內繞）
+    boss: omegaLoop(o(s => s.w), rb, s => s.rfB || BOSS_F),                                 // 牆內面（含螺絲柱）＝濾波器外框的內緣、上蓋外形
+    pcb: omegaLoop(o(s => s.M), s => s.rN != null ? s.rN : BOSS_R + NOTCH_C, 1),            // PCB 外形（缺口離螺絲柱 NOTCH_C；機構圖的照圖面）
+    shd: omegaLoop(o(s => s.M), Rs, 1),                                                     // 屏蔽罩外緣：沿 PCB 邊，缺口離螺絲柱 SHD_NOTCH_C（比 PCB 缺口大）
+    shdIn: omegaLoop(o(s => s.M + rim), s => Rs(s) + rim, 0.6),                             // 屏蔽罩外框內緣
+    fip: omegaLoop(o(s => s.M + rim / 2), s => Rs(s) + rim / 2, 0.8),                       // 屏蔽罩外框上的 FIP 導電膠條
   };
 }
 /* 封閉點列往外（d>0）或往內（d<0）平移：每個點沿兩側線段法線的角平分線移動 */
@@ -1344,9 +1406,10 @@ function buildPCB() {
   pcbUV(geo, x0, z0, Lp, Wp);
   const bm = [mTop, mBot, MAT.fr4];
   const board = mesh(geo, bm, 'pcb'); board.userData.mat = bm; board.userData.sec = 'pcb'; grp.add(board); reg('pcb', board);
-  LAY.holes.forEach(([x, z]) => {
-    [tP + 0.075, -0.075].forEach(y => { const ring = mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.15, 28), MAT.gold, 'deco'); ring.position.set(x, y, z); grp.add(ring); });
-    const h = mesh(new THREE.CylinderGeometry(1.6, 1.6, tP + 0.4, 20), MAT.hole, 'hole'); h.position.set(x, tP / 2, z); grp.add(h);
+  LAY.holes.forEach(([x, z, d, ring]) => {                  // 機構圖的孔：孔徑、焊盤外徑照圖面（沒畫焊盤＝孔徑 + 3.2）；自動的＝M3 示意
+    const rh = d ? d / 2 : 1.6, rp = d ? (ring > d ? ring / 2 : rh + 1.6) : 3.2;
+    [tP + 0.075, -0.075].forEach(y => { const pad = mesh(new THREE.CylinderGeometry(rp, rp, 0.15, 28), MAT.gold, 'deco'); pad.position.set(x, y, z); grp.add(pad); });
+    const h = mesh(new THREE.CylinderGeometry(rh, rh, tP + 0.4, 20), MAT.hole, 'hole'); h.position.set(x, tP / 2, z); grp.add(h);
   });
   LAY.inst.forEach(o => {
     const c = new THREE.Group(); c.position.set(o.x, 0, o.z); c.rotation.y = o.rot ? Math.PI / 2 : 0; c.userData.inst = o; c.userData.kind = 'compGrp'; c.userData.selKey = 'c:' + o.key;
@@ -1458,7 +1521,7 @@ function buildFilter() {
     if (i > 0) for (let x = xa - 6; x <= xb + 4; x += 12) { const z = z0 + lw * i; if (!nearC(x, z, 9)) fix.push([x, z]); }
   }
   for (let x = xa - 10; x <= xb + 6; x += 12) { fix.push([x, z0 + 5]); fix.push([x, z0 + Wp - 5]); }
-  const offSc = q => !(LAY.screws || []).some(e => Math.hypot(e.x - q[0], e.z - q[1]) < BOSS_R + 3);   // 蓋板螺絲讓開螺絲柱
+  const offSc = q => !(LAY.screws || []).some(e => Math.hypot(e.x - q[0], e.z - q[1]) < (e.rb != null ? e.rb : BOSS_R) + 3);   // 蓋板螺絲讓開螺絲柱
   fix.splice(0, fix.length, ...fix.filter(offSc));
   const inst = (geo, mat, list, y) => {
     const im = new THREE.InstancedMesh(geo, mat, Math.max(1, list.length)); im.count = list.length; im.castShadow = true; im.receiveShadow = true;
@@ -1515,7 +1578,7 @@ function fillShield(grp) {
   const holes = [], along = (a, b, f, ax) => { const n = Math.max(1, Math.round((b - a) / 55)); for (let i = 0; i <= n; i++) { const t = a + (b - a) * i / n; holes.push(ax === 'x' ? [t, f] : [f, t]); } };
   along(x0 + 8, x0 + Lp - 8, z0 + rimC, 'x'); along(x0 + 8, x0 + Lp - 8, z0 + Wp - rimC, 'x'); along(z0 + 30, z0 + Wp - 30, x0 + rimC, 'z'); along(z0 + 30, z0 + Wp - 30, x0 + Lp - rimC, 'z');
   const hr = Math.min(1.1, S.rim * 0.36);
-  holes.filter(([x, z]) => !(LAY.screws || []).some(e => Math.hypot(e.x - x, e.z - z) < BOSS_R + SHD_NOTCH_C + S.rim + 1.5)   // 讓開螺絲柱缺口
+  holes.filter(([x, z]) => !(LAY.screws || []).some(e => Math.hypot(e.x - x, e.z - z) < (e.rb != null ? e.rb : BOSS_R) + SHD_NOTCH_C + S.rim + 1.5)   // 讓開螺絲柱缺口
       && !SC.some(p => Math.hypot(p.x - x, p.z - z) < 10))                                                                     // 跟屏蔽罩螺絲太近的不畫
     .forEach(([x, z]) => { const h = mesh(new THREE.CylinderGeometry(hr, hr, 0.3, 16), MAT.hole, 'hole'); h.position.set(x, df + 0.02, z); body.add(h); });
   // 螺絲：牆的每個垂直交點＋大空間的 PCB 鎖附孔 → 凸台（頂板到 PCB，接牆或外框）＋過孔；從頂板那一面鎖（頭埋在沉頭孔裡），穿過 PCB 鎖進基板
@@ -2405,7 +2468,7 @@ function wirePorts(kind) {
 function renderAsm() {
   const q = (k, t) => '<div class="q" id="r3d-a-' + k + '"><div>' + t + '<button type="button" class="hlp" data-hfor="r3d-a-' + k + '-t" aria-label="說明：' + t + '" aria-expanded="false">i</button></div>' +
     '<p id="r3d-a-' + k + '-s"></p><div class="hlpc" id="r3d-a-' + k + '-t"></div></div>';
-  $('asm').innerHTML = q('pcb', '① PCB 位置') + q('ref', '② 元件相對高度') + q('body', '③ 元件本體高度') + q('boss', '④ 基板凹槽與補肉') + q('coin', '⑤ 銅塊（Copper Coin）') + q('screw', '⑥ 濾波器調諧螺絲');
+  $('asm').innerHTML = q('pcb', '① PCB 位置') + q('ref', '② 元件相對高度') + q('body', '③ 元件本體高度') + q('boss', '④ 基板凹槽與補肉') + q('coin', '⑤ 銅塊（Copper Coin）') + q('screw', '⑥ 濾波器調諧螺絲') + q('mech', '⑦ 螺絲孔與板邊缺口');
 }
 /* 每一項：畫面一行重點（-s；有要注意的 → 琥珀色）＋完整說明在 i（-t） */
 function asmSet(k, short, full, bad) {
@@ -2434,7 +2497,22 @@ function refreshAsm() {
   const rec = Math.min(SCREW_REC, g.H_filter / 3);
   asmSet('screw', '上蓋凹入 ' + rec + ' mm · 不超過濾波器高 ' + g.H_filter + ' mm',
     '上蓋凹入 ' + rec + ' mm，螺絲最高到分模面下 0.3 mm → 不超過濾波器高度 ' + g.H_filter + ' mm，也不會頂到屏蔽罩。');
-  $('asm-cnt').textContent = L.clash ? '⚠' : '';
+  // ⑦ 螺絲孔與板邊缺口：有機構圖照圖面（案子中期），沒有照 3D 自己的規則
+  const sp = L.screws || [], far = sp.filter(s => s.far), out = sp.filter(s => s.out), MK = ed().mech || {};
+  const mBad = far.length || out.length;
+  const mShort = L.mechN || L.mechH ? '取自機構圖：' + [L.mechN ? '板邊缺口 ' + sp.length : '', L.mechH ? 'PCB 鎖附孔 ' + L.holes0.length : ''].filter(Boolean).join(' · ') +
+      (mBad ? ' · ⚠ ' + (out.length ? out.length + ' 個缺口圓心在外殼外面' : far.length + ' 支螺絲柱接不到牆') : '')
+    : '自動（還沒有機構圖）· 分模面螺絲 ' + sp.length + ' · PCB 鎖附孔 ' + L.holes.length;
+  asmSet('mech', mShort,
+    (L.mechN || L.mechH ? '📐 機構圖定位抓到的位置' + (MK.file ? '（' + esc(MK.file) + '）' : '') + '：' : '還沒有機構圖：') +
+    '<br>• 分模面螺絲：' + (L.mechN ? '<b>板邊缺口的圓心</b>＝外殼牆往內凸的螺絲柱；PCB 缺口照圖面的半徑，螺絲柱＝缺口半徑 − ' + NOTCH_C + ' mm，屏蔽罩缺口＝螺絲柱 + ' + SHD_NOTCH_C + ' mm。' :
+      '四角各一支＋每邊間距 ≤ ' + SC_PITCH + ' mm，避開元件、接頭、PCB 孔、接到外框的屏蔽罩牆；PCB 缺口離螺絲柱 ' + NOTCH_C + ' mm。') +
+    '<br>• PCB 鎖附孔：' + (L.mechH ? '<b>照圖面</b>的孔位與孔徑；有屏蔽罩時每一個孔就是一支屏蔽罩螺絲（牆還是照標準化規則，孔不一定在牆交點上）。' :
+      '示意的四角＋長邊中點；有屏蔽罩時換成牆交點的螺絲＋大空間的螺絲柱。') +
+    (far.length ? '<br><b>⚠ ' + far.length + ' 支螺絲柱離牆 ' + f1(Math.max(...far.map(s => s.far))) + ' mm 以上</b>，用加大的圓角接到牆：參數控制台的防水邊距可能跟機構圖不一致。' : '') +
+    (out.length ? '<br><b>⚠ ' + out.length + ' 個缺口的圓心在外殼外面</b>：防水邊距比機構圖小。' : '') +
+    '<br>只影響 3D；要換回自動，到「📐 機構圖定位」清除。', mBad);
+  $('asm-cnt').textContent = L.clash || mBad ? '⚠' : '';
 }
 /* 屏蔽罩：設定（頂板、隔牆、外框、工作頻段上限）＋標準化規則 ＋ 格子清單（最低共振） */
 const SHD_RULES = [
@@ -2479,7 +2557,7 @@ function refreshShd() {
   $('shd-cnt').textContent = !S.on ? '已隱藏' : cells.length ? 'RF ' + cells.length + ' 格＋大空間' : '一個大空間';
   $('shd-tcnt').textContent = S.on && (LAY.clash || conf.length || SH.wallHits.length || merged.length) ? '⚠' : '';
   const grid = SH.cols && cells.length ? (SH.cols === LAY.N ? LAY.N + ' 路' : LAY.N + ' 路 × ' + (SH.cols / LAY.N) + ' 組') + ' · 每一欄 ' + SH.rows + ' 列 · 螺絲 ' + SH.screws.length + ' 支' : '';
-  $('shd-list').innerHTML = !S.on ? '' : (grid ? '<p class="note">' + grid + '（牆交點 ' + SH.screws.filter(p => p.kind !== 'post').length + '、大空間螺絲柱 ' + SH.screws.filter(p => p.kind === 'post').length + '）</p>' : '') +
+  $('shd-list').innerHTML = !S.on ? '' : (grid ? '<p class="note">' + grid + (LAY.mechH ? '（PCB 鎖附孔取自機構圖）' : '（牆交點 ' + SH.screws.filter(p => p.kind !== 'post').length + '、大空間螺絲柱 ' + SH.screws.filter(p => p.kind === 'post').length + '）') + '</p>' : '') +
     '<div class="cav-h"><span title="點一下在 3D 標出那一格">格子</span><span>內尺寸</span><span>最低共振</span></div>' +
     cells.map(c => '<div class="cav" data-cell="' + c.id + '" title="' + esc(c.keep.insts.concat(c.keep.others).map(o => o.row.name + ' #' + (o.i + 1)).join('、')) + '"><b>' + esc(c.keep.label) + '</b><span>' + f1(c.a) + '×' + f1(c.b) +
       '</span><span class="' + (c.warn ? 'ng' : 'ok') + '">' + f1(c.f) + ' GHz ' + (c.warn ? '●' : '✓') + '</span></div>').join('') +
@@ -2614,7 +2692,7 @@ function treeItems() {
     { key: 'hsk', tag: 'param', name: '散熱器殼體', short: '牆厚 ' + HSK_WALL + ' · 基板 ' + g.t_base + ' mm', spec: '牆厚 ' + HSK_WALL + ' · PCB 離外殼 上' + g.Top + '/下' + g.Btm + '/左' + g.Left + '/右' + g.Right + ' · 基板 ' + g.t_base + '（PCB 貼在內側）' },
     { key: 'pocket', tag: 'data', name: '基板凹槽 × ' + pk + '＋TIM', short: '本體高＋TIM', spec: 'HSK 側元件：本體高＋TIM；銅塊：底板 ' + g.Coin_T + '＋TIM；Via：有 TIM 才挖' },
     { key: 'boss', tag: 'data', name: '補肉 × ' + L.bosses.length, short: '凹槽底 < ' + T_MIN + ' mm → 鰭片側加高', spec: '凹槽底不到 ' + T_MIN + ' mm 或 SFP 光口超出端牆 → 鰭片側加高' },
-    { key: 'rib', tag: 'deco', name: '螺絲 · 鎖附孔', short: '分模面 M3 × ' + (L.screws || []).length + ' · PCB 鎖附孔 × ' + L.holes.length, spec: '分模面螺絲 M3 × ' + (L.screws || []).length + '（牆往內凸成螺絲柱、膠條繞孔、PCB' + (SH.S.on ? ' 與屏蔽罩在那裡缺口，屏蔽罩離螺絲柱 ' + SHD_NOTCH_C + ' mm' : ' 在那裡缺口') + '；從濾波器背面鎖進 HSK 牙孔，外殼不凸出）· PCB 鎖附孔 × ' + L.holes.length + (SH.S.on && SH.screws.length ? '（＝屏蔽罩螺絲：穿過屏蔽罩、PCB 鎖進基板）' : '') },
+    { key: 'rib', tag: 'deco', name: '螺絲 · 鎖附孔', short: '分模面 M3 × ' + (L.screws || []).length + ' · PCB 鎖附孔 × ' + L.holes.length + (L.mechN || L.mechH ? ' · 機構圖' : ''), spec: '分模面螺絲 M3 × ' + (L.screws || []).length + (L.mechN ? '（位置與 PCB 缺口取自機構圖）' : '') + '（牆往內凸成螺絲柱、膠條繞孔、PCB' + (SH.S.on ? ' 與屏蔽罩在那裡缺口，屏蔽罩離螺絲柱 ' + SHD_NOTCH_C + ' mm' : ' 在那裡缺口') + '；從濾波器背面鎖進 HSK 牙孔，外殼不凸出）· PCB 鎖附孔 × ' + L.holes.length + (L.mechH ? '（取自機構圖）' : '') + (SH.S.on && SH.screws.length ? '（＝屏蔽罩螺絲：穿過屏蔽罩、PCB 鎖進基板）' : '') },
     { key: 'pcb', tag: 'param', name: 'PCB', spec: g.L_pcb + ' × ' + g.W_pcb + ' × ' + (g.t_PCB || 2) + ' mm' + (coin ? ' · 銅塊開孔 × ' + coin : '') },
     { key: 'comp', tag: 'data', name: '元件 × ' + L.inst.length + hidTxt('c'), short: 'AI-Thermal ' + L.src.ait + ' · 元件表 ' + L.src.data + ' · 暫定 ' + L.src.prov, spec: 'AI-Thermal ' + L.src.ait + ' · 元件表 ' + L.src.data + ' · 暫定高度 ' + L.src.prov + (L.G ? ' · FDD ' + L.N + ' 路 × ' + L.G + ' 組' : '') },
     { key: 'shield', tag: 'edit', name: '屏蔽罩 · ' + (!SH.S.on ? '隱藏' : SH.cells.length ? 'RF ' + SH.cells.length + ' 格＋大空間' : '一個大空間'), short: SH.S.on ? f1(L.df) + ' 高 · 頂板 ' + SH.S.roof + ' · 隔牆 ' + SH.S.wall + ' · 螺絲 ' + SH.screws.length : '在「屏蔽罩」分頁打開', spec: SH.S.on ? f1(L.df) + ' 高 · 頂板 ' + SH.S.roof + ' · 隔牆 ' + SH.S.wall +
@@ -3069,11 +3147,13 @@ function tipHtml(o, what) {
 }
 const ISO_WHY = { pa: 'Final PA 自己一格：輸出功率最大，跟前級隔開避免自激', drv: 'Driver＋Pre-driver 共用一格：前級功率小，跟 Final PA 隔開',
   circ: '環形器那一格包住往濾波器的盲插接頭：大功率輸出與諧波不外漏' };
-const SJ_KIND = { cross: '牆的十字交點', T: '牆的 T 字交點', frame: '牆接到外框', post: '大空間 · PCB 鎖附孔（螺絲柱）' };
+const SJ_KIND = { cross: '牆的十字交點', T: '牆的 T 字交點', frame: '牆接到外框', wall: '壓在隔牆上', post: '大空間 · PCB 鎖附孔（螺絲柱）' };
 function shdScrewTip(p) {
-  let h = '<b>屏蔽罩螺絲</b> <span style="color:var(--ink3)">' + SJ_KIND[p.kind] + '</span>';
+  let h = '<b>屏蔽罩螺絲</b> <span style="color:var(--ink3)">' + SJ_KIND[p.kind] + (p.dwg ? ' · 取自機構圖' : '') + '</span>';
   h += trow('位置', '距底端 ' + f1(p.x - P.g.Btm) + ' · 距左緣 ' + f1(p.z - P.g.Left) + ' mm') + trow('螺絲', 'M3：頂板沉頭孔 → 凸台 → PCB → 基板牙孔');
-  h += '<div style="color:var(--ink3);font-size:0.72rem">' + (p.kind === 'post' ? 'RF 以外的大空間沒有隔牆，PCB 鎖附孔處從頂板長一支螺絲柱壓住 PCB' :
+  if (p.dwg) h += trow('PCB 孔', 'Ø' + f2(p.d) + (p.ring ? ' · 焊盤 Ø' + f2(p.ring) : '') + ' mm（機構圖）');
+  h += '<div style="color:var(--ink3);font-size:0.72rem">' + (p.dwg ? 'PCB 鎖附孔照機構圖的位置（📐 機構圖定位）；屏蔽罩的牆照 3D 的標準化規則，所以孔不一定在牆交點上' :
+    p.kind === 'post' ? 'RF 以外的大空間沒有隔牆，PCB 鎖附孔處從頂板長一支螺絲柱壓住 PCB' :
     '牆的每個垂直交點都鎖一支：把牆頂的導電膠條壓緊在 PCB 的地上，每一格才接得好') + '</div>';
   if (p.conf.length) h += '<div class="warn">⚠ 碰到 ' + esc(p.conf.join('、')) + '</div>';
   return h;
@@ -3747,7 +3827,8 @@ function pdfPage2(sh, F, when) {
     ['銅塊', F.coins.length ? g.Coin_L + ' × ' + g.Coin_W + ' × ' + g.Coin_T + ' mm × ' + F.coins.length : '沒有'],
     ['基板凹槽', F.pockets.length + ' 處 · 最深 ' + f1(maxPock) + ' mm（基板 ' + g.t_base + '）'],
     ['補肉', F.bosses.length ? F.bosses.length + ' 處 · 最高 +' + f1(maxBoss) + ' mm（四周 ' + BOSS_WALL + '）' : '沒有'],
-    ['螺絲', (LAY.screws || []).length + ' 支 M3 背面鎖 · PCB 缺口深 ' + f1(Math.max(...wallSides().map(q => q.e + BOSS_R + NOTCH_C - q.M))) + ' mm' + (S.on ? ' · 屏蔽罩缺口離螺絲柱 ' + SHD_NOTCH_C + ' mm' : '')],
+    ['螺絲', (LAY.screws || []).length + ' 支 M3 背面鎖 · PCB 缺口深 ' + f1(notchDepth()) + ' mm' + (LAY.mechN ? '（機構圖）' : '') + (S.on ? ' · 屏蔽罩缺口離螺絲柱 ' + SHD_NOTCH_C + ' mm' : '')],
+    ...(LAY.mechH ? [['PCB 鎖附孔', LAY.holes0.length + ' 個 · 取自機構圖']] : []),
     ['屏蔽罩', S.on ? (F.cells.length ? 'RF ' + LAY.shd.cols + ' 欄 × ' + LAY.shd.rows + ' 列＝' + F.cells.length + ' 格＋大空間 · 螺絲 ' + LAY.shd.screws.length + ' · 最低共振 ' + f2(F.fmin) + ' GHz' : '一個大空間（沒有多通道 RF）') : '未使用'],
     ['天線座', F.ant.length + ' 個 · ' + [...new Set(F.ant.map(p => (ANT_TYPES[p.it.type] || { n: p.it.type }).n))].join('、')],
   ];
