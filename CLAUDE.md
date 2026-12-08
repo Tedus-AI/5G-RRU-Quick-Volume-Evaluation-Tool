@@ -23,10 +23,11 @@
   "pwr_library":     { ... },   // 共用
   "projects": {
     "<project_id>": {
-      // 5G-RRU 寫: meta, project_name, global_params, rf_data, digital_data, pwr_data,
+      // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線／熱管參數，見「FR1／FR2 分路」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
-      //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN；熱網路工具 06 唯讀，見「鰭片係數與設計結果」）
+      //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
+      //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front }，見「FR1／FR2 分路」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
       //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize），永遠不寫
       //                     param_temp, param_temp_custom,
@@ -34,8 +35,9 @@
       //                     param_duplex, param_duplex_rt,
       //                     tcPlacement,
       //                     band（專案頻段 'FR1'／'FR2'，AI-Thermal 新增專案時選、EE/RF/PWR 頁條件表可改；沒有 key＝FR1；
-      //                           FR2 不寫 param_backoff*／param_duplex*）—— 本工具不讀不寫，updateDoc 原樣保留；
-      //                           「複製專案」不帶 AI-Thermal 的欄位 → 複本沒有 band（＝FR1）
+      //                           FR2 不寫 param_backoff*／param_duplex*）—— ⚠ 本工具**讀**它來分路（'FR2' → FR2 專用的參數控制台與計算，
+      //                           見「FR1／FR2 分路」）；一般存檔不寫、updateDoc 原樣保留；**「複製專案」與「匯出專案」原樣帶過去**
+      //                           （使用者決定 2026-12：複本要保持同一個頻段）
       //                     pcb_thickness（PCB 板厚 mm：{ RF, Digital, PWR }，AI-Thermal EE/RF/PWR 頁三個分類標題列的下拉；
       //                           沒有 key＝沒設定）—— ⚠ 本工具**唯讀**（Thermal Via 元件的板厚以它為主，那個分類沒設定才用
       //                           參數控制台的 t_PCB，見「Thick(mm)」一節），永遠不寫、updateDoc 原樣保留；熱網路工具匯入專案時也讀
@@ -261,6 +263,40 @@
     `heat_W` 是實際熱負載（不含安全係數），熱網路工具拿它比對自己的元件總功耗，看得出存檔之後 AI-Thermal 改過功耗。
   - AI-Thermal 不讀不寫（`updateDoc` 原樣保留）；本工具也不讀它（每次存檔重算）。
 - 契約測試：`tests/fin-coef.test.js`。
+
+### FR1／FR2 分路（AI-Thermal 的專案頻段 `band`）⚠️ 改計算、參數控制台或存檔前先看這裡
+
+2026-12 使用者要求：FR2（毫米波）結構跟 FR1 完全不同（RF／Digital 拆板上下疊板、沒有腔體濾波器、PWR 獨立一片、天線面要塑膠罩、
+參考案是前蓋＋後殼雙面散熱＋熱管），**照 AI-Thermal 的專案頻段分路**：選 FR2 時本工具自動切成 FR2 專用的介面與計算，FR1 一行不動。
+規劃、使用者的決定與計算模型見 **`docs/FR2-PLAN.md`**（PR 1＝分路＋參數＋計算＋結果卡；PR 2＝FR2 3D `viewer3dFr2.js`／`layout3d_fr2`）。
+
+- **分路的單一判斷 `isFr2()`**（`projBandRaw === 'FR2'`；`setProjBand(raw)` 是唯一的入口：切 `body.band-fr2`、頭頂標籤 `#bandChip`、元件設定頁 `#band-banner`）。
+  - 讀：`cloudLoadOne`、`handleFileLoad`（**要在 `loadGlobalsForProject` 之前**：出廠預設提示依頻段過濾）；內建範例＝FR1。
+  - 切回分頁（`checkProjectFreshness`）：AI-Thermal 改了頻段 → 沒有未存修改就重新載入；有就當場切換（`setProjBand`＋`recalc`）、修改保留、跳提示。
+  - 不認得的值（`'FR3'`）→ 照 FR1，琥珀色標籤與橫幅寫出來（不靜默改掉）。
+  - **一般存檔不寫 `band`**（AI-Thermal 擁有它）；**複製專案**（`confirmCopyProject`）與**匯出專案**（`saveProject`）原樣帶過去（來源沒有 key 就不寫）。
+- **分路點**（FR1 的函式本體不動，開頭一行轉走）：`computeAll` → `computeAllFr2`、`listBadGlobals` → `listBadGlobalsFr2`、`rruDesignResult` → `rruDesignResultFr2`、
+  `vrResultHtml` → `fr2ResultHtml`、`vrCompData` → `fr2CompData`；`renderTab3／4／5` 與 `generatePDFReport` 在 FR2 顯示「還不支援」（`fr2NotYetHtml`）。
+  詳細分析：`riskNotes`／`riskCardHtml` 有 FR2 分支（兩面各自的瓶頸），前三名先列兩面各自的瓶頸，分析表名稱後標「前蓋／後殼」（`.an-sink`），
+  `tempBudget` 的散熱器段用每列的 `T_sink`（FR1 沒有這個欄位 → 照舊 `T_hsk_base`）。
+- **幾何核心 `fr2Calc.js`**（純函式、`tests/fr2-calc.unit.test.js`）：`layout`（三片板子的排列＋外殼長寬＋塑膠窗＋擋計算的 `err`／提醒的 `warn`）、
+  `frontCaps`／`capSum`（窗旁鰭片照掃描角斜切的側面積，每 1 mm 取樣、排序＋前綴和）、`invert`（二分法反推鰭片高）。
+- **計算 `computeAllFr2`**：元件熱阻／允許溫升照用 `calcThermalResistance`；RF → 後殼（`rear`）、Digital＋PWR → 前蓋（`front`），
+  各自 `fr2SolveSink`（h、η、製程係數、Die-casting 根部厚度、DRC 都跟 FR1 同一套）。回傳的欄位與 FR1 相容（`rows`、`Volume_L`、`L_hsk`…；
+  `Fin_Height`／`h_value` 等單一散熱器欄位放後殼的值），FR2 的細節在 `R.fr2`（`lay`、`rear`、`front`、`warn`、`heights`、`weights`）。
+  每列多 `Sink`（`'rear'`／`'front'`）與 `T_sink`。
+- **參數控制台**：`fr2-only` 區段「FR2 疊板・天線・熱管」（25 個 `fr2_*`，見下）＋推導卡 `#fr2-derive`（整機長寬、塑膠窗）＋結果卡 `#fr2-res`；
+  FR1 專用的欄位與卡片標 `fr1-only`（PCB 長寬、屏蔽罩、濾波器、Filter／Shielding 密度、`#dim-derive`、`#h-display`、`#ar-display`、`#diecast-info`）。
+  CSS：`body:not(.band-fr2) .fr2-only`／`body.band-fr2 .fr1-only` 一律 `display:none!important`。
+- **`global_params` 的 FR2 key**（`FR2_GLOBAL_KEYS`，出廠預設在 `DEFAULT_CONFIG`）：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、`fr2_dg_side`、`fr2_ov`、`fr2_pw_side`、
+  `fr2_b2b`、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_ant_L／W`、`fr2_ant_dx／dz`、`fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`。
+  - `readGlobals` 讀數字欄（`FR2_NUM_KEYS`）與兩個下拉；`_buildProjectFields`／`projScreenDigest` 用 `bandGlobalKeys()`（FR2 專案多寫／多比 FR2 的 key，FR1 專案不寫、不比）；
+    `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設，出廠預設提示依頻段過濾（FR2 不提 PCB 長寬，FR1 不提 `fr2_*`）。
+  - **新增 FR2 參數**：加進 `FR2_GLOBAL_KEYS`＋`DEFAULT_CONFIG`＋側欄 HTML；會進分母或決定幾何的加進 `FR2_REQ_POS`／`FR2_REQ_NONNEG`。
+- **FR2 不檢查 FR1 專用的參數**（`listBadGlobalsFr2`：PCB 長寬、屏蔽罩、濾波器清空也照算）；RF／Digital 板厚沒有 AI-Thermal 的分類板厚時才要求 `t_PCB > 0`。
+- **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的鰭片高、片數、h、η、熱負載、
+  允許溫升、瓶頸、`T_sink`；`window_mm`＝塑膠窗。熱網路工具要支援 FR2 時讀 `band === 'FR2'` 與 `rear`／`front`。
+- 契約測試：`tests/fr2.test.js`（[A] FR1 不受影響 … [L] 詳細分析）、`tests/fr2-calc.unit.test.js`。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 
@@ -1394,7 +1430,7 @@ repo 是公開的，而且 GitHub Pages 部署整個 repo（`path: .`）→ 放�
 ### 運作方式
 
 - 原始碼裡只放佔位符 `__APP_VERSION__`（出現在 `index.html` 的 `window.APP_VERSION`、
-  7 支本地 JS（`config.js` / `fileDb.js` / `graphDb.js` / `dbAdapter.js` / `compMerge.js` / `viaCalc.js` / `viewer3d.js`）的
+  8 支本地 JS（`config.js` / `fileDb.js` / `graphDb.js` / `dbAdapter.js` / `compMerge.js` / `viaCalc.js` / `fr2Calc.js` / `viewer3d.js`）的
   `?v=__APP_VERSION__` 快取戳記、以及 `version.json`）。
 - `.github/workflows/deploy-pages.yml` 在每次 push 到 `main` 時，用
   `TZ='Asia/Taipei' date +%Y.%m.%d.%H%M`＋短 SHA 算出版本號，`sed` 戳進上述佔位符，
