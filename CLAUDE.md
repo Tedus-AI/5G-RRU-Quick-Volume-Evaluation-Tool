@@ -1102,7 +1102,7 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   值不認得時下拉補「（未知值）」選項，不靜默改掉；計算照自動判定。
 - **單一事實來源 `CompMerge.limitRef(comp, cat)`**（在兩邊逐字相同的 `compMerge.js`）：有填照填的；沒填 →
   1. AI-Thermal 的元件類型：`DDR`、`eMMC`、`SFP`、`GPS module`、`Power Modules`、`filter`、`CR` → Tc；
-     `Final PA`、`Driver`、`Pre-driver`、`DC-DC`、`LDO`、`HOTSWAP`、`Power MOSFET`、`CLK IC`、`CPU`、
+     `Final PA`、`Driver`、`Pre-driver`、`BFIC`、`UDC`、`BFIC-Driver`、`Synthesizer`（毫米波，2026-12 AI-Thermal 新增的類型）、`DC-DC`、`LDO`、`HOTSWAP`、`Power MOSFET`、`CLK IC`、`CPU`、
      `Baseband Processor`、`CLK buffer`、`Ethernet Transceiver`、`retimer` → Tj；
   2. 沒有類型／類型不在清單 → 舊規則：PWR 類、名稱含 DDR 或 SFP → Tc，其餘 Tj。
   回傳 `{ ref, auto, why }`；`cat` 吃得下兩個工具的寫法（`pwr`／`PWR`／`pwr_data`）。
