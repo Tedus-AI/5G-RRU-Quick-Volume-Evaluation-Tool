@@ -861,6 +861,20 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
   AI-Thermal 的規格（`projThermalSpecs`＝目前專案的 `thermal_specs`，唯讀；`dbSpecs3d()`＝全資料庫同名元件的本體大小／高度，背景讀一次）。
   - 3D 頁不在畫面上時 `renderTab3` 只標 `tab3Stale`，切過去才重建（3D 重建要花時間）；同一個專案重算後保留視角與選取。
   - 擋下計算／DRC 不通過：`#tab3-msg` 顯示跟其他頁同一份 `calcGateHtml`，3D 收起來。
+- **熱分佈＝整機（估）**（使用者要求 2026-12：原本只有散熱器（下座）有顏色，PCB、屏蔽罩、濾波器是灰色）：
+  - 散熱器基板／牆（`rootT`）、鰭片（`finT`）、元件（裕度分級色）照舊＝**工具的計算**。PCB、屏蔽罩、濾波器不在工具的 1D 熱阻鏈上 →
+    `thermField()` 以工具算好的溫度當邊界做**三層平面熱傳導**（PCB／屏蔽罩頂板／濾波器，層間與對散熱器用接觸熱導），**只用來上色與游標提示，不改任何計算結果**。
+  - 邊界（`tfFix`）：發熱元件本體底下的 PCB＝`Tc`（Thermal Via／Copper Coin，元件在濾波器側）；從上表面散熱的（`IC top`／`Metal Face`／`None`，元件在 HSK 側）＝`(Tc＋Tj)/2`；
+    3D 位置跟元件相對高度不同時（FDD 自動錯開、`posL`）照實際位置的基板溫度平移。PCB 背面、牆頂＝`rootT(x)`。腔體濾波器那一列的功耗平均放在濾波器那一層。
+    **濾波器外側不散熱**（跟工具同一個假設）→ 濾波器、屏蔽罩偏保守；說明裡有寫。屏蔽罩隱藏 → 只剩 PCB 與濾波器兩層（PCB↔濾波器隔空氣）。
+  - 參數 `TFP`（k、接觸熱導、網格、收斂容許值）都在 `viewer3d.js` 開頭那一段，說明（圖例的 i、「假設」⑧，`tfHelpHtml`）直接讀它 → 改值不必改文字。
+  - 解法：有限差分（長邊約 100 格）＋共軛梯度（Jacobi 前處理），先在一半解析度解一次當初值；約 0.1 s。**只在熱分佈模式算**（`tfEnsure`），
+    每次重建 `TF_SEQ++`＋`tfDrop()`（舊貼圖放掉），寫實模式不算。
+  - 上色：每個網格一個 `MeshStandardMaterial`，`onBeforeCompile`（`TF_COMPILE`）＋同一個 `customProgramCacheKey` → 在部件座標平面投影熱場貼圖（`tfToPart`，含 InstancedMesh），
+    **全部共用同一支著色器程式**（重建不重新編譯；不可 `material.dispose()`，同上一條）。TIM、孔照舊用原本的材質。
+  - 色階：**下限＝整機最冷的鰭尖**（原本從環溫起算 → 整機全擠在色階上段、看不出差異），上限＝基板最高與元件邊界最高取大的（`tfRange`，HSK 的頂點色也用它）。
+  - 圖例：標題「溫度 °C · 整機」＋各部件範圍（斜體＝估計）＋色條上 PCB 最高的虛線記號；游標停在 PCB／屏蔽罩／濾波器寫「熱分佈 · 估計」與溫度，散熱器／鰭片寫「工具的計算」。
+  - 報告與 3D PDF 的 3D 圖一律寫實（不受影響）。契約測試：`tests/viewer3d-therm.test.js`。
 - **3D 頁的調整＝專案欄位 `layout3d`**（專案層級，只有本工具寫；AI-Thermal 原樣保留、不讀）：
   `{ posW: {_cid: [每顆橫向 mm（元件中心距 PCB 左緣）或 null＝自動]}, posL: {_cid: [每顆長度位置 mm 或 null]}（📐 機構圖定位寫，3D 只讀，見該節）, mech: {holes: [[h, w, 孔徑, 焊盤外徑]], notches: [[h, w, R]], file, at}（📐 ④ 寫，3D 只讀，見該節）, turn: {_cid: [每顆 0／90]}, io: [{id, type, pos, y?}], ant: [{id, type, pos}], shd: {on, roof, wall, rim, fmax}, pair: false, cut: {x, len, wid?} }`
   （`pair` 只有「通道配對」關掉時才寫 `false`，開著＝沒有這個 key；`l3dHas` 把 `pair:false` 算成有調整；`cut`＝鰭片截斷，關掉＝沒有這個 key，見上方「鰭片截斷」）
