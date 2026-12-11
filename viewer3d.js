@@ -2565,6 +2565,7 @@ ROOT.querySelectorAll('[data-trng]').forEach(b => b.addEventListener('click', ()
 ['th-lo', 'th-hi'].forEach(id => $(id).addEventListener('change', () => {
   const lo = parseFloat($('th-lo').value), hi = parseFloat($('th-hi').value);
   thermSet(() => { if (THV.range && isFinite(lo) && isFinite(hi) && hi > lo) THV.range = { lo, hi }; });   // 不合理（空白、上限 ≤ 下限）→ 放回原值
+  $('th-lo').value = f1(T_LO); $('th-hi').value = f1(T_HI);   // 游標還在欄位裡時 refreshTherm 不會覆寫 → 這裡直接寫回（不合理的值不留在畫面上）
 }));
 ROOT.querySelectorAll('[data-tmax]').forEach(b => b.addEventListener('click', () => { THV.maxMk = b.dataset.tmax === '1'; thermMarks(); refreshTherm(); }));
 ROOT.querySelectorAll('[data-tsec]').forEach(b => b.addEventListener('click', () => { THV.secT = b.dataset.tsec === '1'; capSync(); refreshTherm(); if (SEC.on) fillStackup(); }));

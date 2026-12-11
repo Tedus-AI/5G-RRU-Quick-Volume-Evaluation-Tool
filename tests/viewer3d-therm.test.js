@@ -411,18 +411,26 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   await page.click('#tab3 #r3d-th-place'); await frames(2);
   const plc = await page.evaluate(() => ({ p: RRU3D.dbg.THV.placing, b: document.querySelector('#tab3 #r3d-th-place').textContent, hint: document.querySelector('#tab3 #r3d-hint').textContent }));
   ok('放探針：按鈕變「結束放探針」、提示列說明怎麼放', plc.p && /結束放探針/.test(plc.b) && /放探針/.test(plc.hint), plc);
-  const scr = await page.evaluate(() => {
-    const D = RRU3D.dbg, cam = D.camera, cv = document.querySelector('#tab3 #r3d-cv').getBoundingClientRect(), out = {};
-    const at = o => { o.geometry.computeBoundingBox(); const v = o.geometry.boundingBox.getCenter(o.position.clone()).applyMatrix4(o.matrixWorld).project(cam); return [(v.x + 1) / 2 * cv.width + cv.left, (1 - v.y) / 2 * cv.height + cv.top]; };
-    D.scene.traverse(o => { const u = o.userData; if (!o.isMesh || !o.visible || u.secHelper) return;
-      if (!out.pa && u.kind === 'comp' && u.inst && /final/i.test(u.inst.row.name)) out.pa = at(o); });
-    return out;
+  // 在元件上點一下：拆機攤開時元件朝上，換幾個點直到點到發熱元件（有些點被別的部件擋住）
+  const cand = await page.evaluate(() => {
+    const D = RRU3D.dbg, cam = D.camera, cv = document.querySelector('#tab3 #r3d-cv').getBoundingClientRect(), out = [];
+    D.scene.traverse(o => { const u = o.userData; if (!o.isMesh || !o.visible || u.secHelper || u.kind !== 'comp' || !u.inst || !(u.inst.row.W > 0)) return;
+      o.geometry.computeBoundingBox(); const v = o.geometry.boundingBox.getCenter(o.position.clone()).applyMatrix4(o.matrixWorld).project(cam);
+      const x = (v.x + 1) / 2 * cv.width + cv.left, y = (1 - v.y) / 2 * cv.height + cv.top;
+      if (x > cv.left + 20 && x < cv.right - 120 && y > cv.top + 60 && y < cv.bottom - 40) out.push([x, y, /final/i.test(u.inst.row.name) ? 0 : 1]); });
+    return out.sort((a, b) => a[2] - b[2]).slice(0, 25);
   });
   const before = await page.evaluate(() => RRU3D.dbg.THV.probes.length);
-  if (scr.pa) { await page.mouse.click(scr.pa[0], scr.pa[1]); await frames(2); }
-  const PB = await page.evaluate(() => { const D = RRU3D.dbg, q = D.THV.probes[D.THV.probes.length - 1]; return q ? { n: D.THV.probes.length, q, v: D.thermEval(q), tags: document.querySelectorAll('#tab3 .tprb').length, li: document.querySelector('#tab3 #r3d-th-plist').textContent, sel: D.sel() } : { n: D.THV.probes.length }; });
-  ok('點 Final PA：加一個探針（元件）、溫度在 Tc 與 ≈Tj 之間、不選取元件', PB.n === before + 1 && PB.q.k === 'comp' && PB.v.T >= pa.Ta - 1e-6 && PB.v.T <= pa.Tb + 1e-6 && !PB.sel, PB);
-  ok('3D 上有探針標籤、清單列出', PB.tags === PB.n && /P1/.test(PB.li) && /°C/.test(PB.li), { tags: PB.tags, li: PB.li && PB.li.slice(0, 80) });
+  let PB = { n: before };
+  for (const [x, y] of cand) {
+    await page.mouse.click(x, y); await frames(2);
+    PB = await page.evaluate(() => { const D = RRU3D.dbg, q = D.THV.probes[D.THV.probes.length - 1]; if (!q) return { n: 0 };
+      const o = q.ck && D.LAY().inst.find(i => i.key === q.ck), f = o && D.compFaces(o);
+      return { n: D.THV.probes.length, q, v: D.thermEval(q), f: f && { Ta: f.Ta, Tb: f.Tb }, tags: document.querySelectorAll('#tab3 .tprb').length, li: document.querySelector('#tab3 #r3d-th-plist').textContent, sel: D.sel() }; });
+    if (PB.n > before && PB.q.k === 'comp') break;
+  }
+  ok('點發熱元件：加一個探針（元件）、溫度在散熱面 Tc 與另一面 ≈Tj 之間、不選取元件', PB.n > before && PB.q.k === 'comp' && !!PB.f && PB.v.T >= Math.min(PB.f.Ta, PB.f.Tb) - 1e-6 && PB.v.T <= Math.max(PB.f.Ta, PB.f.Tb) + 1e-6 && !PB.sel, PB);
+  ok('3D 上有探針標籤、清單列出', PB.tags === PB.n && /P\d/.test(PB.li || '') && /°C/.test(PB.li || ''), { tags: PB.tags, li: PB.li && PB.li.slice(0, 80) });
   // 鰭片、PCB：直接用 thermLoc 的格式加（點擊的位置在不同畫面上不穩定）＋驗算溫度
   const EV = await page.evaluate(() => { const D = RRU3D.dbg, P = D.P(), L = D.LAY(), x = P.g.Btm + P.g.L_pcb * 0.6;
     const fin = D.thermEval({ k: 'fin', part: 'hsk', p: [x, L.yTop + P.r.FH / 2, P.r.W / 2] }), base = D.thermEval({ k: 'base', part: 'hsk', p: [x, L.yTop - 1, P.r.W / 2] }), pcb = D.thermEval({ k: 'pcb', part: 'pcb', p: [x, 1, P.r.W / 2] });
@@ -442,6 +450,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   ok('關掉最高溫標記', (await page.evaluate(() => document.querySelectorAll('#tab3 .tmk').length)) === 0);
 
   console.log('\n[P] 剖面：切面依溫度上色（同一個色階）');
+  await page.click('#tab3 [data-state="asm"]'); await settle();
   await page.click('#tab3 #r3d-t-sec'); await settle();
   const caps = () => page.evaluate(() => { const D = RRU3D.dbg, CT = D.capT(); return D.SEC.caps.map(c => c.userData.gk + ':' + (c.material === CT[c.userData.gk] ? 'T' + c.material.userData.cap.capMode.value : 'H')).join(','); });
   const CP0 = await caps();
