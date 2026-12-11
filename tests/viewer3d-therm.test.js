@@ -11,6 +11,7 @@
  * 2026-12（第三版）：溫度 → 顏色改在著色器裡做（同一段 rthRGB、同一組 uniform：換色階、範圍、色帶、等溫線只改 uniform）；
  *   元件本體＝散熱面 Tc（工具的計算）→ 另一面 ≈Tj（估）內插 —— 使用者回報 PA 的熱往本體底部走，整顆塗 Tc 像是頂面的溫度 → [M]；
  *   「熱分佈」分頁的後處理：色帶分級、等溫線、固定色階範圍、最高溫標記、探針、剖面依溫度上色 → [N]～[P]。
+ * 2026-12（第四版）：自動色階只看顯示中的部件（使用者回報：全部顯示時 PA 很熱，其他部件全擠在藍色）→ [R]。
  *
  * 執行：CHROMIUM_PATH=... THREE_DIR=<three@0.170.0> TEST_URL=http://127.0.0.1:8123/index.html node tests/viewer3d-therm.test.js
  */
@@ -109,7 +110,8 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   ok('屏蔽罩在基板與 PCB 最高之間', V.st[1].min >= V.rootLo - 0.01 && V.st[1].max <= V.fixMax, V.st[1]);
   ok('濾波器比基板最冷端熱（自己的損耗＋從 PCB 來的熱）', V.st[2].min >= V.rootLo - 0.01, V.st[2]);
   ok('跟收斂到很嚴的解差 < 0.3 K', V.err < 0.3, V.err);
-  ok('色階下限＝最冷的鰭尖（取整）、上限＝最熱的元件邊界', V.range[0] === Math.floor(Math.min(V.tip, V.rootLo)) && Math.abs(V.range[1] - Math.max(V.fixMax, V.rootHi)) < 1e-6, { range: V.range, tip: V.tip, fixMax: V.fixMax });
+  ok('色階（全部顯示）：下限＝最冷的鰭尖（取整）、上限＝基板、元件邊界、屏蔽罩、濾波器最熱的地方',
+    V.range[0] === Math.floor(Math.min(V.tip, V.rootLo)) && Math.abs(V.range[1] - Math.max(V.fixMax, V.rootHi, V.st[1].max, V.st[2].max)) < 1e-6, { range: V.range, tip: V.tip, fixMax: V.fixMax, fil: V.st[2].max });
 
   console.log('\n[D] 圖例：整機、各部件的範圍、說明');
   const lg = await page.evaluate(() => {
@@ -487,6 +489,62 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   await page.click('#tab3 [data-tiso="0"]'); await settle();
   const G3 = await px();
   ok('關掉等溫線：畫面回到原本', Math.abs(G3.sat - G0.sat) < 1e-9 && Math.abs(G3.dark - G0.dark) < 1e-9, { G0, G3 });
+
+  console.log('\n[R] 自動色階只看顯示中的部件（工具列「部件」、模型樹、個別隱藏）');
+  // 使用者回報（2026-12）：全部顯示時 PA 很熱，其他部件全擠在藍色；只打開某個部件時色階要拉開到那幾件自己的最冷～最熱
+  await page.click('#tab3 [data-state="flat"]'); await settle();
+  const RS = () => page.evaluate(() => { const D = RRU3D.dbg, F = D.tf(), q = s => document.querySelector('#tab3 ' + s);
+    return { r: D.tfRange(), auto: D.tAuto(), u: [D.TU.rthLo.value, D.TU.rthHi.value], st: F.st, scope: q('#r3d-lg-scope').textContent,
+      off: [...document.querySelectorAll('#tab3 #r3d-lg-kv .lg-sp.off')].map(e => e.dataset.k).join(','), ov: [...document.querySelectorAll('#tab3 #r3d-lg-kv .lg-v')].filter(e => e.classList.contains('off') && e.querySelector('.lg-ov')).length,
+      rng: q('#r3d-th-rng').textContent, note: q('#r3d-lg-note').textContent, seq: F.seq, progs: D.mem().programs,
+      parts: D.thermParts(), base: [D.P().r.T_base, D.rootT(D.P().g.Btm + D.P().g.L_pcb)], tip: [D.finT(0, D.P().r.FH), D.finT(D.P().g.Btm + D.P().g.L_pcb, D.P().r.FH)],
+      ta: D.LAY().inst.filter(o => o.row.W > 0 && isFinite(o.row.Tc)).map(o => ({ key: o.key, Ta: D.compFaces(o).Ta, Tb: D.compFaces(o).Tb })) }; });
+  const near = (a, b) => Math.abs(a - b) < 1e-6, rg = (lo, hi) => { let l = Math.floor(lo); if (!(hi - l >= 5)) l = hi - 5; return [l, hi]; };
+  const VR0 = await RS();
+  ok('全部顯示：標題「整機」、沒有淡色的列、範圍跟 [C] 一樣', VR0.scope === '· 整機' && VR0.off === '' && near(VR0.r[0], V.range[0]) && near(VR0.r[1], V.range[1]), { scope: VR0.scope, off: VR0.off, r: VR0.r, C: V.range });
+  const solo = async k => { await page.click('#tab3 [data-solo="' + k + '"]'); await frames(2); return RS(); };
+  const VR1 = await solo('fil');
+  const ve1 = rg(VR0.st[2].min, VR0.st[2].max);
+  ok('只看濾波器：色階＝濾波器自己的最冷～最熱（不足 5 °C 照樣撐開 5 °C）', near(VR1.r[0], ve1[0]) && near(VR1.r[1], ve1[1]), { r: VR1.r, want: ve1 });
+  ok('只改 uniform：熱場沒有重算、著色器沒有多編', VR1.seq === VR0.seq && JSON.stringify(VR1.progs) === JSON.stringify(VR0.progs) && near(VR1.u[0], VR1.r[0]) && near(VR1.u[1], VR1.r[1]), { seq: [VR0.seq, VR1.seq], u: VR1.u });
+  ok('圖例：標題寫「濾波器」、其他部件的列淡色（不列入）、淡色的列不標 ▲', VR1.scope === '· 濾波器' && VR1.off === 'base,tip,comp,compj,pcb,shd' && VR1.ov === 0, { scope: VR1.scope, off: VR1.off, ov: VR1.ov });
+  ok('「熱分佈」分頁、圖例說明寫出色階只看顯示中的部件', /顯示中的部件（濾波器）/.test(VR1.rng) && /只看顯示中的部件/.test(VR1.note), { rng: VR1.rng.slice(0, 60), note: VR1.note.slice(0, 40) });
+  const VR2 = await solo('shd');                             // 濾波器＋屏蔽罩（複選）
+  const ve2 = rg(Math.min(VR0.st[1].min, VR0.st[2].min), Math.max(VR0.st[1].max, VR0.st[2].max));
+  ok('複選濾波器＋屏蔽罩：兩件合起來的最冷～最熱、標題兩個都寫', near(VR2.r[0], ve2[0]) && near(VR2.r[1], ve2[1]) && VR2.scope === '· 濾波器＋屏蔽罩', { r: VR2.r, want: ve2, scope: VR2.scope });
+  await page.click('#tab3 [data-solo=""]'); await frames(1);
+  const VR3 = await solo('hsk');
+  const ve3 = rg(Math.min(VR0.base[0], VR0.tip[0]), Math.max(VR0.base[1], VR0.tip[1]));
+  ok('只看 HSK：鰭尖最冷～基板最熱', near(VR3.r[0], ve3[0]) && near(VR3.r[1], ve3[1]), { r: VR3.r, want: ve3 });
+  await page.click('#tab3 [data-solo=""]'); await frames(1);
+  const VR4 = await solo('pcb');
+  const taMax = Math.max(...VR0.ta.map(t => t.Ta)), tbMax = Math.max(...VR0.ta.map(t => t.Tb));
+  const ve4 = rg(Math.min(VR0.st[0].min, ...VR0.ta.map(t => t.Ta)), Math.max(VR0.st[0].max, taMax));
+  ok('只看 PCB：PCB（估）＋元件散熱面 Tc 的最冷～最熱', near(VR4.r[0], ve4[0]) && near(VR4.r[1], ve4[1]), { r: VR4.r, want: ve4 });
+  ok('元件另一面 ≈Tj 照樣不列入（超出的塗最熱那一格、圖例那一列標 ▲）', tbMax > VR4.r[1] + 1 && VR4.off === 'base,tip,shd,fil', { tbMax, hi: VR4.r[1], off: VR4.off });
+  // 個別隱藏最熱的那幾顆元件 → 元件那一列與色階只算還顯示的
+  const hot = VR0.ta.slice().sort((a, b) => b.Ta - a.Ta), hide = hot.filter(t => t.Ta > hot[hot.length - 1].Ta + 3).map(t => 'c:' + t.key);
+  await page.evaluate(k => RRU3D.dbg.hideSet(k, true), hide); await frames(2);
+  const VR5 = await RS(), restTa = VR0.ta.filter(t => !hide.includes('c:' + t.key)).map(t => t.Ta);
+  const cRow = VR5.parts.find(p => p.k === 'comp');
+  ok('個別隱藏元件：元件那一列只算還顯示的元件', hide.length > 0 && restTa.length > 0 && near(cRow.max, Math.max(...restTa)) && near(cRow.min, Math.min(...restTa)), { hide: hide.length, row: cRow, restMax: Math.max(...restTa) });
+  ok('個別隱藏元件：色階跟著更新、標題寫「PCB」', near(VR5.r[1], Math.max(VR0.st[0].max, Math.max(...restTa))) && VR5.scope === '· PCB', { r: VR5.r, scope: VR5.scope });
+  await page.evaluate(k => RRU3D.dbg.hideSet(k, false), hide); await frames(1);
+  await page.click('#tab3 [data-solo=""]'); await frames(2);
+  // 模型樹取消勾選濾波器、屏蔽罩
+  for (const k of ['filter', 'shield']) await page.evaluate(k => { const e = document.querySelector('#tab3 #r3d-vis-' + k); e.checked = false; e.dispatchEvent(new Event('change', { bubbles: true })); }, k);
+  await frames(2);
+  const VR6 = await RS();
+  ok('模型樹取消勾選濾波器、屏蔽罩：那兩列淡色、標題寫「顯示中的部件」', VR6.off === 'shd,fil' && VR6.scope === '· 顯示中的部件', { off: VR6.off, scope: VR6.scope });
+  for (const k of ['filter', 'shield']) await page.evaluate(k => { const e = document.querySelector('#tab3 #r3d-vis-' + k); e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); }, k);
+  await frames(2);
+  // 固定範圍不受影響（自動範圍照樣跟著顯示的部件，寫在說明裡對照）
+  await page.click('#tab3 [data-trng="1"]'); await frames(1);
+  const fx0 = await RS(); const VR7 = await solo('fil');
+  ok('固定範圍：切換部件不改色階，自動範圍照樣算出來對照', near(VR7.r[0], fx0.r[0]) && near(VR7.r[1], fx0.r[1]) && near(VR7.auto[0], ve1[0]) && /自動是/.test(VR7.rng), { fixed: VR7.r, auto: VR7.auto });
+  await page.click('#tab3 [data-solo="fil"]'); await page.click('#tab3 [data-trng="0"]'); await frames(2);
+  const VR8 = await RS();
+  ok('回到全部顯示、自動：範圍回到整機', near(VR8.r[0], VR0.r[0]) && near(VR8.r[1], VR0.r[1]) && VR8.scope === '· 整機', { r: VR8.r, VR0: VR0.r });
 
   console.log('\n[K] 切回寫實：材質全部還原');
   await page.click('#tab3 [data-mode="real"]'); await settle();
