@@ -910,6 +910,11 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
     - PCB／屏蔽罩／濾波器：熱場貼圖存**溫度**（半精度單通道、`T − off[l]`，`off`＝那一層的下限取整 → 0～40 之間精度 ≤ 0.03 °C；`tfTex`），
       每個網格一個 `MeshStandardMaterial`（`TF_COMPILE`，key `rru3d-tfield-2`）在部件座標平面投影（`tfToPart`，含 InstancedMesh）。
     - 元件：每個網格一個材質（`CT_COMPILE`，key `rru3d-ct-1`），沿本體高度在散熱面與另一面之間內插（見下一條）。
+    - **TIM（熱介面材料）**：同一個 `CT_COMPILE` 材質（`timMatOf`／`ctMatOf`），沿厚度內插：貼散熱器那一面（凹槽底）＝3D 位置的基板溫度 `rootT(o.x)`、
+      貼元件那一面＝＋單顆功耗 × `R_TIM`（`timFaces`；`build3dData` 每列多傳 `Rtim`／`Rint`）＝溫升組成的「介面」那一段，**工具的計算**（不是估計）。
+      IC top／Metal Face／None 的元件那一面＝工具的 Tc（R_int＝0）；銅塊／導熱孔再經過 R_int 才到 Tc。使用者回報（2026-12）：原本 TIM 照材質顏色（灰、紫、淺藍），
+      看不出溫度。圖例多一列「TIM 介面」（HSK 那一件，模型樹的「基板凹槽＋TIM」）；探針點得到 TIM（`thermLoc` 的 `tim`）；游標提示寫出兩面溫度與 P×R_TIM。
+      TIM 很薄、溫升小（範例的 PA Grease 只有 0.5 °C）→ 顏色跟旁邊的基板很接近是正常的，溫升大的（Thermal Via 的 Pad、IC top 的 Putty）才看得出來。
     - 每一種都**共用同一支著色器程式**（重建不重新編譯；不可 `material.dispose()`，同上一條）。TIM、孔照舊用原本的材質。
     - 色階貼圖 256 × 1（`rampTex`，sRGB，模組層級、只建一次）＝`rampColor` 逐格取樣 → 3D 跟圖例色條（CSS 漸層，`rampCss`）同一條。
   - **元件的 Tc 是哪一面**（使用者回報 2026-12：PA 的熱幾乎都往本體底部走，整顆塗 Tc 看起來像頂面的溫度）：工具的 Tc＝貼著導熱路徑那一面（**散熱面**）的外殼溫度，

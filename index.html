@@ -4885,7 +4885,7 @@ function build3dData(){
     const s=(projThermalSpecs||{})[specKey3d(x.Component)];
     return {key:x._cid||String(x.Component),name:String(x.Component||''),cat:x._src,type:x.Type||'',qty:x.Qty,P:x['Power(W)'],hgt:x['Height(mm)'],
       padL:x.Pad_L,padW:x.Pad_W,thick:x['Thick(mm)'],bt:x.Board_Type,tim:x.TIM_Type,timModel:x.TIM_Model||'',timT:x.TIM_t,
-      baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),
+      baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Rtim:x.R_TIM,Rint:x.R_int,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),
       spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight,boss:s.bossSize,epad:s.epadSize,gap:s.icToHSK,dir:s.heatDirection}:null};
   });
   return {
