@@ -185,7 +185,10 @@ function ok(name, cond, extra) {
       rNums, cpuRint: cell(cpu, 'R_int').textContent, cpuRintTip: cell(cpu, 'R_int').title,
       circRtim: cell(circ, 'R_TIM').textContent, circRtimTip: cell(circ, 'R_TIM').title, siRint: cell(si, 'R_int').textContent,
       cpuRjc: cell(cpu, 'R_jc').textContent,
-      ddrTag: cell(ddr, 'Tj_Margin').querySelector('.an-reftag').textContent, cpuTag: cell(cpu, 'Tj_Margin').querySelector('.an-reftag').textContent,
+      ddrTag: cell(ddr, 'Tj_Margin').querySelector('.an-reftag').firstChild.textContent, cpuTag: cell(cpu, 'Tj_Margin').querySelector('.an-reftag').textContent,
+      ddrFace: (cell(ddr, 'Tj_Margin').querySelector('.an-reftag .an-face') || {}).textContent, ddrFaceWant: tcFace(calcResults.rows.find(r => r.Component === '16G DDR').Board_Type).s, cpuFace: !!cell(cpu, 'Tj_Margin').querySelector('.an-face'),
+      tcFaces: trs.map(tr => { const n = cell(tr, 'Component').textContent.replace(/^#\d/, '').replace('不發熱', ''), r = calcResults.rows.find(q => q.Component === n);
+        if (!r || !isFinite(r.Tc)) return null; const f = cell(tr, 'Tc').querySelector('.an-face'); return !!f && f.textContent === tcFace(r.Board_Type).s && /沒有熱流出去/.test(f.title); }).filter(v => v !== null),
       ddrTc: cell(ddr, 'Tc').className, ddrTj: cell(ddr, 'Tj').className, cpuTj: cell(cpu, 'Tj').className,
       mgIcon: cell(cpu, 'Tj_Margin').querySelector('.an-mg i').textContent,
       finalW: cell(final, 'Total_W').textContent, cpuWSub: !!cell(cpu, 'Total_W').querySelector('.an-sub'),
@@ -205,6 +208,8 @@ function ok(name, cond, extra) {
   ok('不適用顯示「—」並說明：導熱方式 None 的基板熱阻、介面材料 None 的介面熱阻',
      e.cpuRint === '—' && /不穿板/.test(e.cpuRintTip) && e.circRtim === '—' && /介面材料 None/.test(e.circRtimTip) && e.siRint === '0.813', e);
   ok('裕度格標 Tj／Tc＋分級圖示', e.ddrTag === 'Tc' && e.cpuTag === 'Tj' && /^[✖▲●✓]$/.test(e.mgIcon), [e.ddrTag, e.cpuTag, e.mgIcon]);
+  ok('Tc 判定的裕度格標出散熱面（依導熱方式）；Tj 判定的不標', e.ddrFace === e.ddrFaceWant && !e.cpuFace, [e.ddrFace, e.ddrFaceWant, e.cpuFace]);
+  ok('Tc 欄每一格標出散熱面（底／頂／金屬面／散熱面），提示寫出另一面接近 Tj', e.tcFaces.length > 3 && e.tcFaces.every(Boolean), e.tcFaces);
   ok('判定用的溫度粗體、另一個淡色', /an-ref/.test(e.ddrTc) && /an-side/.test(e.ddrTj) && /an-ref/.test(e.cpuTj), [e.ddrTc, e.ddrTj, e.cpuTj]);
   ok('總功耗：數量 > 1 列出「數量 × 單顆」，數量 1 不列', /^212\.0\s*4 × 52\.99$/.test(e.finalW) && !e.cpuWSub, e.finalW);
   ok('表頭帶單位', JSON.stringify(e.units) === JSON.stringify([' ', '°C', '°C', '°C', '°C', 'W', '°C', '°C', '°C/W', '°C/W', '°C/W', '°C']), e.units);
