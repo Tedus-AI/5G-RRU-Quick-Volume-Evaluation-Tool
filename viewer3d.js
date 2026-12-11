@@ -307,22 +307,24 @@ const hotComps = () => (LAY ? LAY.inst : []).filter(o => o.row.W > 0 && isFinite
    base／tip＝散熱器基板、鰭尖（HSK）；comp＝元件（PCB 那一件，只算沒有個別隱藏的）；pcb／shd／fil＝熱場的三層 */
 function thermVis() {
   const on = k => !state.solo || state.solo.includes(k), shdOn = !(LAY && LAY.shd && LAY.shd.S && LAY.shd.S.on === false);
-  const hc = hotComps(), cs = hc.filter(o => !HIDEI.has('c:' + o.key));
-  const v = { base: on('hsk') && !HIDE.hsk, tip: on('hsk') && !HIDE.fins, comp: on('pcb') && !HIDE.comp && cs.length > 0,
+  const hc = hotComps(), cs = hc.filter(o => !HIDEI.has('c:' + o.key)), tl = LAY ? LAY.inst.filter(hasTim) : [], ts = tl.filter(o => !HIDEI.has('c:' + o.key));
+  const v = { base: on('hsk') && !HIDE.hsk, tip: on('hsk') && !HIDE.fins, tim: on('hsk') && !HIDE.pocket && ts.length > 0, comp: on('pcb') && !HIDE.comp && cs.length > 0,
     pcb: on('pcb') && !HIDE.pcb, shd: shdOn && on('shd') && !HIDE.shield, fil: on('fil') && !HIDE.filter };
-  v.full = !state.solo && !['hsk', 'fins', 'comp', 'pcb', 'shield', 'filter'].some(k => HIDE[k]) && cs.length === hc.length;
-  v.any = v.base || v.tip || v.comp || v.pcb || v.shd || v.fil;
+  v.full = !state.solo && !['hsk', 'fins', 'pocket', 'comp', 'pcb', 'shield', 'filter'].some(k => HIDE[k]) && cs.length === hc.length && ts.length === tl.length;
+  v.any = v.base || v.tip || v.tim || v.comp || v.pcb || v.shd || v.fil;
   v.cs = v.comp ? cs : hc;                                  // 元件那一列的範圍：顯示中的元件（都藏起來了 → 全部，列標成沒有顯示）
+  v.ts = v.tim ? ts : tl;                                   // TIM 那一列：同上
   v.names = state.solo ? Object.keys(TV_NAMES).filter(k => state.solo.includes(k)).map(k => TV_NAMES[k]).join('＋') : '';
-  v.sig = ['base', 'tip', 'comp', 'pcb', 'shd', 'fil'].map(k => v[k] ? 1 : 0).join('') + '|' + v.cs.map(o => o.key).join(',');
+  v.sig = ['base', 'tip', 'tim', 'comp', 'pcb', 'shd', 'fil'].map(k => v[k] ? 1 : 0).join('') + '|' + v.cs.map(o => o.key).join(',') + '|' + v.ts.map(o => o.key).join(',');
   return v;
 }
 function tfRange() {
   const g = P.g, F = TFLD && TFLD.seq === TF_SEQ ? TFLD : null, v0 = thermVis();
-  const V = v0.any ? v0 : Object.assign({}, v0, { base: true, tip: true, comp: true, pcb: true, shd: true, fil: true, cs: hotComps() });   // 全部都沒顯示 → 當作全部顯示
+  const V = v0.any ? v0 : Object.assign({}, v0, { base: true, tip: true, tim: true, comp: true, pcb: true, shd: true, fil: true, cs: hotComps(), ts: LAY.inst.filter(hasTim) });   // 全部都沒顯示 → 當作全部顯示
   const lo0 = [], hi0 = [], put = (a, b) => { if (isFinite(a) && isFinite(b)) { lo0.push(Math.min(a, b)); hi0.push(Math.max(a, b)); } };
   if (V.base) put(P.r.T_base, P.r.T_base + g.L_pcb * g.Slope);
   if (V.tip) put(finT(0, P.r.FH), finT(g.Btm + g.L_pcb, P.r.FH));    // 整機最冷＝I/O 端的鰭尖（基板溫度最低那一端）
+  if (V.tim && V.ts.length) { const tf = V.ts.map(o => timFaces(o)); put(Math.min(...tf.map(f => f.Ta)), Math.max(...tf.map(f => f.Tb))); }   // TIM：工具的計算（基板溫度 → ＋P×R_TIM）
   if (V.comp) { const ta = V.cs.map(o => compFaces(o).Ta).filter(isFinite); if (ta.length) put(Math.min(...ta), Math.max(...ta)); }   // 元件只算散熱面 Tc
   const st = l => F && F.st[l] ? F.st[l] : null;
   if (V.pcb) { if (st(0)) put(st(0).min, st(0).max); else { const fx = tfFix().map(f => f.T).filter(isFinite); if (fx.length) put(P.r.T_base, Math.max(...fx)); } }
@@ -481,9 +483,22 @@ const CT_COMPILE = function (sh) {
     '#include <color_fragment>\n  float ctS = abs( ctY.y - ctY.x ) > 1e-4 ? clamp( ( vCtY - ctY.x ) / ( ctY.y - ctY.x ), 0.0, 1.0 ) : 0.0;\n  diffuseColor.rgb = rthRGB( mix( ctT.x, ctT.y, ctS ) );');
 };
 const CT_KEY = () => 'rru3d-ct-1';
-/* 元件網格的熱分佈材質：每個網格一個（部件內的相對位置不同），快取鍵相同 → 共用同一支著色器程式 */
-function compMatOf(m, o) {
-  const f = compFaces(o); if (!isFinite(f.Ta)) return MAT.grey;
+/* 元件、TIM 網格的熱分佈材質：每個網格一個（部件內的相對位置不同），快取鍵相同 → 共用同一支著色器程式。
+   f＝{ Ta, Tb, ya, yb }：部件座標 y 在 ya～yb 之間由 Ta 線性內插到 Tb */
+function compMatOf(m, o) { const f = compFaces(o); return isFinite(f.Ta) ? ctMatOf(m, f) : MAT.grey; }
+/* TIM（熱介面材料）的溫度＝工具的 1D 熱阻鏈：貼散熱器那一面＝基板溫度（3D 位置的 rootT，跟元件 Tc 的平移同一條），
+   貼元件那一面＝基板溫度＋P×R_TIM（P＝單顆功耗、R_TIM＝工具算的介面熱阻）。IC top／Metal Face／None 的元件那一面就是工具的 Tc（R_int＝0）；
+   Copper Coin／Thermal Via 再往上經過銅塊／導熱孔（R_int）才到 Tc。不發熱的元件（或沒有 R_TIM）兩面都是基板溫度 */
+function timFaces(o, m) {
+  const r = o.row, Th = rootT(o.x), y = (m && m.userData.timY) || timY(o), d = r.W > 0 && isFinite(r.P * r.Rtim) ? r.P * r.Rtim : 0;
+  return { Ta: Th, Tb: Th + d, ya: y[0], yb: y[1], calc: r.W > 0 && isFinite(r.Rtim) };
+}
+function timTempAt(o, y, m) {
+  const f = timFaces(o, m), s = Math.abs(f.yb - f.ya) > 1e-4 ? Math.min(1, Math.max(0, (y - f.ya) / (f.yb - f.ya))) : 0;
+  return f.Ta + (f.Tb - f.Ta) * s;
+}
+function timMatOf(m, o) { const f = timFaces(o, m); return isFinite(f.Ta) ? ctMatOf(m, f) : (m.userData.mat || m.material); }
+function ctMatOf(m, f) {
   let mt = m.userData.ctMat;
   if (!mt) {
     mt = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0 });
@@ -524,7 +539,7 @@ function tfMatOf(o, l) {
 /* 說明（圖例 i、假設 ⑧ 共用）：怎麼估、用了哪些值、哪裡偏保守 */
 function tfHelpHtml() {
   const g = P.g, F = TFLD, S = LAY && LAY.shd ? LAY.shd.S : SHD_DEF, tF = Math.max(3, TFP.tFil * g.H_filter);
-  return '<p><b>散熱器、鰭片、元件</b>＝工具的計算（1D 熱阻鏈；基板溫度沿長度依 Slope 上升，鰭片依 1D 鰭片方程式遞減；元件本體：工具算的 <b>Tc</b> 是貼著導熱路徑那一面（散熱面：Thermal Via／Copper Coin＝底面、IC top／Metal Face＝頂面），另一面沒有熱流出去 → 接近 Tj（估，上限），中間線性內插；不發熱的元件取底下 PCB 的估計）。</p>' +
+  return '<p><b>散熱器、鰭片、元件</b>＝工具的計算（1D 熱阻鏈；基板溫度沿長度依 Slope 上升，鰭片依 1D 鰭片方程式遞減；元件本體：工具算的 <b>Tc</b> 是貼著導熱路徑那一面（散熱面：Thermal Via／Copper Coin＝底面、IC top／Metal Face＝頂面），另一面沒有熱流出去 → 接近 Tj（估，上限），中間線性內插；不發熱的元件取底下 PCB 的估計；<b>TIM</b>：貼散熱器那一面＝基板溫度、貼元件那一面＝＋單顆功耗 × R_TIM（溫升組成的「介面」那一段））。</p>' +
     '<p><b>PCB、屏蔽罩、濾波器</b>不在那條熱阻鏈上 → 以工具算好的溫度當邊界，做平面熱傳導＋層間接觸的估計（只用來上色，不改任何計算結果）：</p>' +
     '<p>• 發熱元件本體底下的 PCB＝工具算的 <b>Tc</b>（Thermal Via／Copper Coin）；從上表面散熱的 IC top／Metal Face 取 <b>(Tc＋Tj)/2</b>。散熱器基板與外殼牆頂＝基板溫度。</p>' +
     '<p>• PCB 平面 k ' + TFP.kPcb + ' W/m·K × 板厚 ' + (g.t_PCB || 2) + ' mm；PCB↔基板 ' + TFP.hPB + ' W/m²K（板背貼基板、沒有 TIM）' +
@@ -1300,9 +1315,12 @@ function blockGeo(bx0, bz0, bx1, bz1, yB, yT, pockets, openTop, rad = 0) {
 }
 function coreGeoNow() { const c = cavRect(); return paintX(blockGeo(c[0], c[1], c[2], c[3], LAY.D, LAY.yTop, pocketRects(), false, 1.0)); }   // 基板：鋪滿內腔（牆跟 PCB 之間露出基板底面）
 /* TIM 留在凹槽底（跟實拍照片一樣）：Putty 紫色膏、Pad 淺藍片、Grease 灰色薄膜；None 沒有 */
+function hasTim(o) { const pk = o.pocket, tim = o.row.tim; return !!pk && !pk.air && pk.gap > 0 && (tim === 'Putty' || tim === 'Pad' || tim === 'Grease'); }
+/* TIM 的上下兩面（HSK 部件座標 y）：[貼散熱器那一面（凹槽底）, 貼元件／銅塊那一面] */
+function timY(o) { const yb = LAY.D + o.pocket.depth, th = Math.max(0.15, o.pocket.gap); return [yb - 0.02, yb - th - 0.02]; }
 function timMesh(o) {
   const pk = o.pocket, tim = o.row.tim;
-  if (!pk || pk.air || !(pk.gap > 0) || !(tim === 'Putty' || tim === 'Pad' || tim === 'Grease')) return null;
+  if (!hasTim(o)) return null;
   const yb = LAY.D + pk.depth, th = Math.max(0.15, pk.gap);
   let cl = pk.L, cw = pk.W;
   if (o.side === 'hsk') {                         // HSK 側：TIM＝接觸面（E-Pad），方向跟著本體（例：SFP 長邊固定沿長度方向）
@@ -1312,7 +1330,7 @@ function timMesh(o) {
   const k = tim === 'Putty' ? 0.86 : 0.98;
   const geo = tim === 'Putty' ? new RoundedBoxGeometry(cl * k, th, cw * k, 2, Math.min(th / 2.1, 0.8)) : new THREE.BoxGeometry(cl * k, th, cw * k);
   const m = mesh(geo, tim === 'Putty' ? MAT.putty : tim === 'Pad' ? MAT.padTim : MAT.grease, 'tim');
-  m.position.set(o.x, yb - th / 2 - 0.02, o.z); m.userData.inst = o; m.userData.what = 'pocket';
+  m.position.set(o.x, yb - th / 2 - 0.02, o.z); m.userData.inst = o; m.userData.what = 'pocket'; m.userData.timY = timY(o);
   return m;
 }
 /* 補肉：在鰭片側加高的實心塊，穿出來的凹槽延伸進去（外側烤漆） */
@@ -2364,7 +2382,8 @@ function applyModeTo(root) {
         if (THV.comp === 'temp') mat = u.inst ? compMatOf(o, u.inst) : MAT.grey;        // 元件顏色＝溫度：散熱面 Tc → 另一面 ≈Tj（跟整機同一個色階）
         else { const lv = marginLevel(u.inst && u.inst.row.margin); mat = lv ? LV_MAT[MARGIN_LEVELS.indexOf(lv)] : MAT.grey; }
       }
-      else if (k === 'tim' || k === 'hole') mat = real;
+      else if (k === 'tim') mat = u.inst ? timMatOf(o, u.inst) : real;            // TIM：貼散熱器那一面（基板溫度）→ 貼元件那一面（＋P×R_TIM）
+      else if (k === 'hole') mat = real;
       else {                                                // PCB、屏蔽罩、濾波器（含螺絲、接頭、銅塊）：整機熱分佈（估）
         const l = TF && ({ pcb: 0, shield: 1, filter: 2 })[partOf(o).name];
         mat = l != null && TF.tex[l] ? tfMatOf(o, l) : k === 'pcb' ? MAT.greyDk : MAT.grey;
@@ -2400,6 +2419,7 @@ function thermParts() {
   const add = (k, label, a, b, est, vis) => out.push({ k, label, min: Math.min(a, b), max: Math.max(a, b), est: !!est, off: !vis });
   add('base', '基板 底→頂', P.r.T_base, P.r.T_base + g.L_pcb * g.Slope, false, v.base);
   add('tip', '鰭尖 底→頂', finT(g.Btm, P.r.FH), finT(g.Btm + g.L_pcb, P.r.FH), false, v.tip);
+  if (v.ts.length) { const tf = v.ts.map(o => timFaces(o)); add('tim', 'TIM 介面', Math.min(...tf.map(f => f.Ta)), Math.max(...tf.map(f => f.Tb)), false, v.tim); }
   const cf = v.cs.map(compFaces).filter(f => isFinite(f.Ta));
   if (cf.length) {                                          // 元件：散熱面＝工具的 Tc；另一面 ≈Tj（估，不列入自動色階）
     add('comp', '元件 Tc 散熱面', Math.min(...cf.map(f => f.Ta)), Math.max(...cf.map(f => f.Ta)), false, v.comp);
@@ -2466,6 +2486,7 @@ function thermLoc(h) {
   const lp = part.worldToLocal(h.point.clone()), p = [lp.x, lp.y, lp.z], u = h.object.userData;
   let x = h.object; while (x && x !== rru && !(x.userData && x.userData.inst)) x = x.parent;
   if (x && x !== rru && x.userData.inst && x.userData.inst.row && (u.kind === 'comp' || u.kind === 'ghost')) return { k: 'comp', part: part.name, p, ck: x.userData.inst.key };
+  if (u.kind === 'tim' && u.inst && part.name === 'hsk') return { k: 'tim', part: 'hsk', p, ck: u.inst.key };
   if (u.kind === 'tim' || u.kind === 'hole') return null;
   if (part.name === 'hsk') return u.kind === 'fin' ? { k: 'fin', part: 'hsk', p } : u.therm === 'x' ? { k: 'base', part: 'hsk', p } : null;
   return { k: ({ pcb: 'pcb', shield: 'shd', filter: 'fil' })[part.name], part: part.name, p };
@@ -2482,6 +2503,12 @@ function thermEval(q) {
       return { T: compTempAt(o, y), name: nm, sub: s < 0.05 ? 'Tc ' + fc.l + '（工具的計算）' : s > 0.95 ? fc.far + ' ≈Tj（估）' : '本體 ' + fc.l + '→' + fc.far + ' ' + Math.round(s * 100) + '%（估）', est: s >= 0.05 };
     }
     return { T: tfAt(0, x, z), name: 'PCB', sub: '元件已不在這裡 · 估計', est: true };
+  }
+  if (q.k === 'tim') {
+    const o = LAY.inst.find(i => i.key === q.ck);
+    if (o && hasTim(o)) { const f = timFaces(o), s = Math.abs(f.yb - f.ya) > 1e-4 ? Math.min(1, Math.max(0, (y - f.ya) / (f.yb - f.ya))) : 0;
+      return { T: timTempAt(o, y), name: o.row.name + (o.row.qty > 1 ? ' #' + (o.i + 1) : '') + ' TIM', sub: (s < 0.05 ? '貼散熱器那一面' : s > 0.95 ? '貼元件那一面' : '散熱器→元件 ' + Math.round(s * 100) + '%') + ' · 工具的計算', est: false }; }
+    return { T: rootT(x), name: 'TIM', sub: '元件已不在這裡 · 基板溫度', est: false };
   }
   if (q.k === 'fin') { const s = Math.min(Math.max(0, y - LAY.yTop), P.r.FH); return { T: finT(x, s), name: '鰭片', sub: '離基板 ' + f1(s) + ' mm · 工具的計算', est: false }; }
   if (q.k === 'base') return { T: rootT(x), name: '散熱器', sub: '距底端 ' + f1(x - g.Btm) + ' mm · 工具的計算', est: false };
@@ -2565,11 +2592,11 @@ function probeAdd(e) {
   const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
   ray.setFromCamera(ndc, acam()); rru.updateMatrixWorld(true);
   const hits = ray.intersectObject(rru, true).filter(h => shown(h.object) && !h.object.userData.secHelper && !(h.object.material && h.object.material.transparent && h.object.material.opacity < 0.3) && !(SEC.on && secWorld.distanceToPoint(h.point) < 0));
-  const h = hits.find(q => q.object.userData.kind !== 'tim');
+  const h = hits[0];                                        // TIM 也有溫度（工具的計算）→ 點得到
   const hint = $('th-phint');
   if (!h) return;
   const q = thermLoc(h);
-  if (!q) { if (hint) hint.textContent = '這一點沒有溫度（灰色的部件：接頭、TIM）。換一個位置點。'; return; }
+  if (!q) { if (hint) hint.textContent = '這一點沒有溫度（灰色的部件：接頭、孔）。換一個位置點。'; return; }
   if (THV.probes.length >= PRB_MAX) { if (hint) hint.textContent = '最多 ' + PRB_MAX + ' 個探針；先刪掉一些。'; return; }
   q.n = ++PRB_N; THV.probes.push(q);
   if (hint) hint.textContent = PRB_HINT;
@@ -3782,7 +3809,12 @@ function tipHtml(o, what, hit) {
   let h = '<b>' + esc(r.name) + '</b> <span style="color:var(--ink3)">' + r.cat + (r.qty > 1 ? ' · 第 ' + (o.i + 1) + '/' + r.qty + ' 顆' : '') + '</span>';
   h += trow('單顆功耗', f2(r.P) + ' W') + trow('判定溫度', r.ref + (r.ref === 'Tc' ? '（' + fc.l + '）' : '') + ' ' + f1(r.Tref + dTemp(r)) + ' °C' + (est ? '（估）' : '') + ' / 限溫 ' + r.lim);
   h += trow('裕度', f1(em) + ' °C' + (lv ? '<span class="lv" style="background:' + lv.mk + '">' + lv.label + '</span>' : ''));
-  if (state.mode === 'therm' && THV.comp === 'temp') {   // 熱分佈：本體的顏色＝散熱面 Tc → 另一面 ≈Tj
+  if (state.mode === 'therm' && hit && hit.object.userData.kind === 'tim') {   // 熱分佈：TIM＝貼散熱器那一面（基板溫度）→ 貼元件那一面（＋P×R_TIM）
+    const f = timFaces(o, hit.object), y = partOf(hit.object).worldToLocal(hit.point.clone()).y;
+    h += trow('TIM 散熱器面', f1(f.Ta) + ' °C（基板溫度）') + trow('TIM 元件面', f1(f.Tb) + ' °C' + (f.calc ? '（＋' + f2(f.Tb - f.Ta) + '）' : '（不發熱）')) +
+      trow('游標處', f1(timTempAt(o, y, hit.object)) + ' °C') + '<div style="color:var(--ink3);font-size:0.7rem">工具的計算：溫升組成的「介面」那一段' +
+      (f.calc ? '＝P×R_TIM＝' + f2(r.P) + ' W × ' + (+r.Rtim).toFixed(3) + ' °C/W' : '') + '</div>';
+  } else if (state.mode === 'therm' && THV.comp === 'temp') {   // 熱分佈：本體的顏色＝散熱面 Tc → 另一面 ≈Tj
     const f = compFaces(o);
     if (f.calc) {
       h += trow('Tc ' + fc.l, f1(f.Ta) + ' °C（工具的計算）') + trow(fc.far.replace(/（.*$/, ''), '≈ ' + f1(f.Tb) + ' °C（估，接近 Tj）');
@@ -4702,7 +4734,7 @@ resize();
 requestAnimationFrame(tick);
 window.RRU3D = {
   update, gate, snapshot, left, resize,
-  dbg: { LAY: () => LAY, P: () => P, ed, scene, tf: () => TFLD, tfSeq: () => TF_SEQ, tfAt, tfFix, TFP, thermField, tfRange: () => [T_LO, T_HI], thermVis, hideSet, rootT, finT, legendFit, THV, thermParts, compTemp, compFaces, compTempAt, thermRecolor, rampColor, CMAPS, TU, isoStep, tAuto: () => T_AUTO, thermMax, thermLoc, thermEval, probeAdd, probesDraw, refreshTherm, capSync, capT: () => CAP_T, SEC, modeSet, setTab, tab: () => TAB, mem: () => ({ ...renderer.info.memory, programs: (renderer.info.programs || []).map(p => p.id).sort((a, b) => a - b) }), camera, controls, A, state, select, setEdit, setTab, rebuild, ioList, antList, saveEdit, sel: () => SELK,
+  dbg: { LAY: () => LAY, P: () => P, ed, scene, tf: () => TFLD, tfSeq: () => TF_SEQ, tfAt, tfFix, TFP, thermField, tfRange: () => [T_LO, T_HI], thermVis, hideSet, timFaces, hasTim, rootT, finT, legendFit, THV, thermParts, compTemp, compFaces, compTempAt, thermRecolor, rampColor, CMAPS, TU, isoStep, tAuto: () => T_AUTO, thermMax, thermLoc, thermEval, probeAdd, probesDraw, refreshTherm, capSync, capT: () => CAP_T, SEC, modeSet, setTab, tab: () => TAB, mem: () => ({ ...renderer.info.memory, programs: (renderer.info.programs || []).map(p => p.id).sort((a, b) => a - b) }), camera, controls, A, state, select, setEdit, setTab, rebuild, ioList, antList, saveEdit, sel: () => SELK,
     frame, setProjection, ortho: () => ORTHO, acam, panView, recenter, soloBox, ioLayout, rotateSel, applySolo, SHD: () => SHD, HSK: () => HSK, PCB: () => PCB, FIL: () => FIL, partCenter, partBox, targets, targets0, flipPivot, shownParts, fsOn, frames: () => FRAMES, tween: () => tween, tweenApply,
     settle: () => { if (tween) { tweenApply(tween, 1); tween = null; } if (camTween) { camera.position.copy(camTween.p1); controls.target.copy(camTween.t1); camera.up.copy(camTween.u1); controls.update(); camTween = null; } },
     busy: () => !!(camTween || tween), frameSize: () => frameSize, curView: () => curView, viewRoll: () => viewRoll, rollView, hideSet, HIDEI, hidKeys, pairPlan: () => LAY && LAY.pair, fdd: () => LAY && LAY.fdd, fddPlace, selTarget, selJob, tipHtml, grpLabel, bandOf, finLayout, finLayoutOf, cutCfg, setCut, cutSet, cavRect, wallSides, shdScrewTip, cellTipHtml, cellAt, pdf: () => PDF_OUT, pdfBusy: () => pdfBusy, screws: () => LAY.screws, loops: () => LAY.loops, shotCanvas,

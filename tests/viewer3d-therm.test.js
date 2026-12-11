@@ -11,7 +11,8 @@
  * 2026-12（第三版）：溫度 → 顏色改在著色器裡做（同一段 rthRGB、同一組 uniform：換色階、範圍、色帶、等溫線只改 uniform）；
  *   元件本體＝散熱面 Tc（工具的計算）→ 另一面 ≈Tj（估）內插 —— 使用者回報 PA 的熱往本體底部走，整顆塗 Tc 像是頂面的溫度 → [M]；
  *   「熱分佈」分頁的後處理：色帶分級、等溫線、固定色階範圍、最高溫標記、探針、剖面依溫度上色 → [N]～[P]。
- * 2026-12（第四版）：自動色階只看顯示中的部件（使用者回報：全部顯示時 PA 很熱，其他部件全擠在藍色）→ [R]。
+ * 2026-12（第四版）：自動色階只看顯示中的部件（使用者回報：全部顯示時 PA 很熱，其他部件全擠在藍色）→ [R]；
+ *   TIM（熱介面材料）依溫度上色（原本照材質顏色：灰、紫、淺藍）→ [S]。
  *
  * 執行：CHROMIUM_PATH=... THREE_DIR=<three@0.170.0> TEST_URL=http://127.0.0.1:8123/index.html node tests/viewer3d-therm.test.js
  */
@@ -124,7 +125,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   ok('列出元件另一面（≈Tj）、PCB、屏蔽罩、濾波器的估計範圍（斜體＝估計）', lg.est.join('|') === '元件 另一面（估）|PCB（估）|屏蔽罩（估）|濾波器（估）', lg.est);
   ok('不再寫「灰色＝不在計算模型內」', !lg.legend);
   ok('色條上不再畫沒有標字的白線', lg.mk === 0, lg.mk);
-  ok('每個部件一條範圍線（估計值用虛線；元件另一面 ≈Tj 是估計）', lg.sp === 'base|tip|comp|compj~|pcb~|shd~|fil~', lg.sp);
+  ok('每個部件一條範圍線（估計值用虛線；元件另一面 ≈Tj 是估計）', lg.sp === 'base|tip|tim|comp|compj~|pcb~|shd~|fil~', lg.sp);
   ok('色階下限從最冷的鰭尖起算（不是環溫）', lg.ticks.startsWith(String(V.range[0])), lg.ticks);
   ok('說明鈕＋說明寫出邊界與偏保守的地方', lg.helpBtn && /Tc/.test(lg.help) && /濾波器外側不散熱/.test(lg.help) && /不改任何計算結果/.test(lg.help), lg.help.slice(0, 120));
   await page.hover('#tab3 #r3d-legend .hlp'); await page.waitForTimeout(200);
@@ -507,21 +508,22 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   const ve1 = rg(VR0.st[2].min, VR0.st[2].max);
   ok('只看濾波器：色階＝濾波器自己的最冷～最熱（不足 5 °C 照樣撐開 5 °C）', near(VR1.r[0], ve1[0]) && near(VR1.r[1], ve1[1]), { r: VR1.r, want: ve1 });
   ok('只改 uniform：熱場沒有重算、著色器沒有多編', VR1.seq === VR0.seq && JSON.stringify(VR1.progs) === JSON.stringify(VR0.progs) && near(VR1.u[0], VR1.r[0]) && near(VR1.u[1], VR1.r[1]), { seq: [VR0.seq, VR1.seq], u: VR1.u });
-  ok('圖例：標題寫「濾波器」、其他部件的列淡色（不列入）、淡色的列不標 ▲', VR1.scope === '· 濾波器' && VR1.off === 'base,tip,comp,compj,pcb,shd' && VR1.ov === 0, { scope: VR1.scope, off: VR1.off, ov: VR1.ov });
+  ok('圖例：標題寫「濾波器」、其他部件的列淡色（不列入）、淡色的列不標 ▲', VR1.scope === '· 濾波器' && VR1.off === 'base,tip,tim,comp,compj,pcb,shd' && VR1.ov === 0, { scope: VR1.scope, off: VR1.off, ov: VR1.ov });
   ok('「熱分佈」分頁、圖例說明寫出色階只看顯示中的部件', /顯示中的部件（濾波器）/.test(VR1.rng) && /只看顯示中的部件/.test(VR1.note), { rng: VR1.rng.slice(0, 60), note: VR1.note.slice(0, 40) });
   const VR2 = await solo('shd');                             // 濾波器＋屏蔽罩（複選）
   const ve2 = rg(Math.min(VR0.st[1].min, VR0.st[2].min), Math.max(VR0.st[1].max, VR0.st[2].max));
   ok('複選濾波器＋屏蔽罩：兩件合起來的最冷～最熱、標題兩個都寫', near(VR2.r[0], ve2[0]) && near(VR2.r[1], ve2[1]) && VR2.scope === '· 濾波器＋屏蔽罩', { r: VR2.r, want: ve2, scope: VR2.scope });
   await page.click('#tab3 [data-solo=""]'); await frames(1);
   const VR3 = await solo('hsk');
-  const ve3 = rg(Math.min(VR0.base[0], VR0.tip[0]), Math.max(VR0.base[1], VR0.tip[1]));
-  ok('只看 HSK：鰭尖最冷～基板最熱', near(VR3.r[0], ve3[0]) && near(VR3.r[1], ve3[1]), { r: VR3.r, want: ve3 });
+  const timR = VR0.parts.find(p => p.k === 'tim');
+  const ve3 = rg(Math.min(VR0.base[0], VR0.tip[0], timR.min), Math.max(VR0.base[1], VR0.tip[1], timR.max));
+  ok('只看 HSK：鰭尖最冷～基板、TIM 最熱', near(VR3.r[0], ve3[0]) && near(VR3.r[1], ve3[1]), { r: VR3.r, want: ve3 });
   await page.click('#tab3 [data-solo=""]'); await frames(1);
   const VR4 = await solo('pcb');
   const taMax = Math.max(...VR0.ta.map(t => t.Ta)), tbMax = Math.max(...VR0.ta.map(t => t.Tb));
   const ve4 = rg(Math.min(VR0.st[0].min, ...VR0.ta.map(t => t.Ta)), Math.max(VR0.st[0].max, taMax));
   ok('只看 PCB：PCB（估）＋元件散熱面 Tc 的最冷～最熱', near(VR4.r[0], ve4[0]) && near(VR4.r[1], ve4[1]), { r: VR4.r, want: ve4 });
-  ok('元件另一面 ≈Tj 照樣不列入（超出的塗最熱那一格、圖例那一列標 ▲）', tbMax > VR4.r[1] + 1 && VR4.off === 'base,tip,shd,fil', { tbMax, hi: VR4.r[1], off: VR4.off });
+  ok('元件另一面 ≈Tj 照樣不列入（超出的塗最熱那一格、圖例那一列標 ▲）', tbMax > VR4.r[1] + 1 && VR4.off === 'base,tip,tim,shd,fil', { tbMax, hi: VR4.r[1], off: VR4.off });
   // 個別隱藏最熱的那幾顆元件 → 元件那一列與色階只算還顯示的
   const hot = VR0.ta.slice().sort((a, b) => b.Ta - a.Ta), hide = hot.filter(t => t.Ta > hot[hot.length - 1].Ta + 3).map(t => 'c:' + t.key);
   await page.evaluate(k => RRU3D.dbg.hideSet(k, true), hide); await frames(2);
@@ -546,11 +548,35 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   const VR8 = await RS();
   ok('回到全部顯示、自動：範圍回到整機', near(VR8.r[0], VR0.r[0]) && near(VR8.r[1], VR0.r[1]) && VR8.scope === '· 整機', { r: VR8.r, VR0: VR0.r });
 
+  console.log('\n[S] TIM（熱介面材料）依溫度上色：貼散熱器那一面＝基板溫度 → 貼元件那一面＝＋P×R_TIM（工具的計算）');
+  const TM = await page.evaluate(() => { const D = RRU3D.dbg, out = [], rows = calcResults.rows;
+    D.scene.traverse(o => { if (!o.isMesh || o.userData.kind !== 'tim' || !o.userData.inst) return;
+      const i = o.userData.inst, f = D.timFaces(i, o), c = D.compFaces(i), u = o.material.userData && o.material.userData.ct, src = rows.find(x => (x._cid || String(x.Component)) === i.row.key);
+      out.push({ n: i.row.name, side: i.side, W: i.row.W, P: i.row.P, Rtim: i.row.Rtim, R_TIM: src && src.R_TIM, x: i.x, Ta: f.Ta, Tb: f.Tb, ya: f.ya, yb: f.yb, Tc: c.Ta, root: D.rootT(i.x),
+        u: u ? { y: [u.y.value.x, u.y.value.y], T: [u.T.value.x, u.T.value.y] } : null, key: i.key, own: o.material === o.userData.mat }); });
+    const tp = D.thermParts().find(p => p.k === 'tim');
+    return { out, tp, cmax: Math.max(...D.LAY().inst.filter(o => o.row.W > 0 && isFinite(o.row.Tc)).map(o => D.compFaces(o).Ta)) }; });
+  ok('有 TIM（範例：銅塊的 Grease、IC top 的 Putty、Thermal Via 的 Pad）', TM.out.length >= 3, TM.out.length);
+  ok('每一片 TIM 都換成溫度材質（不再是原本的灰／紫／淺藍）', TM.out.every(q => q.u && !q.own), TM.out.filter(q => !q.u || q.own).map(q => q.n));
+  ok('R_TIM 跟工具的計算同一個值（build3dData 傳進來）', TM.out.every(q => near(q.Rtim, q.R_TIM)), TM.out.map(q => [q.n, q.Rtim, q.R_TIM]));
+  ok('貼散熱器那一面＝3D 位置的基板溫度、貼元件那一面＝＋單顆功耗 × R_TIM', TM.out.every(q => near(q.Ta, q.root) && near(q.Tb, q.root + (q.W > 0 ? q.P * q.Rtim : 0))), TM.out.map(q => [q.n, q.Ta, q.Tb, q.root]));
+  ok('著色器拿到的兩面位置與溫度＝timFaces（貼散熱器那一面在上：凹槽底）', TM.out.every(q => near(q.u.y[0], q.ya) && near(q.u.y[1], q.yb) && near(q.u.T[0], q.Ta) && near(q.u.T[1], q.Tb) && q.ya > q.yb), TM.out.slice(0, 2));
+  const tops = TM.out.filter(q => q.side === 'hsk' && q.W > 0);
+  ok('HSK 側元件（IC top／None，R_int＝0）：TIM 貼元件那一面＝工具的 Tc', tops.length > 0 && tops.every(q => near(q.Tb, q.Tc)), tops.map(q => [q.n, q.Tb, q.Tc]));
+  const coins = TM.out.filter(q => q.side !== 'hsk' && q.W > 0);
+  ok('濾波器側元件（銅塊／導熱孔）：TIM 貼元件那一面 < Tc（中間還有銅塊／導熱孔的 R_int）', coins.length > 0 && coins.every(q => q.Tb < q.Tc), coins.map(q => [q.n, q.Tb, q.Tc]));
+  ok('圖例多一列「TIM 介面」（工具的計算：實線），範圍＝所有 TIM 兩面', !!TM.tp && !TM.tp.est && near(TM.tp.min, Math.min(...TM.out.map(q => q.Ta))) && near(TM.tp.max, Math.max(...TM.out.map(q => q.Tb))), TM.tp);
+  ok('全部顯示時色階不變（TIM 最熱 ≤ 元件 Tc 最熱）', TM.tp.max <= TM.cmax + 1e-9 && near(VR8.r[1], VR0.r[1]), { tim: TM.tp.max, cmax: TM.cmax });
+  const tq = TM.out.find(q => q.W > 0 && q.Tb - q.Ta > 0.5) || TM.out[0];
+  const TE = await page.evaluate(q => { const D = RRU3D.dbg, y = (q.ya + q.yb) / 2; return D.thermEval({ k: 'tim', part: 'hsk', p: [q.x, y, 0], ck: q.key }); }, tq);
+  ok('探針點在 TIM 上：兩面中間＝兩面溫度的平均（工具的計算）', near(TE.T, (tq.Ta + tq.Tb) / 2) && !TE.est && /TIM/.test(TE.name), { TE, Ta: tq.Ta, Tb: tq.Tb });
+
   console.log('\n[K] 切回寫實：材質全部還原');
   await page.click('#tab3 [data-mode="real"]'); await settle();
   M = await mats();
   ok('沒有熱場材質，每一個網格都回到原本的材質', M.tf === 0 && M.real === M.all && M.all > 20, M);
   ok('圖例收起來', await page.evaluate(() => document.querySelector('#tab3 #r3d-legend').hidden));
+  ok('TIM 回到原本的材質（灰／紫／淺藍）', await page.evaluate(() => { let n = 0, bad = 0; RRU3D.dbg.scene.traverse(o => { if (o.isMesh && o.userData.kind === 'tim') { n++; if (o.material !== o.userData.mat) bad++; } }); return n > 0 && bad === 0; }));
   await page.evaluate(() => RRU3D.dbg.rebuild()); await settle();
   ok('寫實模式重建：不算熱場（舊的也放掉）', await page.evaluate(() => RRU3D.dbg.tf() === null));
 
