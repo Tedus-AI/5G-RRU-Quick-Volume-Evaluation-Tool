@@ -141,21 +141,25 @@
   /* 前蓋每一片鰭片沿長度取樣，算每一點可以長多高（cap，從前蓋外表面算起）：
      在塑膠窗裡 → 沒有鰭片（不取樣）；離窗遠到掃描角管不到 → Infinity。
      回傳 { caps: 由小到大的有限值, pre: 前綴和, nInf, dx, nSamp }，給 capSum 用 */
+  /* 前蓋鰭片在 (x, z) 這一點可以長多高（從前蓋外表面算起）：在塑膠窗裡 → -1（沒有鰭片）；掃描角管不到 → Infinity。
+     frontCaps（計算）與 3D 的斜切鰭片外形共用這一支 */
+  function capAt(lay, x, z) {
+    var a = lay.arr, w = lay.win;
+    if (w && z >= w.z0 && z <= w.z1 && x >= w.x0 && x <= w.x1) return -1;
+    var dz = Math.max(0, a.z0 - z, z - a.z1), ddx = Math.max(0, a.x0 - x, x - a.x1);
+    var yz = dz > 0 ? (lay.tanAz > 0 ? dz / lay.tanAz : Infinity) : 0;
+    var yx = ddx > 0 ? (lay.tanEl > 0 ? ddx / lay.tanEl : Infinity) : 0;
+    var c = Math.max(yz, yx) - lay.h0;
+    return isFinite(c) ? Math.max(c, 0) : Infinity;
+  }
   function frontCaps(lay, zs) {
     var L = lay.L, n = Math.max(1, Math.ceil(L / STEP)), dx = L / n, caps = [], nInf = 0, nSamp = 0;
-    var a = lay.arr, w = lay.win, h0 = lay.h0;
     for (var i = 0; i < zs.length; i++) {
-      var z = zs[i], dz = Math.max(0, a.z0 - z, z - a.z1);
-      var inWinZ = w && z >= w.z0 && z <= w.z1;
       for (var k = 0; k < n; k++) {
-        var x = (k + 0.5) * dx;
-        if (inWinZ && x >= w.x0 && x <= w.x1) continue;
+        var c = capAt(lay, (k + 0.5) * dx, zs[i]);
+        if (c < 0) continue;
         nSamp++;
-        var ddx = Math.max(0, a.x0 - x, x - a.x1);
-        var yz = dz > 0 ? (lay.tanAz > 0 ? dz / lay.tanAz : Infinity) : 0;
-        var yx = ddx > 0 ? (lay.tanEl > 0 ? ddx / lay.tanEl : Infinity) : 0;
-        var c = Math.max(yz, yx) - h0;
-        if (!isFinite(c)) nInf++; else caps.push(Math.max(c, 0));
+        if (!isFinite(c)) nInf++; else caps.push(c);
       }
     }
     caps.sort(function (p, q) { return p - q; });
@@ -187,11 +191,100 @@
     return (lo + hi) / 2;
   }
 
+  /* ── BF IC（Beamformer IC，毫米波的波束成形 IC）──────────────────────────────────────────────
+     使用者定義（2026-12）：AI-Thermal 建一列（類型 BFIC）、數量＝顆數（例：32）。BF IC 一定緊貼在它負責的天線單元正後方
+     （毫米波走線損耗大）→ 3D 預設排法跟著天線陣列：陣列外框切成「列 × 行」格，每顆放在格子中心（它負責的子陣列正後方）。
+       - 每顆負責幾個天線單元＝sub（預設 4 × 8；使用者給的圖，會變 → 3D 側欄可以改），兩個方向都試。
+       - 列 × 行：在 N 的因數組合裡挑「天線單元的上下、左右間距最接近正方形」的那組（天線單元是方格排列）；
+         最後一列允許不滿（置中）但扣分；要分左右兩組時，分得了的組合優先。
+       - 左右兩組（使用者：中間那道間隙是 HSK 的分隔牆）：依「行」平均分兩半，兩組往兩側各推開牆厚的一半
+         （中間間隙＝一般的行間隙＋牆厚）。數量是奇數、行數是奇數或最後一列不滿 → 不分組、不畫牆（提醒）。
+       - 元件相對高度：最上面那一列（離 I/O 端最遠）→ 工具自動帶入（偏保守）。
+     座標同 layout（外殼座標，mm）：x＝長度（0 在 I/O 端）、z＝寬度（從天線面看，0 在左）。 */
+  var BF_SUB = [4, 8], BF_WALL = 3;
+  function normType(s) { return String(s == null ? '' : s).replace(/[\s_\-]/g, '').toUpperCase(); }
+  function isBfic(c) {
+    if (!c) return false;
+    var t = normType(c.Type);
+    if (t) return t === 'BFIC' || t === 'BEAMFORMER' || t === 'BEAMFORMERIC';
+    var n = String(c.Component || '');
+    if (/driver/i.test(n)) return false;          // BFIC-Driver 是另一顆料
+    return /(^|[^a-z0-9])bf[\s_-]?ic([^a-z0-9]|$)/i.test(n) || /beam[\s_-]?former/i.test(n);
+  }
+  function bfSub(v) {
+    return (Array.isArray(v) && Math.round(v[0]) >= 1 && Math.round(v[1]) >= 1) ? [Math.round(v[0]), Math.round(v[1])] : BF_SUB.slice();
+  }
+  /* N 顆 BF IC 排在天線陣列 arr 底下。o＝{ sub:[a,b], wall, split(預設 true), grid:[列, 行, 方向?]（手動指定，可省）, body:{l,w}（本體，可省） }
+     回傳 { ok, r, c, sx, sz（每顆負責的單元：沿長度 × 沿寬度）, px, pz（天線單元間距）, tileX, tileZ, empty, split, wall, wallRect,
+           bodyAlongZ（本體長邊沿寬度）, bx, bz, chips:[{x, z, row, col}]（由上往下、由左往右）, topX, elemRows, elemCols, cands, warn, note } */
+  function bfPlan(N, arr, o) {
+    o = o || {};
+    N = Math.floor(num(N));
+    var sub = bfSub(o.sub), wall = num(o.wall) >= 0 ? num(o.wall) : BF_WALL, wantSplit = o.split !== false;
+    var body = o.body && num(o.body.l) > 0 && num(o.body.w) > 0 ? { l: Math.max(num(o.body.l), num(o.body.w)), w: Math.min(num(o.body.l), num(o.body.w)) } : null;
+    var out = { ok: false, N: N, sub: sub, wall: wall, warn: [], note: [], chips: [], cands: [] };
+    if (!(N > 0) || !arr) return out;
+    var aL = arr.x1 - arr.x0, aW = arr.z1 - arr.z0;
+    if (!(aL > 0 && aW > 0)) return out;
+    var cands = [], c, k;
+    for (c = 1; c <= N; c++) {
+      var r = Math.ceil(N / c), empty = r * c - N;
+      for (k = 0; k < (sub[0] === sub[1] ? 1 : 2); k++) {
+        var sx = k ? sub[1] : sub[0], sz = k ? sub[0] : sub[1], px = aL / (r * sx), pz = aW / (c * sz);
+        cands.push({ r: r, c: c, o: k, sx: sx, sz: sz, px: px, pz: pz, empty: empty,
+                     split: N % 2 === 0 && c % 2 === 0 && empty === 0, sq: Math.abs(Math.log(px / pz)) });
+      }
+    }
+    var anySplit = wantSplit && cands.some(function (q) { return q.split; });
+    // 同樣的天線單元排法可以有兩種切法（例：4 × 8 顆、每顆 4 × 8 單元 ＝ 2 × 16 顆、每顆 8 × 4 單元）→
+    // 每顆負責的單元「多的那一邊」順著陣列長的那一邊（使用者給的圖：BF IC 橫跨 8 個單元、沿陣列長邊排）
+    var alignPen = function (q) { return (q.sx !== q.sz && aL !== aW && (q.sx > q.sz) !== (aL > aW)) ? 0.05 : 0; };
+    cands.forEach(function (q) { q.score = q.sq + 0.6 * q.empty / q.c + (anySplit && !q.split ? 0.35 : 0) + alignPen(q); });
+    cands.sort(function (a, b) { return a.score - b.score || a.empty - b.empty || a.r - b.r || a.o - b.o; });
+    var q = cands[0];
+    if (Array.isArray(o.grid) && o.grid.length >= 2) {
+      var gr = Math.round(num(o.grid[0])), gc = Math.round(num(o.grid[1])), go = o.grid.length > 2 ? Math.round(num(o.grid[2])) : -1;
+      var hit = cands.filter(function (x) { return x.r === gr && x.c === gc && (go < 0 || x.o === go); })[0];
+      if (hit) { q = hit; out.manual = true; }
+      else out.note.push('存的排法 ' + gr + ' × ' + gc + ' 跟目前的數量 ' + N + ' 顆對不上 → 改用自動排法');
+    }
+    var tileX = aL / q.r, tileZ = aW / q.c, split = wantSplit && q.split;
+    out.ok = true; out.r = q.r; out.c = q.c; out.o = q.o; out.sx = q.sx; out.sz = q.sz; out.px = q.px; out.pz = q.pz;
+    out.tileX = tileX; out.tileZ = tileZ; out.empty = q.empty; out.split = split;
+    out.elemRows = q.r * q.sx; out.elemCols = q.c * q.sz;
+    out.bodyAlongZ = tileZ >= tileX;
+    if (body) { out.bx = out.bodyAlongZ ? body.w : body.l; out.bz = out.bodyAlongZ ? body.l : body.w; }
+    out.cands = cands.slice(0, 8).map(function (x) { return { r: x.r, c: x.c, o: x.o, sx: x.sx, sz: x.sz, px: x.px, pz: x.pz, empty: x.empty, split: x.split }; });
+    var zc = (arr.z0 + arr.z1) / 2;
+    for (var i = 0; i < q.r; i++) {
+      var last = i === q.r - 1, cnt = last ? q.c - q.empty : q.c, off = last ? q.empty / 2 : 0;
+      for (var j = 0; j < cnt; j++) {
+        var z = arr.z0 + (j + 0.5 + off) * tileZ;
+        if (split) z += (j < q.c / 2 ? -1 : 1) * wall / 2;
+        out.chips.push({ x: arr.x1 - (i + 0.5) * tileX, z: z, row: i, col: j });
+      }
+    }
+    out.topX = arr.x1 - 0.5 * tileX;
+    out.wallRect = split ? rect(arr.x0, arr.x1, zc - wall / 2, zc + wall / 2) : null;
+    // 提醒與說明
+    if (body && (out.bx + 1 > tileX || out.bz + 1 > tileZ))
+      out.warn.push('BF IC 本體 ' + round(body.l, 1) + ' × ' + round(body.w, 1) + ' mm 比每顆負責的子陣列 ' + round(tileX, 1) + ' × ' + round(tileZ, 1) + ' mm 大（每邊至少留 0.5 mm）→ 會重疊：請確認每顆負責幾個天線單元、或天線陣列尺寸');
+    if (wantSplit && !split) {
+      if (N % 2) out.note.push('BF IC ' + N + ' 顆是奇數，不能平均分左右兩組 → 不分組、不畫分隔牆');
+      else if (q.empty) out.note.push('最後一列不滿（' + (q.c - q.empty) + ' / ' + q.c + ' 顆）→ 不分組、不畫分隔牆');
+      else out.note.push('這個排法是 ' + q.c + ' 行（奇數），不能平均分左右兩組 → 不分組、不畫分隔牆');
+    }
+    if (q.sq > Math.log(1.25))
+      out.note.push('天線單元的上下／左右間距差 ' + round(Math.exp(q.sq), 2) + ' 倍（' + round(q.px, 2) + ' × ' + round(q.pz, 2) + ' mm）：請確認天線陣列尺寸或每顆負責的單元數');
+    return out;
+  }
+
   var api = {
     SIDES: SIDES, SIDE_LABEL: SIDE_LABEL, FH_MAX: FH_MAX,
     rect: rect, area: area, inter: inter, expand: expand, inside: inside,
     placeBoard: placeBoard, pwrAlign: pwrAlign, layout: layout,
-    finCenters: finCenters, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert
+    finCenters: finCenters, capAt: capAt, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert,
+    BF_SUB: BF_SUB, BF_WALL: BF_WALL, isBfic: isBfic, bfSub: bfSub, bfPlan: bfPlan
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Fr2Calc = api;

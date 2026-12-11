@@ -26,6 +26,8 @@
       // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線／熱管參數，見「FR1／FR2 分路」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
+      //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, grid}（BF IC 排法設定）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）}；
+      //                          跟 FR1 的 layout3d 分開，見「FR1／FR2 分路」的 BF IC 與 FR2 3D）,
       //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
       //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front }，見「FR1／FR2 分路」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
@@ -276,7 +278,7 @@
   - 不認得的值（`'FR3'`）→ 照 FR1，琥珀色標籤與橫幅寫出來（不靜默改掉）。
   - **一般存檔不寫 `band`**（AI-Thermal 擁有它）；**複製專案**（`confirmCopyProject`）與**匯出專案**（`saveProject`）原樣帶過去（來源沒有 key 就不寫）。
 - **分路點**（FR1 的函式本體不動，開頭一行轉走）：`computeAll` → `computeAllFr2`、`listBadGlobals` → `listBadGlobalsFr2`、`rruDesignResult` → `rruDesignResultFr2`、
-  `vrResultHtml` → `fr2ResultHtml`、`vrCompData` → `fr2CompData`；`renderTab3／4／5` 與 `generatePDFReport` 在 FR2 顯示「還不支援」（`fr2NotYetHtml`）。
+  `vrResultHtml` → `fr2ResultHtml`、`vrCompData` → `fr2CompData`、`renderTab3` → `renderTab3Fr2`（FR2 3D，見下）；`renderTab4／5` 與 `generatePDFReport` 在 FR2 顯示「還不支援」（`fr2NotYetHtml`）。
   詳細分析：`riskNotes`／`riskCardHtml` 有 FR2 分支（兩面各自的瓶頸），前三名先列兩面各自的瓶頸，分析表名稱後標「前蓋／後殼」（`.an-sink`），
   `tempBudget` 的散熱器段用每列的 `T_sink`（FR1 沒有這個欄位 → 照舊 `T_hsk_base`）。
 - **幾何核心 `fr2Calc.js`**（純函式、`tests/fr2-calc.unit.test.js`）：`layout`（三片板子的排列＋外殼長寬＋塑膠窗＋擋計算的 `err`／提醒的 `warn`）、
@@ -297,6 +299,33 @@
 - **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的鰭片高、片數、h、η、熱負載、
   允許溫升、瓶頸、`T_sink`；`window_mm`＝塑膠窗。熱網路工具要支援 FR2 時讀 `band === 'FR2'` 與 `rear`／`front`。
 - 契約測試：`tests/fr2.test.js`（[A] FR1 不受影響 … [L] 詳細分析）、`tests/fr2-calc.unit.test.js`。
+
+#### BF IC（Beamformer IC）跟著天線陣列排＋元件相對高度自動帶入（使用者定義 2026-12，PR 2）
+
+- 規則全部在 **`Fr2Calc.isBfic`／`Fr2Calc.bfPlan`**（純函式、`tests/fr2-calc.unit.test.js` [F]），細節與使用者的決定見 `docs/FR2-PLAN.md`「BF IC 的排法」：
+  AI-Thermal 類型 `BFIC`（不分大小寫、忽略空白／連字號；沒類型看名稱；`BFIC-Driver` 不算）→ 天線陣列外框切成「列 × 行」格、每顆在它負責的子陣列正後方
+  （預設每顆 4 × 8 個天線單元；挑天線單元間距最接近正方形的因數組合；能分左右兩組的優先）；左右兩組之間 HSK 分隔牆（預設 3 mm，中間間隙＝行間隙＋牆厚）。
+- **元件相對高度＝最上面那一列**（`applyBfHeightsFr2`，`recalc()` 裡 `computeAll` 之前；`bfPlanNow`＝這一次的排法，元件表與 3D 共用）。
+  元件表那一格鎖定（`bfHLockHtml`）＋✂（`bfHgtUnlock` → `layout3d_fr2.hgtFree[_cid]`，改成自己填）；自己填時有「↺ 自動」（`bfHgtRelock`）。
+  FR2 的元件相對高度＝距三片板子最下緣的距離（外殼座標 x − Bottom）。載入時自動帶入的高度當作載入時的狀態（不算未存修改）。
+- **`layout3d_fr2`**（專案欄位，只有本工具寫、以 `_cid` 為 key；跟 FR1 的 `layout3d` 分開）：`{ bf:{ sub, wall, split:false, grid }, hgtFree:{<_cid>:true} }`，
+  只寫跟預設不同的；`l3fHas`／`l3fTidy`。生命週期跟 `layout3d` 同一套：`_buildProjectFields`（有才寫；全部回到預設而資料庫原本有 → `{}`）、
+  `cloudLoadOne`／`handleFileLoad`／`saveProject`（匯出）、`projScreenDigest`（未存修改）；複製專案經 `_buildProjectFields` 帶著。
+
+#### FR2 3D 模擬視圖（`viewer3dFr2.js`，PR 2）
+
+- **FR1 的 `viewer3d.js` 一行都不動**；FR2 另寫一支 ES module，**FR2 專案打開 3D 頁時才 `import()`**（`fr2v3dLoad`，同一個 importmap），掛在 `#tab3-fr2`
+  （`#tab3-3d` 藏起來）。`window.RRU3DFR2 = { update, left, resize, dbg }`；樣式限定 `.f3d`、id `f3d-`、查 DOM 一律 `ROOT.querySelector`（同 viewer3d.js 的規則）。
+- 資料：`build3dDataFr2()`＝參數控制台＋`computeAllFr2`（`R.fr2`：lay、兩面散熱器、熱管、提醒）＋每列溫度＋`bfPlanNow`（3D 不自己排、不自己算熱）。
+  調整：側欄 BF IC 設定 → `hooks.onEdit({bf})` → `r3fOnEdit` → `layout3d_fr2.bf` → `recalc()`（高度跟著變）。數字欄空白／亂打 → 放回原值、不寫入。
+- 模型（mm，同 fr2Calc 的座標；three.js＝(x − L/2, y, z − W/2)、天線面朝上）：後殼（基板＋外框牆 `FR2_WALL`＋凸台＋BF IC 分隔牆＋鰭片：根厚尖薄同 computeAll）、
+  熱管（沿寬度、埋在後殼基板、平均放在 BF IC 陣列的長度範圍）、RF 板（背面元件、正面天線單元＝排法的單元格點）、板對板連接器（RF 與 Digital 重疊那一塊）、
+  Digital 板（前腔、離 RF 板 `fr2_b2b`）、PWR 板（跟 RF 板同一平面）、前蓋（塑膠窗開口＋凸台＋鰭片：每片沿長度取樣、高度上限＝`Fr2Calc.capAt`（跟計算同一支）→ 窗旁斜切、窗裡沒有）、
+  塑膠天線罩（＋裙邊）。凸台＝殼體 → 元件、中間是 TIM（計算用的填縫厚度）；元件比腔體高 → 提醒。
+- 操作：組裝／爆炸、視角（正視圖用 6° 的視角＝幾乎沒有透視）、透視、部件勾選、📷 下載目前畫面、滑到元件看溫度（BF IC 寫第幾列第幾行與「溫度用最上面那一列算」）。
+  **只有變動時才重畫**（`needRender`；軟體繪圖也不會整頁卡住）。
+- 還沒做：FR2 的熱分佈、剖面、3D PDF、元件拖曳、I/O、報告用的 3D 圖。
+- 契約測試：`tests/fr2-3d.test.js`（需要 WebGL＋`THREE_DIR`：[A] 排法與高度 [B] ✂／↺ [C] 3D 對計算 [D] 側欄設定 [E] 存檔還原 [F] 匯出入 [G] FR1 不受影響 [H] 操作與游標提示）。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 
@@ -1484,7 +1513,7 @@ repo 是公開的，而且 GitHub Pages 部署整個 repo（`path: .`）→ 放�
 
 - 原始碼裡只放佔位符 `__APP_VERSION__`（出現在 `index.html` 的 `window.APP_VERSION`、
   8 支本地 JS（`config.js` / `fileDb.js` / `graphDb.js` / `dbAdapter.js` / `compMerge.js` / `viaCalc.js` / `fr2Calc.js` / `viewer3d.js`）的
-  `?v=__APP_VERSION__` 快取戳記、以及 `version.json`）。
+  `?v=__APP_VERSION__` 快取戳記、FR2 3D 的 `import('./viewer3dFr2.js?v=__APP_VERSION__')`（在 index.html 裡、一樣被戳）、以及 `version.json`）。
 - `.github/workflows/deploy-pages.yml` 在每次 push 到 `main` 時，用
   `TZ='Asia/Taipei' date +%Y.%m.%d.%H%M`＋短 SHA 算出版本號，`sed` 戳進上述佔位符，
   再部署到 GitHub Pages。**因此每次 push 都會自動戳新版本，不靠人記憶。**

@@ -13,7 +13,7 @@
  *   [G] 複製專案帶 band、匯出 JSON 帶 band、匯入後回到 FR2
  *   [H] 切回分頁：AI-Thermal 改了頻段 → 沒有未存修改就重新載入、有就當場切換並保留修改
  *   [I] 出廠預設提示依頻段（FR2 不提 PCB 長寬，FR1 不提 FR2 參數）
- *   [J] 還不支援 FR2 的頁面（3D、敏感度、機構圖定位、PDF）顯示說明、不報錯
+ *   [J] 還不支援 FR2 的頁面（敏感度、機構圖定位、PDF）顯示說明、不報錯；3D 頁改走 FR2 檢視器（細節在 fr2-3d.test.js）
  *   [K] 側欄 FR2 區：標籤一行、沒有截斷、輸入框對齊、文字對底色 ≥ 4.5:1
  *   [L] 詳細分析：前三名先列兩面各自的瓶頸、分析表標前蓋／後殼、溫升組成用自己那一面的散熱器溫度
  *
@@ -109,7 +109,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
      B.sec && !B.lpcb && !B.wpcb && !B.hsh && !B.hfi && !B.fd && !B.sd && !B.hd && !B.ar && !B.dd, B);
   ok('兩個頻段共用的參數照樣在（基板厚、鋁密度、Air Gap、PCB 板厚）', B.tb && B.al && B.gap && B.tpcb, B);
   ok('計算走 FR2、沒有被擋', B.fr2 && !B.blocked, B);
-  ok('元件設定頂部說明 FR2 與還不支援的頁面', /FR2 專案/.test(B.banner) && /3D 模擬視圖、敏感度分析、機構圖定位與 PDF 報告還不支援 FR2/.test(B.banner), B.banner);
+  ok('元件設定頂部說明 FR2、BF IC 與還不支援的頁面', /FR2 專案/.test(B.banner) && /BF IC/.test(B.banner) && /敏感度分析、機構圖定位與 PDF 報告還不支援 FR2/.test(B.banner), B.banner);
   ok('側欄：整機長寬與塑膠窗、兩面散熱的結果', /整機長 L/.test(B.der) && /塑膠窗/.test(B.der) && /後殼（RF）/.test(B.res) && /前蓋（Digital＋PWR）/.test(B.res), { der: B.der, res: B.res });
   const Bt = await page.evaluate(() => ({ th: calcResults.fr2.th, rfT: calcResults.fr2.heights.rf }));
   ok('RF／Digital 板厚＝AI-Thermal 的分類板厚（2.4／1.6）', Bt.th.rf === 2.4 && Bt.th.dg === 1.6 && Bt.rfT === 2.4, Bt);
@@ -242,7 +242,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
 
   console.log('\n[J] 還不支援 FR2 的頁面');
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
-  for (const [i, nm] of [[3, '3D 模擬視圖'], [4, '敏感度分析'], [5, '機構圖定位']]) {
+  await page.evaluate(() => switchTab(3));
+  await page.waitForTimeout(400);
+  const J3 = await page.evaluate(() => ({ t: document.getElementById('tab3').textContent, fr1: document.getElementById('tab3-3d').hidden }));
+  ok('3D 模擬視圖：不再寫「還不支援」、FR1 的 3D 藏起來（FR2 檢視器或載入訊息）', !/還不支援 FR2/.test(J3.t) && J3.fr1 && /FR2 3D/.test(J3.t), J3.t.slice(0, 160));
+  for (const [i, nm] of [[4, '敏感度分析'], [5, '機構圖定位']]) {
     await page.evaluate(i => switchTab(i), i);
     await page.waitForTimeout(150);
     const t = await page.evaluate(i => document.getElementById('tab' + i).textContent, i);
