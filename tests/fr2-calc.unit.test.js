@@ -6,6 +6,9 @@
  *   [C] 塑膠窗＝陣列四周各外擴 h0·tan(掃描角＋餘裕)；超出外殼 → 裁掉＋提醒；板子伸進掃描範圍 → 提醒
  *   [D] 窗旁鰭片的斜切：capSum 與獨立的逐點積分相同；掃描角 0 → 只挖掉陣列本身
  *   [E] invert：單調函式反推
+ *   [F] BF IC：認得類型／名稱、跟著天線陣列排成格子（單元間距最接近正方形、子陣列方向）、左右兩組＋分隔牆、
+ *       奇數／最後一列不滿不分組、手動指定排法、本體比子陣列大的提醒、最上面那一列
+ *   [G] capAt：前蓋鰭片的高度上限（3D 斜切外形用）＝ frontCaps 的取樣
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -111,6 +114,58 @@ console.log('\n[E] invert');
   ok('A(x)＝2＋3x，target 11 → 3', near(F.invert(A, 11, 400), 3, 1e-9));
   ok('target ≤ A(0) → 0', F.invert(A, 1, 400) === 0);
   ok('A(上限) 還不夠 → Infinity', F.invert(A, 5000, 400) === Infinity);
+}
+
+console.log('\n[F] BF IC');
+{
+  const t = (Type, Component) => F.isBfic({ Type, Component });
+  ok('類型 BFIC／BF IC／bf-ic／Beamformer → 是', t('BFIC', 'x') && t('BF IC', 'x') && t('bf-ic', 'x') && t('Beamformer', 'x'));
+  ok('類型 BFIC-Driver、UDC、Synthesizer → 不是（BFIC-Driver 是另一顆料）', !t('BFIC-Driver', 'BFIC') && !t('UDC', 'BFIC') && !t('Synthesizer', 'x'));
+  ok('沒填類型：名稱含 BFIC／BF IC／Beamformer → 是；含 driver → 不是', t('', 'ADMV49281 BFIC') && t(undefined, 'BF-IC') && t('', 'Beamformer') && !t('', 'BFIC Driver') && !t('', 'ADMV4928'));
+  ok('null／沒有元件 → 不是', !F.isBfic(null) && !F.isBfic({}));
+
+  // 使用者的參考案：32 顆、每顆負責 4 × 8 個天線單元、天線陣列外框約 4.3:1（16 × 64 個單元、間距 7 × 7.5）
+  const arr = F.rect(100, 212, 20, 500);   // 長 112（沿 x）× 寬 480（沿 z）
+  const P = F.bfPlan(32, arr);
+  ok('32 顆 → 4 列 × 8 行（每顆 4 × 8 單元：8 的那一邊順著陣列長邊）', P.ok && P.r === 4 && P.c === 8 && P.sx === 4 && P.sz === 8, { r: P.r, c: P.c, sx: P.sx, sz: P.sz });
+  ok('天線單元 16 × 64、間距 7 × 7.5 mm', P.elemRows === 16 && P.elemCols === 64 && near(P.px, 7) && near(P.pz, 7.5));
+  ok('左右兩組＋分隔牆 3 mm（在陣列中線）', P.split && P.wallRect && near(P.wallRect.z0, 258.5) && near(P.wallRect.z1, 261.5) && near(P.wallRect.x0, 100) && near(P.wallRect.x1, 212));
+  ok('32 顆位置：每顆在子陣列正中間；中間那道間隙＝行距 ＋ 牆厚', P.chips.length === 32 &&
+     near(P.chips[0].x, 212 - 14) && near(P.chips[0].z, 20 + 30 - 1.5) && near(P.chips[4].z - P.chips[3].z, 60 + 3) && near(P.chips[1].z - P.chips[0].z, 60), P.chips.slice(0, 5));
+  ok('由上往下排（第 1 列離 I/O 端最遠）；最上面那一列 topX', P.chips[0].row === 0 && P.chips[8].row === 1 && P.chips[31].x < P.chips[0].x && near(P.topX, 212 - 14));
+  ok('子陣列 28 × 60 → 本體長邊沿寬度（z）', P.bodyAlongZ === true && near(P.tileX, 28) && near(P.tileZ, 60));
+  const P2 = F.bfPlan(32, F.rect(0, 480, 0, 112));
+  ok('陣列轉 90°（長邊沿長度）→ 8 列 × 4 行、每顆 8 × 4（沿長度 × 沿寬度）', P2.r === 8 && P2.c === 4 && P2.sx === 8 && P2.sz === 4 && P2.bodyAlongZ === false, { r: P2.r, c: P2.c });
+  const Pw = F.bfPlan(32, arr, { wall: 5 });
+  ok('牆厚改 5 mm → 中間間隙＝行距＋5', near(Pw.chips[4].z - Pw.chips[3].z, 65) && near(Pw.wallRect.z1 - Pw.wallRect.z0, 5));
+  const Pn = F.bfPlan(32, arr, { split: false });
+  ok('不分組 → 沒有牆、行距一致', !Pn.split && !Pn.wallRect && near(Pn.chips[4].z - Pn.chips[3].z, 60));
+  const Po = F.bfPlan(15, arr);
+  ok('15 顆（奇數）→ 不分組、說明', Po.ok && !Po.split && !Po.wallRect && Po.chips.length === 15 && Po.note.some(x => /奇數/.test(x)), Po.note);
+  const P7 = F.bfPlan(7, F.rect(0, 150, 0, 120));
+  ok('7 顆 → 最後一列不滿、置中（顆數對）', P7.chips.length === 7 && P7.empty > 0 &&
+     near(P7.chips.filter(c => c.row === P7.r - 1).reduce((s, c) => s + c.z, 0) / P7.chips.filter(c => c.row === P7.r - 1).length, 60), P7.chips);
+  const Pg = F.bfPlan(32, arr, { grid: [2, 16] });
+  ok('手動指定 2 × 16 → 照用（manual）', Pg.r === 2 && Pg.c === 16 && Pg.manual === true);
+  const Pbad = F.bfPlan(30, arr, { grid: [3, 8] });
+  ok('存的排法（3 × 8 放不下 30 顆）跟數量對不上 → 自動排法＋說明', Pbad.r * Pbad.c >= 30 && !Pbad.manual && Pbad.note.some(x => /對不上/.test(x)), Pbad.note);
+  ok('30 顆自動 → 3 × 10（分得了左右兩組的優先）', Pbad.r === 3 && Pbad.c === 10 && Pbad.split, { r: Pbad.r, c: Pbad.c });
+  const Pb = F.bfPlan(32, arr, { body: { l: 70, w: 10 } });
+  ok('本體 70 × 10 比子陣列 28 × 60 大 → 提醒（會重疊）', Pb.warn.some(x => /會重疊/.test(x)) && near(Pb.bz, 70) && near(Pb.bx, 10), Pb.warn);
+  ok('本體 12 × 8 放得下 → 沒有提醒', F.bfPlan(32, arr, { body: { l: 12, w: 8 } }).warn.length === 0);
+  const Ps = F.bfPlan(32, F.rect(0, 150, 0, 120), { sub: [2, 2] });
+  ok('每顆 2 × 2 單元 → 間距差很多時說明', Ps.ok && Ps.note.some(x => /間距差/.test(x)), Ps.note);
+  ok('sub 不合理 → 退回預設 4 × 8', F.bfSub([0, 3]).join() === '4,8' && F.bfSub(['2', 3.4]).join() === '2,3');
+  ok('0 顆／沒有陣列 → ok:false', !F.bfPlan(0, arr).ok && !F.bfPlan(32, null).ok);
+}
+
+console.log('\n[G] capAt（3D 斜切外形）');
+{
+  const L = F.layout(P(), T);
+  ok('塑膠窗裡 → -1（沒有鰭片）', F.capAt(L, (L.win.x0 + L.win.x1) / 2, (L.win.z0 + L.win.z1) / 2) === -1);
+  const x = L.win.x0 - 3, z = (L.arr.z0 + L.arr.z1) / 2, want = (L.arr.x0 - x) / L.tanEl - L.h0;
+  ok('窗外（沿長度離陣列 dx）→ dx/tan(仰角) − h0', near(F.capAt(L, x, z), Math.max(want, 0)), { got: F.capAt(L, x, z), want });
+  ok('掃描角 0 → 陣列外是 Infinity', F.capAt(F.layout(P({ fr2_scan_az: 0, fr2_scan_el: 0, fr2_scan_mg: 0 }), T), 1, 1) === Infinity);
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

@@ -956,6 +956,7 @@ input,select,button,textarea{font-family:inherit;}
 .kcp-hlock .ro-val{font-family:var(--num-font);font-weight:600;}
 .kcp-hlock small{flex-basis:100%;font-size:.68rem;color:#0b5394;white-space:nowrap;}
 .kcp-hlock .btn{padding:0 6px;line-height:1.5;}
+.bf-relock{border:0;background:none;padding:0;color:#0b5394;font:inherit;cursor:pointer;text-decoration:underline;}
 #tab5-kcp{min-height:540px;}
 .comp-table th[data-col="Pad_L"],.comp-table th[data-col="Pad_W"]{width:80px;}
 .comp-table th[data-col="Thick(mm)"]{width:86px;}
@@ -1414,9 +1415,11 @@ body.band-fr2 .fr1-only{display:none!important;}
   <!-- Tab 3: 3D 模擬視圖（viewer3d.js 掛進 #tab3-3d） -->
   <div class="tab-content" id="tab3">
     <h3>🧊 3D SIMULATION (3D 模擬視圖)</h3>
-    <p style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">寫實 3D 模型：外殼、腔體濾波器、屏蔽罩、PCB、元件與基板凹槽全部由參數控制台與元件設定產生。元件的橫向位置、轉向、數位 I/O、天線座與屏蔽罩設定<b>跟著專案存</b>（按「💾 儲存專案」）；元件相對高度在這裡改會直接寫回元件設定並重算。</p>
+    <p class="fr2-only" style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">FR2 3D：後殼（鰭片＋熱管）、RF 板與天線陣列、BF IC、板對板連接器、Digital／PWR 板、前蓋（塑膠窗旁的鰭片照掃描角斜切）與塑膠天線罩，全部由參數控制台與兩面散熱的計算產生。BF IC 的排法設定<b>跟著專案存</b>（按「💾 儲存專案」）。</p>
+    <p class="fr1-only" style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">寫實 3D 模型：外殼、腔體濾波器、屏蔽罩、PCB、元件與基板凹槽全部由參數控制台與元件設定產生。元件的橫向位置、轉向、數位 I/O、天線座與屏蔽罩設定<b>跟著專案存</b>（按「💾 儲存專案」）；元件相對高度在這裡改會直接寫回元件設定並重算。</p>
     <div id="tab3-msg" hidden></div>
     <div id="tab3-3d"></div>
+    <div id="tab3-fr2" hidden></div>   <!-- FR2 專案：viewer3dFr2.js（打開 3D 頁才載入）掛在這裡 -->
   </div>
 
   <!-- Tab 4: 敏感度分析（renderTab4：摘要＋① air gap ② 熱耗 ③ 環溫；切到這頁才畫） -->
@@ -3246,7 +3249,7 @@ function renderBandBanner(){
   if(!isFr2()){el.innerHTML='';return;}
   el.innerHTML='<div class="band-banner"><b>FR2 專案</b>（頻段由 AI-Thermal 設定）：RF 板與 Digital 板上下疊板，<b>前蓋</b>散 Digital＋PWR 的熱（天線前方是塑膠天線罩，窗旁的鰭片照掃描角斜切），'+
     '<b>後殼</b>散 RF 的熱（熱管把熱攤到整個後殼）。疊板、天線與熱管的參數在參數控制台的「FR2 疊板・天線・熱管」。'+
-    '<br>3D 模擬視圖、敏感度分析、機構圖定位與 PDF 報告還不支援 FR2（下一版）。</div>';
+    '<br>BF IC（類型 BFIC）跟著天線陣列排，元件相對高度自動帶最上面那一列（3D 模擬視圖看得到排法）。敏感度分析、機構圖定位與 PDF 報告還不支援 FR2。</div>';
 }
 // FR2 專用的 global_params（只有 FR2 專案寫；FR1 專案不寫、也不列入未存修改比對）
 const FR2_GLOBAL_KEYS=['fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_dg_side','fr2_ov','fr2_pw_side',
@@ -3435,10 +3438,77 @@ function fr2NotYetHtml(what){
     'FR1 的'+_vEsc(what)+'套用不上。計算結果請看「詳細分析」與「視覺化報告」。</div>';
 }
 
+/* ── FR2：BF IC（Beamformer IC）跟著天線陣列排；元件相對高度自動帶最上面那一列 ──────────────────────
+   使用者定義（2026-12）：AI-Thermal 建一列、類型 BFIC、數量＝顆數。BF IC 緊貼在它負責的天線單元正後方 →
+   排法由天線陣列決定（Fr2Calc.bfPlan：列 × 行、每顆負責 4 × 8 個單元、左右兩組＋HSK 分隔牆）；
+   元件相對高度自動帶「最上面那一列」（離 I/O 端最遠、局部環溫最高 → 偏保守），元件表鎖定＋✂（✂ 之後自己填）。
+   FR2 的元件相對高度＝距三片板子最下緣（I/O 端）的距離（外殼座標 x − Bottom 邊距；同 FR1 量到 PCB 下緣）。
+   3D 頁的調整存專案欄位 layout3d_fr2（只有本工具寫；以 _cid 為 key；跟 FR1 的 layout3d 分開）：
+     { bf: { sub:[a,b]（每顆負責的天線單元，預設 4 × 8）, wall（分隔牆厚 mm，預設 3）, split:false（不分組才寫）,
+             grid:[列, 行, 方向]（手動指定排法才寫） },
+       hgtFree: { <_cid>: true }（元件表按 ✂、BF IC 的高度改成自己填） } */
+var layout3dFr2=null;   // var：init 之前就可能被讀到
+var bfPlanNow=null;     // 這一次 recalc 的 BF IC 排法（元件表、3D 共用；fr2BfPlan 的結果）
+function l3fHas(){const L=layout3dFr2;if(!L)return false;
+  const bf=L.bf&&typeof L.bf==='object'&&Object.keys(L.bf).length>0,hf=L.hgtFree&&typeof L.hgtFree==='object'&&Object.keys(L.hgtFree).length>0;return bf||hf;}
+function l3fTidy(){if(layout3dFr2){if(layout3dFr2.bf&&!Object.keys(layout3dFr2.bf).length)delete layout3dFr2.bf;
+  if(layout3dFr2.hgtFree&&!Object.keys(layout3dFr2.hgtFree).length)delete layout3dFr2.hgtFree;if(!l3fHas())layout3dFr2=null;}}
+function bfOpts(){const b=(layout3dFr2&&layout3dFr2.bf)||{};return {sub:b.sub,wall:b.wall,split:b.split,grid:b.grid};}
+function bfHgtFree(c){const H=layout3dFr2&&layout3dFr2.hgtFree;return !!(H&&c&&c._cid&&H[c._cid]===true);}
+/* 本體大小（排法檢查用）：AI-Thermal TH/ME 頁的元件大小 → 沒有就不檢查 */
+function bfBodyOf(c){
+  const s=(projThermalSpecs||{})[specKey3d(c&&c.Component)],v=s&&s.heatSourceSize;
+  if(!v)return null;const m=String(v).split(/[×xX*]/).map(parseFloat);
+  if(m.length===1&&m[0]>0)return {l:m[0],w:m[0]};
+  return (m.length>=2&&m[0]>0&&m[1]>0)?{l:m[0],w:m[1]}:null;
+}
+/* 這一個專案的 BF IC 排法：RF 類、類型 BFIC（或名稱）、沒排除、數量 > 0 的列；多列 → 合起來排，依序分給每一列 */
+function fr2BfPlan(p,comps){
+  if(!isFr2())return null;
+  const rows=((comps&&comps.rf)||[]).filter(c=>c&&!c._excluded&&Fr2Calc.isBfic(c)&&Math.floor(_num(c.Qty))>0);
+  if(!rows.length)return null;
+  const lay=fr2Layout(p);
+  if(lay.err.length||!lay.arr)return {lay,plan:null,rows:rows.map(c=>({comp:c,cid:c._cid,chips:[],topX:NaN,hgt:NaN})),N:0};
+  const N=rows.reduce((s,c)=>s+Math.floor(_num(c.Qty)),0);
+  const plan=Fr2Calc.bfPlan(N,lay.arr,Object.assign(bfOpts(),{body:bfBodyOf(rows[0])}));
+  let k=0;
+  const per=rows.map(c=>{const n=Math.floor(_num(c.Qty)),ch=plan.chips.slice(k,k+n);k+=n;
+    const top=ch.length?Math.max(...ch.map(q=>q.x)):NaN;
+    return {comp:c,cid:c._cid,chips:ch,topX:top,hgt:isFinite(top)?Math.round((top-(_num(p.Btm)||0))*10)/10:NaN};});
+  return {lay,plan,rows:per,N};
+}
+/* recalc 時（computeAll 之前）：BF IC 的元件相對高度＝最上面那一列（沒按 ✂ 的） */
+function applyBfHeightsFr2(){
+  bfPlanNow=isFr2()?fr2BfPlan(G,components):null;
+  const bp=bfPlanNow;if(!bp||!bp.plan||!bp.plan.ok)return;
+  bp.rows.forEach(r=>{if(bfHgtFree(r.comp)||!isFinite(r.hgt))return;if(_num(r.comp['Height(mm)'])!==r.hgt)r.comp['Height(mm)']=r.hgt;});
+}
+function bfRowOf(c){const bp=bfPlanNow;return bp&&bp.plan&&bp.plan.ok?bp.rows.find(r=>r.comp===c)||null:null;}
+function bfHLockHtml(row,cat,i){
+  const r=bfRowOf(row),h=_num(row['Height(mm)']);
+  const tip='FR2：BF IC 跟著天線陣列排（每顆在它負責的天線單元正後方，見 3D 模擬視圖）→ 元件相對高度自動帶「最上面那一列」'+
+    '（離 I/O 端最遠、局部環溫最高 → 偏保守）＝ '+(r?r.hgt:'—')+' mm。天線陣列的位置、大小改了會跟著變。要自己填，按 ✂。';
+  return '<div class="kcp-hlock" title="'+_vEsc(tip)+'"><span class="ro-val">'+(isFinite(h)?h:'—')+'</span><button class="btn btn-sm" onclick="bfHgtUnlock(\''+cat+'\','+i+')" title="改成自己填（不跟著天線陣列）" aria-label="改成自己填">✂</button><small>自動 · BF IC 最上面那一列</small></div>';
+}
+function bfFreeNoteHtml(row,cat,i){
+  const r=bfRowOf(row);if(!r||!bfHgtFree(row))return '';
+  return '<div class="kcp-src"><button type="button" class="bf-relock" onclick="bfHgtRelock(\''+cat+'\','+i+')" title="改回自動：跟著天線陣列（BF IC 最上面那一列）">↺ 自動（'+r.hgt+' mm）</button></div>';
+}
+function bfHgtUnlock(cat,i){
+  const c=components[cat]&&components[cat][i];if(!c)return;
+  CompMerge.ensureCids(components[cat]);
+  layout3dFr2=layout3dFr2||{};layout3dFr2.hgtFree=layout3dFr2.hgtFree||{};layout3dFr2.hgtFree[c._cid]=true;
+  recalc();
+}
+function bfHgtRelock(cat,i){
+  const c=components[cat]&&components[cat][i];if(!c||!layout3dFr2||!layout3dFr2.hgtFree)return;
+  delete layout3dFr2.hgtFree[c._cid];l3fTidy();recalc();
+}
+
 // =====================================================
 // MAIN RECALC
 // =====================================================
-function recalc(){readGlobals();applyThickFromGlobals();calcResults=computeAll(G,components);updateHDisplay();renderDimDerive();renderPcbTSrc();renderFr2Side();renderTab0();renderTab1();renderTab2();renderTab3();scheduleTab4();renderTab5();}
+function recalc(){readGlobals();applyThickFromGlobals();applyBfHeightsFr2();calcResults=computeAll(G,components);updateHDisplay();renderDimDerive();renderPcbTSrc();renderFr2Side();renderTab0();renderTab1();renderTab2();renderTab3();scheduleTab4();renderTab5();}
 
 function updateHDisplay(){
   let FH_disp=(calcResults&&calcResults.Fin_Height>0)?calcResults.Fin_Height:70;let{h_value,h_conv,h_rad}=calcHValue(G.Gap,FH_disp);let el=document.getElementById('h-val');
@@ -3471,7 +3541,7 @@ function updateHDisplay(){
 // =====================================================
 // TAB SWITCHING
 // =====================================================
-function switchTab(i){const was3=tab3Active(),was5=tab5Active(),wasW=was3||was5,isW=i===3||i===5;if(was3&&i!==3&&window.RRU3D)RRU3D.left();if(was5&&i!==5&&kcpApi)kcpApi.left();if(isW&&!wasW)sbAutoFor3d(true);else if(wasW&&!isW)sbAutoFor3d(false);document.querySelectorAll('.tab-btn').forEach((b,j)=>b.classList.toggle('active',j===i));document.querySelectorAll('.tab-content').forEach((c,j)=>c.classList.toggle('active',j===i));if(i===3)setTimeout(()=>{if(tab3Stale||!window.RRU3D)renderTab3();else RRU3D.resize();},50);if(i===4&&tab4Stale)renderTab4(true);if(i===5)setTimeout(()=>renderTab5(true),50);setTimeout(function(){var tab=document.getElementById('tab'+i);if(tab){tab.querySelectorAll('.js-plotly-plot').forEach(function(gd){Plotly.Plots.resize(gd);});}},80);}
+function switchTab(i){const was3=tab3Active(),was5=tab5Active(),wasW=was3||was5,isW=i===3||i===5;if(was3&&i!==3&&window.RRU3D)RRU3D.left();if(was3&&i!==3&&window.RRU3DFR2)RRU3DFR2.left();if(was5&&i!==5&&kcpApi)kcpApi.left();if(isW&&!wasW)sbAutoFor3d(true);else if(wasW&&!isW)sbAutoFor3d(false);document.querySelectorAll('.tab-btn').forEach((b,j)=>b.classList.toggle('active',j===i));document.querySelectorAll('.tab-content').forEach((c,j)=>c.classList.toggle('active',j===i));if(i===3)setTimeout(()=>{if(tab3Stale||!window.RRU3D)renderTab3();else RRU3D.resize();},50);if(i===4&&tab4Stale)renderTab4(true);if(i===5)setTimeout(()=>renderTab5(true),50);setTimeout(function(){var tab=document.getElementById('tab'+i);if(tab){tab.querySelectorAll('.js-plotly-plot').forEach(function(gd){Plotly.Plots.resize(gd);});}},80);}
 function switchSubTab(i){document.querySelectorAll('.sub-tab-btn').forEach((b,j)=>b.classList.toggle('active',j===i));document.querySelectorAll('.sub-content').forEach((c,j)=>c.classList.toggle('active',j===i));}
 
 // =====================================================
@@ -4184,8 +4254,9 @@ function renderCompTable(arr,containerId,defaults,category){
         // 清空欄位 → 刪 key（updateCompNum），不寫 0。
         const has=_hasVal(row[col],true);
         const attrs=missingAttrs(row,col)||stampedAttrs(row,col,category)||derivedAttrs(row,col);
-        if(kcpPosLOf(row))lhtml+='<td data-col="'+col+'">'+kcpHLockHtml(row,category,i)+'</td>';   // 機構圖逐顆位置：高度＝最高那顆（鎖定＋✂）
-        else lhtml+='<td data-col="'+col+'"><input type="number"'+attrs+' value="'+(has?row[col]:'')+'" step="any"'+dis+' onchange="updateCompNum(\''+category+'\','+i+',\''+col+'\',this.value)">'+kcpSrcHtml(row)+'</td>';}
+        if(bfRowOf(row)&&!bfHgtFree(row))lhtml+='<td data-col="'+col+'">'+bfHLockHtml(row,category,i)+'</td>';   // FR2 BF IC：最上面那一列（鎖定＋✂）
+        else if(kcpPosLOf(row))lhtml+='<td data-col="'+col+'">'+kcpHLockHtml(row,category,i)+'</td>';   // 機構圖逐顆位置：高度＝最高那顆（鎖定＋✂）
+        else lhtml+='<td data-col="'+col+'"><input type="number"'+attrs+' value="'+(has?row[col]:'')+'" step="any"'+dis+' onchange="updateCompNum(\''+category+'\','+i+',\''+col+'\',this.value)">'+kcpSrcHtml(row)+bfFreeNoteHtml(row,category,i)+'</td>';}
     });
     lhtml+='<td class="col-ops">';
     lhtml+='<button class="btn btn-sm eye-btn'+(excl?' excluded':'')+'" title="'+(excl?'顯示（納入計算）':'隱藏（排除計算）')+'" onclick="toggleComp(\''+category+'\','+i+')">👁️</button> ';
@@ -4832,9 +4903,10 @@ function renderTab3(force){
   const R=calcResults;if(!R)return;
   if(!force&&!tab3Active()){tab3Stale=true;return;}   // 不在畫面上：切過來再畫
   tab3Stale=false;
-  const msg=document.getElementById('tab3-msg'),box=document.getElementById('tab3-3d');
+  const msg=document.getElementById('tab3-msg'),box=document.getElementById('tab3-3d'),boxF=document.getElementById('tab3-fr2');
+  if(isFr2()){box.hidden=true;renderTab3Fr2(R,msg,boxF);return;}   // FR2：自己的檢視器（viewer3dFr2.js）
+  boxF.hidden=true;
   const show=html=>{msg.innerHTML=html;msg.hidden=!html;box.hidden=!!html;};
-  if(isFr2()){show(fr2NotYetHtml('3D 模擬視圖'));return;}   // FR2 的 3D（疊板、雙面鰭片、塑膠窗）在下一版
   if(R.blocked){show(calcGateHtml(R.missing,R.badGlobals));return;}
   if(R.drc_failed||R.Fin_Height<=0){show('<div class="drc-error">🚫 '+(R.drc_msg||'無效尺寸')+'</div>');return;}
   if(!window.RRU3D){const f=window.__rru3dFail;
@@ -4845,6 +4917,65 @@ function renderTab3(force){
   try{RRU3D.update(build3dData(),{onEdit:r3dOnEdit,onSave:r3dSave});}
   catch(e){console.error('[3D] update failed:',e);show('<div class="alert alert-danger">⚠️ 3D 模型建立失敗：'+_vEsc(e.message||String(e))+'</div>');}
 }
+// ── FR2 3D（viewer3dFr2.js）：FR2 專案打開 3D 頁時才載入（ES module，three.js 走同一個 importmap）──
+// 資料：參數控制台＋computeAllFr2 的結果（lay、兩面散熱器、熱管）＋每列的溫度＋BF IC 的排法（bfPlanNow，3D 不自己排）。
+// 調整：BF IC 的排法設定（每顆負責的天線單元、分隔牆厚、左右兩組、手動排法）→ layout3d_fr2.bf → 重算（BF IC 的高度跟著變）。
+var fr2v3dLoadP=null;
+function fr2v3dLoad(){
+  if(window.RRU3DFR2)return Promise.resolve();
+  if(fr2v3dLoadP)return fr2v3dLoadP;
+  fr2v3dLoadP=import('./viewer3dFr2.js?v=__APP_VERSION__').catch(e=>{fr2v3dLoadP=null;window.__rru3dFr2Fail=window.__rru3dFr2Fail||'load';console.warn('[3D FR2] load failed:',e);throw e;});
+  return fr2v3dLoadP;
+}
+function build3dDataFr2(){
+  const R=calcResults,f=R.fr2,g=G,fin=v=>isFinite(v)?v:0;
+  const rows=R.rows.map(x=>{
+    const s=(projThermalSpecs||{})[specKey3d(x.Component)];
+    return {key:x._cid||String(x.Component),name:String(x.Component||''),cat:x._src,type:x.Type||'',qty:x.Qty,P:x['Power(W)'],hgt:x['Height(mm)'],
+      padL:x.Pad_L,padW:x.Pad_W,timT:x.TIM_t,W:x.Total_W,Tc:x.Tc,Tj:x.Tj,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,sink:x.Sink,
+      bfic:Fr2Calc.isBfic(x),spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight}:null};
+  });
+  const sk=k=>{const q=f[k];return {nf:q.nf,FH:fin(q.FH),T_root:q.T_root,isDC:q.isDC,Q:q.Q,THB:q.THB,drc:q.drc||'',capShare:q.capShare||0};};
+  const bp=bfPlanNow;
+  return {
+    key:currentProjectId||'__new__',name:projectNameGet()||'（未命名）',
+    g:{Fin_t:g.Fin_t,Gap:g.Gap,Btm:g.Btm,Margin:g.Margin,T_amb:g.T_amb,wall:FR2_WALL},
+    lay:f.lay,th:f.th,stack:{tBase:_num(g.t_base),cavR:_num(g.fr2_cav_r),cavF:_num(g.fr2_cav_f),fcT:_num(g.fr2_fc_t)},
+    rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,
+    rows,
+    bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),
+      rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
+  };
+}
+function r3fOnEdit(E){
+  if(!E||typeof E!=='object')return;
+  if(E.bf&&typeof E.bf==='object'){
+    const b={};
+    if(Array.isArray(E.bf.sub)&&E.bf.sub.length===2)b.sub=Fr2Calc.bfSub(E.bf.sub);
+    if(typeof E.bf.wall==='number'&&E.bf.wall>=0)b.wall=E.bf.wall;
+    if(E.bf.split===false)b.split=false;
+    if(Array.isArray(E.bf.grid)&&E.bf.grid.length>=2)b.grid=E.bf.grid.slice(0,3).map(v=>Math.round(+v));
+    layout3dFr2=layout3dFr2||{};layout3dFr2.bf=b;l3fTidy();
+  }
+  recalc();
+}
+function renderTab3Fr2(R,msg,boxF){
+  const show=html=>{msg.innerHTML=html;msg.hidden=!html;boxF.hidden=!!html;};
+  if(R.blocked){show(calcGateHtml(R.missing,R.badGlobals));return;}
+  if(!R.fr2||!R.fr2.lay||!R.fr2.lay.housing){show(fr2NotYetHtml('3D 模擬視圖'));return;}
+  if(!window.RRU3DFR2){
+    const f=window.__rru3dFr2Fail;
+    show(f==='webgl'?'<div class="alert alert-danger">⚠️ 這台電腦的瀏覽器無法啟用 WebGL，3D 視窗無法顯示（其他分頁不受影響）。</div>'
+      :f?'<div class="alert alert-danger">⚠️ FR2 3D 載入失敗（需要網路連到 cdn.jsdelivr.net 載入 three.js）；其他分頁不受影響。</div>'
+      :'<div class="alert alert-info">⏳ 載入 FR2 3D…</div>');
+    if(!f)fr2v3dLoad().then(()=>{tab3Stale=true;if(tab3Active())renderTab3();}).catch(()=>{if(tab3Active())renderTab3(true);});
+    return;
+  }
+  show('');
+  try{RRU3DFR2.update(build3dDataFr2(),{onEdit:r3fOnEdit});}
+  catch(e){console.error('[3D FR2] update failed:',e);show('<div class="alert alert-danger">⚠️ FR2 3D 模型建立失敗：'+_vEsc(e.message||String(e))+'</div>');}
+}
+window.addEventListener('rru3dfr2-fail',()=>{if(tab3Active())renderTab3(true);});
 // 3D 頁的「儲存」鈕（全螢幕時也在）：資料庫保護沒解除 → 先跳密碼小視窗（同一組密碼、同一個解鎖流程 toggleCloudLock），
 // 解除後接著走「💾 儲存專案」（cloudSaveProject）。全螢幕時原生 alert／prompt 會讓瀏覽器先退出全螢幕
 // → 密碼用頁內小視窗，存檔過程的訊息收集起來改在畫面下方提示（r3dToast）。
@@ -5640,6 +5771,7 @@ function renderGlobalsBanner(){
 function handleFileLoad(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=function(ev){try{let d=JSON.parse(ev.target.result);
   CompMerge.ensureProjectCids(d);
   layout3d=d.layout3d&&typeof d.layout3d==='object'?CompMerge.clone(d.layout3d):null;   // 3D 頁的調整跟著檔案走
+  layout3dFr2=d.layout3d_fr2&&typeof d.layout3d_fr2==='object'?CompMerge.clone(d.layout3d_fr2):null;   // FR2 3D 頁的調整（BF IC 排法、高度改成自己填）
   kcpReset();   // 匯出檔不含機構圖定位的紀錄
   setProjThermalSpecs(d.thermal_specs);   // 檔案裡有 AI-Thermal 的規格（完整專案 document）才有；本工具匯出的專案檔沒有 → Thermal Via 用通用值
   setProjPcbThickness(d.pcb_thickness);   // 同上：完整專案 document 才有 → 沒有就用參數控制台的 t_PCB
@@ -5756,7 +5888,7 @@ function projScreenDigest(){
   const g={};bandGlobalKeys().forEach(k=>g[k]=G[k]);   // FR2 專案多比 FR2 專用的參數
   const fs=document.getElementById('fin_tech_selector_v2');g.fin_tech_selector_v2=fs?fs.value:undefined;
   const norm=arr=>(arr||[]).map(CompMerge.normalizeComp);
-  return CompMerge.canon({name:projectNameGet(),g,rf:norm(components.rf),digital:norm(components.digital),pwr:norm(components.pwr),l3d:l3dHas()?layout3d:null,kcp:kcpDigest(kcpRecord)});
+  return CompMerge.canon({name:projectNameGet(),g,rf:norm(components.rf),digital:norm(components.digital),pwr:norm(components.pwr),l3d:l3dHas()?layout3d:null,l3f:l3fHas()?layout3dFr2:null,kcp:kcpDigest(kcpRecord)});
 }
 function markProjectClean(){projClean=projScreenDigest();}
 function projectIsDirty(){return projClean!==null&&projScreenDigest()!==projClean;}
@@ -5914,6 +6046,7 @@ function saveProject(){readGlobals();let d={meta:{version:"v4.30 (GitHub Pages)"
   if(isFr2())FR2_GLOBAL_KEYS.forEach(k=>d.global_params[k]=G[k]);
   if(projBandRaw!==undefined)d.band=projBandRaw;   // 頻段（AI-Thermal 設定的）跟著檔案走，匯入時才切得回 FR2
   if(l3dHas())d.layout3d=CompMerge.clone(layout3d);   // 3D 頁的調整
+  if(l3fHas())d.layout3d_fr2=CompMerge.clone(layout3dFr2);   // FR2 3D 頁的調整
   let b=new Blob([JSON.stringify(d,null,4)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(b);let pn=projectNameGet()||'Project';a.download='RRU_'+pn+'_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
 
 // =====================================================
@@ -5987,6 +6120,8 @@ function _buildProjectFields(name, existing){
   // 3D 頁的調整（專案層級、只有本工具寫；以 _cid 為 key）：有調整、或資料庫裡原本有（全部回到自動 → 寫空物件）才寫
   if(l3dHas())fields.layout3d=CompMerge.clone(layout3d);
   else if(existing&&existing.layout3d)fields.layout3d={};
+  if(l3fHas())fields.layout3d_fr2=CompMerge.clone(layout3dFr2);   // FR2 3D 頁的調整（BF IC 排法、高度改成自己填）
+  else if(existing&&existing.layout3d_fr2)fields.layout3d_fr2={};
   return fields;
 }
 
@@ -6178,6 +6313,7 @@ async function cloudLoadOne(docId,opts){
     CompMerge.ensureProjectCids(d);
     // 3D 頁的調整（layout3d）與 AI-Thermal 的規格（3D 用元件本體大小／高度，唯讀）；不可沿用上一個專案的
     layout3d=d.layout3d&&typeof d.layout3d==='object'?CompMerge.clone(d.layout3d):null;
+    layout3dFr2=d.layout3d_fr2&&typeof d.layout3d_fr2==='object'?CompMerge.clone(d.layout3d_fr2):null;   // FR2 3D 頁的調整
     kcpReset();                             // 📐 機構圖定位：這個專案的工作紀錄（圖面、對位、點位）；不可沿用上一個專案的
     try{const kr=await dbAdapter.getDoc('kcp_layouts',docId);if(kr&&typeof kr==='object'){kcpRecord=kr;kcpSavedDigest=kcpDigest(kr);}}catch(e){console.warn('[KCP] record load failed:',e);}
     setProjThermalSpecs(d.thermal_specs);   // 也是 Thermal Via 逐顆 K_eff 的來源（唯讀）
