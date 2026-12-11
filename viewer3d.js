@@ -3811,8 +3811,9 @@ function tipHtml(o, what, hit) {
   h += trow('裕度', f1(em) + ' °C' + (lv ? '<span class="lv" style="background:' + lv.mk + '">' + lv.label + '</span>' : ''));
   if (state.mode === 'therm' && hit && hit.object.userData.kind === 'tim') {   // 熱分佈：TIM＝貼散熱器那一面（基板溫度）→ 貼元件那一面（＋P×R_TIM）
     const f = timFaces(o, hit.object), y = partOf(hit.object).worldToLocal(hit.point.clone()).y;
-    h += trow('TIM 散熱器面', f1(f.Ta) + ' °C（基板溫度）') + trow('TIM 元件面', f1(f.Tb) + ' °C' + (f.calc ? '（＋P×R_TIM ' + f2(r.P) + '×' + (+r.Rtim).toFixed(3) + '＝' + f2(f.Tb - f.Ta) + '）' : '（不發熱）')) +
-      trow('游標處', f1(timTempAt(o, y, hit.object)) + ' °C') + '<div style="color:var(--ink3);font-size:0.7rem">工具的計算（溫升組成的「介面」那一段）</div>';
+    h += trow('TIM 散熱器面', f1(f.Ta) + ' °C（基板溫度）') + trow('TIM 元件面', f1(f.Tb) + ' °C' + (f.calc ? '（＋' + f2(f.Tb - f.Ta) + '）' : '（不發熱）')) +
+      trow('游標處', f1(timTempAt(o, y, hit.object)) + ' °C') + '<div style="color:var(--ink3);font-size:0.7rem">工具的計算：溫升組成的「介面」那一段' +
+      (f.calc ? '＝P×R_TIM＝' + f2(r.P) + ' W × ' + (+r.Rtim).toFixed(3) + ' °C/W' : '') + '</div>';
   } else if (state.mode === 'therm' && THV.comp === 'temp') {   // 熱分佈：本體的顏色＝散熱面 Tc → 另一面 ≈Tj
     const f = compFaces(o);
     if (f.calc) {
