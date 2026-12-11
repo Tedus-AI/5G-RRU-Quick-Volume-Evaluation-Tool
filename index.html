@@ -981,6 +981,18 @@ body.band-fr2 .fr1-only{display:none!important;}
 .sidebar #fr2-derive .dd-row,.sidebar #fr2-res .dd-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:.78rem;color:var(--sb-label);line-height:1.6;}
 .sidebar #fr2-derive .dd-row b,.sidebar #fr2-res .dd-row b{color:var(--sb-num);font-family:var(--num-font);font-size:.84rem;white-space:nowrap;}
 .sidebar #fr2-res{text-align:left;}
+/* 排列：疊的順序（固定）＋平面排列小圖（從天線面看、I/O 端朝下）；顏色＝3D 上三片板子的顏色。⚠ 側欄不寫行內 color／background → 色塊用 class */
+.sidebar .fr2-order{font-size:.74rem;color:var(--sb-hint);line-height:1.5;margin:0 0 2px;}
+.sidebar .fr2-order b{color:var(--sb-text);}
+.sidebar .fr2-plan{margin:4px 0 6px;}
+.sidebar .fr2-plan svg{display:block;width:100%;height:auto;border:1px solid var(--sb-line);border-radius:6px;background:#0a1f33;}
+.sidebar .fr2-plan .cap{display:flex;justify-content:space-between;gap:6px;font-size:.7rem;color:var(--sb-hint);margin-top:2px;white-space:nowrap;}
+.sidebar .fr2-plan .lg{display:flex;flex-wrap:wrap;gap:1px 10px;font-size:.72rem;color:var(--sb-label);margin-top:3px;}
+.sidebar .fr2-plan .sw{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px;vertical-align:-1px;}
+.sidebar .fr2-plan .sw.rf{background:#1d5c3c;box-shadow:inset 0 0 0 1px #3fae74;}
+.sidebar .fr2-plan .sw.dg{background:#1d4a72;box-shadow:inset 0 0 0 1px #4b8fd6;}
+.sidebar .fr2-plan .sw.pw{background:#6a2c22;box-shadow:inset 0 0 0 1px #c46a52;}
+.sidebar .fr2-plan .sw.ant{background:transparent;box-shadow:inset 0 0 0 1px #d2ad52;}
 .sidebar #fr2-res .rd-title{margin:6px 0 2px;color:var(--sb-title);}
 .sidebar #fr2-res .rd-title:first-child{margin-top:0;}
 .sidebar #fr2-res .fr2-res-msg{font-size:.74rem;color:var(--sb-hint);line-height:1.5;}
@@ -1148,12 +1160,14 @@ body.band-fr2 .fr1-only{display:none!important;}
     <div class="row2"><div><label title="fr2_rf_L：RF 板沿整機長度">RF 板長 (mm)</label><input type="number" id="fr2_rf_L" step="1" onchange="recalc()"></div><div><label title="fr2_rf_W">RF 板寬 (mm)</label><input type="number" id="fr2_rf_W" step="1" onchange="recalc()"></div></div>
     <div class="row2"><div><label title="fr2_dg_L">Digital 板長 (mm)</label><input type="number" id="fr2_dg_L" step="1" onchange="recalc()"></div><div><label title="fr2_dg_W">Digital 板寬 (mm)</label><input type="number" id="fr2_dg_W" step="1" onchange="recalc()"></div></div>
     <div class="row2"><div><label title="fr2_pw_L：獨立的電源板">PWR 板長 (mm)</label><input type="number" id="fr2_pw_L" step="1" onchange="recalc()"></div><div><label title="fr2_pw_W">PWR 板寬 (mm)</label><input type="number" id="fr2_pw_W" step="1" onchange="recalc()"></div></div>
-    <label class="sb-sub" title="從天線面看、I/O 端朝下">排列</label>
-    <label class="sb-full" title="fr2_dg_side：Digital 板接在 RF 板的哪一邊（沿那一邊置中）；從天線面看、I/O 端朝下">Digital 板在 RF 板的</label>
+    <label class="sb-sub" title="疊的前後順序是固定的（從天線面往後）：前蓋 → Digital 板 → RF 板（＋PWR 板，同一個平面）→ 後殼。這裡設定的是「平面上」Digital 板與 PWR 板放在 RF 板的哪一邊（從天線面看、I/O 端朝下）">排列（從天線面看）</label>
+    <div class="fr2-order" id="fr2-order" title="疊的前後順序固定：RF 的熱往後殼、Digital＋PWR 的熱往前蓋（計算也照它）">疊的順序（前 → 後）：前蓋 → <b>Digital</b> → <b>RF</b>（＋PWR 同一平面）→ 後殼</div>
+    <label class="sb-full" title="fr2_dg_side：Digital 板疊在 RF 板前面（靠前蓋），在平面上往 RF 板的哪一邊伸出（沿那一邊置中）；從天線面看、I/O 端朝下。只在板對板連接器那一段跟 RF 板重疊">Digital 板往哪邊伸出</label>
     <select id="fr2_dg_side" onchange="recalc()"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
-    <label title="fr2_ov：Digital 板與 RF 板重疊多少（板對板連接器在這一段）">重疊 (mm)</label><input type="number" id="fr2_ov" step="1" min="0" onchange="recalc()">
-    <label class="sb-full" title="fr2_pw_side：PWR 板貼在 RF 板的哪一邊（邊貼邊、不重疊）；Digital 在相鄰的邊時靠 Digital 那一端，在對面時置中">PWR 板在 RF 板的</label>
+    <label title="fr2_ov：Digital 板與 RF 板前後重疊多少（沿伸出的方向量；板對板連接器在這一段）">跟 RF 重疊 (mm)</label><input type="number" id="fr2_ov" step="1" min="0" onchange="recalc()">
+    <label class="sb-full" title="fr2_pw_side：PWR 板跟 RF 板在同一個平面、邊貼邊（不重疊），貼在 RF 板的哪一邊；Digital 在相鄰的邊時靠 Digital 那一端，在對面時置中">PWR 板貼在 RF 板哪邊</label>
     <select id="fr2_pw_side" onchange="recalc()"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
+    <div class="fr2-plan" id="fr2-plan" aria-live="polite"></div>
     <label class="sb-sub" title="由 RF 板的天線面往前（天線面）算">疊構</label>
     <label title="fr2_b2b：Digital 板背面離 RF 板天線面的高度（板對板連接器的堆疊高度）">板對板高度 (mm)</label><input type="number" id="fr2_b2b" step="0.5" min="0" onchange="recalc()">
     <label title="fr2_cav_f：RF 板天線面到前蓋內面；Digital、PWR 板與元件在這一層，元件經 TIM 貼前蓋">前腔深度 (mm)</label><input type="number" id="fr2_cav_f" step="0.5" onchange="recalc()">
@@ -3408,6 +3422,7 @@ function renderFr2Side(){
   if(!dv||!rs)return;
   if(!isFr2()){dv.innerHTML='';rs.innerHTML='';return;}
   const lay=fr2Layout(G),f0=v=>isFinite(v)?(+v).toFixed(0):'—',f1=v=>isFinite(v)?(+v).toFixed(1):'—';
+  const pl=document.getElementById('fr2-plan');if(pl)pl.innerHTML=fr2PlanHtml(lay);
   if(lay.err.length||!lay.housing){dv.innerHTML='<div class="dd-row"><span>整機長 × 寬</span><b>—</b></div><div class="dd-sum">'+_vEsc((lay.err[0]||{why:'參數還沒填完'}).why)+'</div>';}
   else{
     dv.innerHTML='<div class="dd-row"><span>整機長 L</span><b>'+f0(lay.L)+' mm</b></div><div class="dd-sum">板子 '+f0(lay.Lb)+' ＋ T/B '+vrN(G.Top)+'/'+vrN(G.Btm)+'</div>'+
@@ -3432,6 +3447,25 @@ function renderFr2Side(){
   rs.innerHTML=one(R.fr2.rear)+one(R.fr2.front)+(R.fr2.warn.length?'<div class="fr2-res-msg is-warn">⚠ '+R.fr2.warn.length+' 項提醒（見視覺化報告）</div>':'');
 }
 
+/* 參數控制台「排列」底下的平面排列小圖（使用者回報 2026-12：看不出來要如何設定誰在上誰在下）：
+   從天線面看、I/O 端朝下（跟「往哪邊伸出」的左／右／上方／下方同一個看法）；Digital 疊在 RF 前面 → 畫在最上層、半透明。
+   只有圖形、沒有 SVG 文字（字都在下面的 HTML 裡：側欄的對比契約只認 HTML 文字）；顏色＝3D 上三片板子的顏色 */
+function fr2PlanHtml(lay){
+  if(!lay||!lay.housing)return '';
+  const L=lay.L,W=lay.W,pad=Math.max(L,W)*0.04,sw=Math.max(L,W)/180,f=v=>(+v).toFixed(2);
+  const R=(q,fill,stroke,ex)=>q?'<rect x="'+f(pad+q.z0)+'" y="'+f(pad+L-q.x1)+'" width="'+f(q.z1-q.z0)+'" height="'+f(q.x1-q.x0)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+f(sw)+'"'+(ex||'')+'/>':'';
+  let s='<svg viewBox="0 0 '+f(W+2*pad)+' '+f(L+2*pad)+'" role="img" aria-label="平面排列：從天線面看、I/O 端朝下">';
+  s+=R({x0:0,x1:L,z0:0,z1:W},'#18324d','#5f7d99',' rx="'+f(sw*3)+'"');
+  s+=R(lay.pw,'#6a2c22','#c46a52')+R(lay.rf,'#1d5c3c','#3fae74')+R(lay.arr,'none','#d2ad52')+R(lay.dg,'#1d4a72','#4b8fd6',' fill-opacity="0.9"');
+  const ov=Fr2Calc.inter(lay.rf,lay.dg);if(ov)s+=R(ov,'none','#e6eef6',' stroke-dasharray="'+f(sw*3)+' '+f(sw*2)+'"');
+  if(lay.win)s+=R(lay.win,'none','#d2ad52',' stroke-dasharray="'+f(sw*4)+' '+f(sw*3)+'"');
+  // I/O 端：下緣一條粗線
+  s+='<rect x="'+f(pad)+'" y="'+f(pad+L-sw*2)+'" width="'+f(W)+'" height="'+f(sw*4)+'" fill="#e6eef6"/>';
+  s+='</svg>';
+  return s+'<div class="cap"><span>上方＝遠離 I/O 端</span><span>下方＝I/O 端（白線）</span></div>'+
+    '<div class="lg"><span><i class="sw dg"></i>Digital（疊在 RF 前面）</span><span><i class="sw rf"></i>RF</span><span><i class="sw pw"></i>PWR</span><span><i class="sw ant"></i>天線陣列／塑膠窗</span></div>';
+}
+
 /* FR2 還沒支援的頁面（3D、敏感度分析、機構圖定位）：一段說明 */
 function fr2NotYetHtml(what){
   return '<div class="fr2-na"><b>'+_vEsc(what)+'還不支援 FR2 專案</b>（下一版）。<br>這個專案的頻段是 FR2（AI-Thermal 設定）：結構是 RF 板與 Digital 板上下疊板、前蓋＋後殼雙面散熱、沒有腔體濾波器，'+
@@ -3446,13 +3480,13 @@ function fr2NotYetHtml(what){
    3D 頁的調整存專案欄位 layout3d_fr2（只有本工具寫；以 _cid 為 key；跟 FR1 的 layout3d 分開）：
      { bf: { sub:[a,b]（每顆負責的天線單元，預設 4 × 8）, wall（分隔牆厚 mm，預設 3）, split:false（不分組才寫）,
              grid:[列, 行, 方向]（手動指定排法才寫） },
-       hgtFree: { <_cid>: true }（元件表按 ✂、BF IC 的高度改成自己填） } */
+       hgtFree: { <_cid>: true }（元件表按 ✂、BF IC 的高度改成自己填）,
+       posW: { <_cid>: [每顆橫向 mm（元件中心距那一片板子的左緣）或 null＝自動] }, turn: { <_cid>: [每顆 0／90] }（3D 頁拖曳、⟳） } */
 var layout3dFr2=null;   // var：init 之前就可能被讀到
 var bfPlanNow=null;     // 這一次 recalc 的 BF IC 排法（元件表、3D 共用；fr2BfPlan 的結果）
-function l3fHas(){const L=layout3dFr2;if(!L)return false;
-  const bf=L.bf&&typeof L.bf==='object'&&Object.keys(L.bf).length>0,hf=L.hgtFree&&typeof L.hgtFree==='object'&&Object.keys(L.hgtFree).length>0;return bf||hf;}
-function l3fTidy(){if(layout3dFr2){if(layout3dFr2.bf&&!Object.keys(layout3dFr2.bf).length)delete layout3dFr2.bf;
-  if(layout3dFr2.hgtFree&&!Object.keys(layout3dFr2.hgtFree).length)delete layout3dFr2.hgtFree;if(!l3fHas())layout3dFr2=null;}}
+const L3F_KEYS=['bf','hgtFree','posW','turn'];
+function l3fHas(){const L=layout3dFr2;if(!L)return false;return L3F_KEYS.some(k=>L[k]&&typeof L[k]==='object'&&Object.keys(L[k]).length>0);}
+function l3fTidy(){if(layout3dFr2){L3F_KEYS.forEach(k=>{if(layout3dFr2[k]&&!Object.keys(layout3dFr2[k]).length)delete layout3dFr2[k];});if(!l3fHas())layout3dFr2=null;}}
 function bfOpts(){const b=(layout3dFr2&&layout3dFr2.bf)||{};return {sub:b.sub,wall:b.wall,split:b.split,grid:b.grid};}
 function bfHgtFree(c){const H=layout3dFr2&&layout3dFr2.hgtFree;return !!(H&&c&&c._cid&&H[c._cid]===true);}
 /* 本體大小（排法檢查用）：AI-Thermal TH/ME 頁的元件大小 → 沒有就不檢查 */
@@ -4928,25 +4962,36 @@ function fr2v3dLoad(){
   return fr2v3dLoadP;
 }
 function build3dDataFr2(){
-  const R=calcResults,f=R.fr2,g=G,fin=v=>isFinite(v)?v:0;
+  const R=calcResults,f=R.fr2,g=G,fin=v=>isFinite(v)?v:0,fe=f.fe||finEffective(g),fs=document.getElementById('fin_tech_selector_v2');
+  // 每列：跟 FR1 的 build3dData 同一組欄位（3D 的熱分佈、游標提示、TIM 都用它）＋ FR2 的 bfic、sink
   const rows=R.rows.map(x=>{
     const s=(projThermalSpecs||{})[specKey3d(x.Component)];
     return {key:x._cid||String(x.Component),name:String(x.Component||''),cat:x._src,type:x.Type||'',qty:x.Qty,P:x['Power(W)'],hgt:x['Height(mm)'],
-      padL:x.Pad_L,padW:x.Pad_W,timT:x.TIM_t,W:x.Total_W,Tc:x.Tc,Tj:x.Tj,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,sink:x.Sink,
-      bfic:Fr2Calc.isBfic(x),spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight}:null};
+      padL:x.Pad_L,padW:x.Pad_W,thick:x['Thick(mm)'],bt:x.Board_Type,tim:x.TIM_Type,timModel:x.TIM_Model||'',timT:x.TIM_t,
+      baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Rtim:x.R_TIM,Rint:x.R_int,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),
+      sink:x.Sink,bfic:Fr2Calc.isBfic(x),spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight,boss:s.bossSize,epad:s.epadSize,gap:s.icToHSK,dir:s.heatDirection}:null};
   });
-  const sk=k=>{const q=f[k];return {nf:q.nf,FH:fin(q.FH),T_root:q.T_root,isDC:q.isDC,Q:q.Q,THB:q.THB,drc:q.drc||'',capShare:q.capShare||0};};
+  // 兩面散熱器：鰭片、基板溫度 THB（均溫）、h、η、K_FIN（3D 的鰭片溫度用 1D 鰭片方程式，跟計算同一組值）
+  const sk=k=>{const q=f[k];return {nf:q.nf,FH:fin(q.FH),T_root:q.T_root,isDC:q.isDC,Q:q.Q,THB:q.THB,drc:q.drc||'',capShare:q.capShare||0,
+    h:q.h_value,eta:q.eta_fin,k_fin:fe.k_fin,MDA:q.MDA,bn:q.bn?String(q.bn.Component||''):''};};
   const bp=bfPlanNow;
   return {
     key:currentProjectId||'__new__',name:projectNameGet()||'（未命名）',
-    g:{Fin_t:g.Fin_t,Gap:g.Gap,Btm:g.Btm,Margin:g.Margin,T_amb:g.T_amb,wall:FR2_WALL},
+    g:{Fin_t:g.Fin_t,Gap:g.Gap,Btm:g.Btm,Top:g.Top,Left:g.Left,Right:g.Right,Margin:g.Margin,T_amb:g.T_amb,Slope:g.Slope,wall:FR2_WALL,
+       Coin_L:g.Coin_L_Setting,Coin_W:g.Coin_W_Setting,Coin_T:g.Coin_T_Setting,Draft:g.Draft_Angle,
+       tech:finTechName({fin_tech_selector_v2:fs?fs.value:g.fin_tech_selector_v2}),dgSide:g.fr2_dg_side,pwSide:g.fr2_pw_side,ov:_num(g.fr2_ov)},
     lay:f.lay,th:f.th,stack:{tBase:_num(g.t_base),cavR:_num(g.fr2_cav_r),cavF:_num(g.fr2_cav_f),fcT:_num(g.fr2_fc_t)},
-    rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,
-    rows,
+    rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,bn:R.Bottleneck_Name,
+    rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
+    edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{})},
     bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),
       rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
   };
 }
+/* FR2 3D 的調整（viewer3dFr2.js → hooks.onEdit）：
+   { bf }＝BF IC 排法設定 → layout3d_fr2.bf；{ posW, turn }＝元件橫向位置（距那一片板子左緣，每顆 mm 或 null）／轉向（每顆 0／90）→ layout3d_fr2.posW／turn（以 _cid 為 key）；
+   { hgt: { <_cid>: mm } }＝元件相對高度 → 寫回元件設定的 Height(mm)（BF IC 的高度是自動帶的：沒按 ✂ 的不收）。然後重算。 */
+function l3fArr(o,ok){const out={};Object.keys(o||{}).forEach(k=>{const a=o[k];if(!Array.isArray(a))return;const b=a.map(v=>ok(v)?v:null);if(b.some(v=>v!=null&&v!==0))out[k]=b;});return out;}
 function r3fOnEdit(E){
   if(!E||typeof E!=='object')return;
   if(E.bf&&typeof E.bf==='object'){
@@ -4957,6 +5002,16 @@ function r3fOnEdit(E){
     if(Array.isArray(E.bf.grid)&&E.bf.grid.length>=2)b.grid=E.bf.grid.slice(0,3).map(v=>Math.round(+v));
     layout3dFr2=layout3dFr2||{};layout3dFr2.bf=b;l3fTidy();
   }
+  if(E.posW&&typeof E.posW==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.posW=l3fArr(E.posW,v=>typeof v==='number'&&isFinite(v));l3fTidy();}
+  if(E.turn&&typeof E.turn==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.turn=l3fArr(E.turn,v=>v===90||v===0);l3fTidy();}
+  if(E.hgt&&typeof E.hgt==='object')Object.keys(E.hgt).forEach(cid=>{
+    const v=E.hgt[cid];if(typeof v!=='number'||!isFinite(v))return;
+    ['rf','digital','pwr'].forEach(cat=>(components[cat]||[]).forEach(c=>{
+      if(c._cid!==cid&&String(c.Component)!==cid)return;
+      if(Fr2Calc.isBfic(c)&&!bfHgtFree(c))return;   // BF IC：高度自動帶最上面那一列（元件設定按 ✂ 才能自己填）
+      c['Height(mm)']=Math.round(v*10)/10;
+    }));
+  });
   recalc();
 }
 function renderTab3Fr2(R,msg,boxF){
@@ -4972,7 +5027,7 @@ function renderTab3Fr2(R,msg,boxF){
     return;
   }
   show('');
-  try{RRU3DFR2.update(build3dDataFr2(),{onEdit:r3fOnEdit});}
+  try{RRU3DFR2.update(build3dDataFr2(),{onEdit:r3fOnEdit,onSave:r3dSave});}
   catch(e){console.error('[3D FR2] update failed:',e);show('<div class="alert alert-danger">⚠️ FR2 3D 模型建立失敗：'+_vEsc(e.message||String(e))+'</div>');}
 }
 window.addEventListener('rru3dfr2-fail',()=>{if(tab3Active())renderTab3(true);});

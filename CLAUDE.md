@@ -26,7 +26,8 @@
       // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線／熱管參數，見「FR1／FR2 分路」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
-      //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, grid}（BF IC 排法設定）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）}；
+      //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, grid}（BF IC 排法設定）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）,
+      //                          posW:{<_cid>:[每顆橫向 mm 或 null]}（元件中心距那一片板子的左緣）, turn:{<_cid>:[每顆 0／90]}（3D 頁拖曳、⟳）}；
       //                          跟 FR1 的 layout3d 分開，見「FR1／FR2 分路」的 BF IC 與 FR2 3D）,
       //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
       //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front }，見「FR1／FR2 分路」）
@@ -270,7 +271,7 @@
 
 2026-12 使用者要求：FR2（毫米波）結構跟 FR1 完全不同（RF／Digital 拆板上下疊板、沒有腔體濾波器、PWR 獨立一片、天線面要塑膠罩、
 參考案是前蓋＋後殼雙面散熱＋熱管），**照 AI-Thermal 的專案頻段分路**：選 FR2 時本工具自動切成 FR2 專用的介面與計算，FR1 一行不動。
-規劃、使用者的決定與計算模型見 **`docs/FR2-PLAN.md`**（PR 1＝分路＋參數＋計算＋結果卡；PR 2＝FR2 3D `viewer3dFr2.js`／`layout3d_fr2`）。
+規劃、使用者的決定與計算模型見 **`docs/FR2-PLAN.md`**（PR 1＝分路＋參數＋計算＋結果卡；PR 2＝FR2 3D `viewer3dFr2.js`／`layout3d_fr2`；PR 3＝FR2 3D 整套照 FR1＋排列看得懂）。
 
 - **分路的單一判斷 `isFr2()`**（`projBandRaw === 'FR2'`；`setProjBand(raw)` 是唯一的入口：切 `body.band-fr2`、頭頂標籤 `#bandChip`、元件設定頁 `#band-banner`）。
   - 讀：`cloudLoadOne`、`handleFileLoad`（**要在 `loadGlobalsForProject` 之前**：出廠預設提示依頻段過濾）；內建範例＝FR1。
@@ -308,24 +309,48 @@
 - **元件相對高度＝最上面那一列**（`applyBfHeightsFr2`，`recalc()` 裡 `computeAll` 之前；`bfPlanNow`＝這一次的排法，元件表與 3D 共用）。
   元件表那一格鎖定（`bfHLockHtml`）＋✂（`bfHgtUnlock` → `layout3d_fr2.hgtFree[_cid]`，改成自己填）；自己填時有「↺ 自動」（`bfHgtRelock`）。
   FR2 的元件相對高度＝距三片板子最下緣的距離（外殼座標 x − Bottom）。載入時自動帶入的高度當作載入時的狀態（不算未存修改）。
-- **`layout3d_fr2`**（專案欄位，只有本工具寫、以 `_cid` 為 key；跟 FR1 的 `layout3d` 分開）：`{ bf:{ sub, wall, split:false, grid }, hgtFree:{<_cid>:true} }`，
+- **`layout3d_fr2`**（專案欄位，只有本工具寫、以 `_cid` 為 key；跟 FR1 的 `layout3d` 分開）：`{ bf:{ sub, wall, split:false, grid }, hgtFree:{<_cid>:true}, posW:{<_cid>:[mm|null…]}, turn:{<_cid>:[0|90…]} }`，
   只寫跟預設不同的；`l3fHas`／`l3fTidy`。生命週期跟 `layout3d` 同一套：`_buildProjectFields`（有才寫；全部回到預設而資料庫原本有 → `{}`）、
   `cloudLoadOne`／`handleFileLoad`／`saveProject`（匯出）、`projScreenDigest`（未存修改）；複製專案經 `_buildProjectFields` 帶著。
 
-#### FR2 3D 模擬視圖（`viewer3dFr2.js`，PR 2）
+#### FR2 3D 模擬視圖（`viewer3dFr2.js`）⚠️ 改 FR2 3D 前先看這裡
 
-- **FR1 的 `viewer3d.js` 一行都不動**；FR2 另寫一支 ES module，**FR2 專案打開 3D 頁時才 `import()`**（`fr2v3dLoad`，同一個 importmap），掛在 `#tab3-fr2`
-  （`#tab3-3d` 藏起來）。`window.RRU3DFR2 = { update, left, resize, dbg }`；樣式限定 `.f3d`、id `f3d-`、查 DOM 一律 `ROOT.querySelector`（同 viewer3d.js 的規則）。
-- 資料：`build3dDataFr2()`＝參數控制台＋`computeAllFr2`（`R.fr2`：lay、兩面散熱器、熱管、提醒）＋每列溫度＋`bfPlanNow`（3D 不自己排、不自己算熱）。
-  調整：側欄 BF IC 設定 → `hooks.onEdit({bf})` → `r3fOnEdit` → `layout3d_fr2.bf` → `recalc()`（高度跟著變）。數字欄空白／亂打 → 放回原值、不寫入。
-- 模型（mm，同 fr2Calc 的座標；three.js＝(x − L/2, y, z − W/2)、天線面朝上）：後殼（基板＋外框牆 `FR2_WALL`＋凸台＋BF IC 分隔牆＋鰭片：根厚尖薄同 computeAll）、
-  熱管（沿寬度、埋在後殼基板、平均放在 BF IC 陣列的長度範圍）、RF 板（背面元件、正面天線單元＝排法的單元格點）、板對板連接器（RF 與 Digital 重疊那一塊）、
-  Digital 板（前腔、離 RF 板 `fr2_b2b`）、PWR 板（跟 RF 板同一平面）、前蓋（塑膠窗開口＋凸台＋鰭片：每片沿長度取樣、高度上限＝`Fr2Calc.capAt`（跟計算同一支）→ 窗旁斜切、窗裡沒有）、
-  塑膠天線罩（＋裙邊）。凸台＝殼體 → 元件、中間是 TIM（計算用的填縫厚度）；元件比腔體高 → 提醒。
-- 操作：組裝／爆炸、視角（正視圖用 6° 的視角＝幾乎沒有透視）、透視、部件勾選、📷 下載目前畫面、滑到元件看溫度（BF IC 寫第幾列第幾行與「溫度用最上面那一列算」）。
-  **只有變動時才重畫**（`needRender`；軟體繪圖也不會整頁卡住）。
-- 還沒做：FR2 的熱分佈、剖面、3D PDF、元件拖曳、I/O、報告用的 3D 圖。
-- 契約測試：`tests/fr2-3d.test.js`（需要 WebGL＋`THREE_DIR`：[A] 排法與高度 [B] ✂／↺ [C] 3D 對計算 [D] 側欄設定 [E] 存檔還原 [F] 匯出入 [G] FR1 不受影響 [H] 操作與游標提示）。
+使用者回報（2026-12，PR 2 之後）：「看不出來要如何設定誰在上誰在下」「為何 3D 渲染跟 FR1 差異那麼大，你應該要把整個 FR1 有的功能都搬過來」
+→ **以 FR1 的 `viewer3d.js` 為底重寫**：引擎與介面照 FR1 整套（下面列的），建模層換成 FR2 的結構。
+
+- **FR1 的 `viewer3d.js` 一行都不動**；FR2 是另一支 ES module，**FR2 專案打開 3D 頁時才 `import()`**（`fr2v3dLoad`，同一個 importmap），掛在 `#tab3-fr2`
+  （`#tab3-3d` 藏起來）。`window.RRU3DFR2 = { update, gate, snapshot, left, resize, dbg }`；樣式限定 `.f3d`（CSS 是 FR1 的 `.r3d` 整份換名＋FR2 的幾條）、id 一律 `f3d-`。
+  - 程式碼**大段照抄 FR1**（GTAO、陰影、視角方塊、正交、左旋右旋、平移、組裝／爆炸／拆機攤開的動畫、部件複選＋整組翻轉、尺寸標註、標籤（L）、剖面（模板緩衝＋依溫度上色）、
+    透視、熱分佈的著色器（`rthRGB`、色階、色帶、等溫線、固定範圍）、最高溫標記、探針、全螢幕、儲存（`HOST.onSave`＝工具的 `r3dSave`）、📷、兩頁 PDF、模型樹、個別隱藏（H）、
+    說明泡泡）。**FR1 那邊修了 bug 要看 FR2 這支有沒有同一段**（兩支各自獨立，不共用模組）。
+  - FR1 專用、FR2 沒有的：腔體濾波器、屏蔽罩分頁、天線座、I/O 分頁、鰭片截斷、機構圖的孔與缺口、FDD 通道配對。
+- 資料：`build3dDataFr2()`＝參數控制台＋`computeAllFr2`（`R.fr2`：lay、兩面散熱器（`THB`、h、η、K_FIN、鰭片）、熱管、提醒）＋每列（跟 FR1 的 `build3dData` 同一組欄位：Tc、Tj、R_TIM、
+  導熱方式、TIM、`face`…）＋`bfPlanNow`（3D 不自己排 BF IC、不自己算熱）＋`edit`（`layout3d_fr2.posW／turn`）。
+- **五個部件**（工具列「部件」、模型樹、PDF）：前蓋（板＋塑膠窗開口＋鰭片：窗旁照掃描角斜切，高度上限＝`Fr2Calc.capAt`＋凸台＋TIM＋塑膠天線罩）、Digital 板（＋元件＋板對板連接器）、
+  RF 板（背面＝元件與 BF IC 陣列、正面＝天線單元）、PWR 板（跟 RF 板同一平面）、後殼（基板＋外框牆＋鰭片＋凸台＋TIM＋BF IC 分隔牆＋熱管）。
+  - 座標＝fr2Calc（x 長度、z 寬度、y 厚度：0 在 RF 板天線面、往前蓋為正）；部件群組的座標＝模型座標（組裝時都在原點）。爆炸＝沿 y 拉開；拆機攤開＝五件沿寬度並排
+    （前蓋翻過來內側朝上；三片板子照「板子翻面」）。
+  - **三片板子不同顏色**（RF 綠、Digital 藍、PWR 紅棕；`BOARD_COL`）、板面貼圖寫出「哪一片・哪一面・朝哪裡」，爆炸／透視時每片一個名稱標籤（`btags`）——
+    回應使用者「看不出誰在上誰在下」。側欄「疊板」分頁：疊的順序（固定）＋平面排列（從天線面看、I/O 端朝下）＋疊層剖面（照比例，厚度方向最多放大 3 倍）。
+  - 元件朝哪一面（`side`）：一般＝朝自己那一面散熱器（RF 元件在 RF 板背面朝後殼；Digital／PWR 在板子正面朝前蓋）；導熱方式 Thermal Via／Copper Coin＝本體在板子另一面、
+    熱穿過板子（同 FR1）。每顆一個凸台（殼體內面 → TIM），TIM 厚＝計算用的填縫厚度；元件（含 TIM）比腔體深 → 提醒（`tall`）。
+  - 非 BF IC 元件的位置：長度＝Bottom＋元件相對高度（超出那一片板子 → 擺在板邊、提醒）；橫向＝`posW`，沒有就在那一片板子的寬度上平均排、撞到別的元件往旁邊找空位。
+- **熱分佈**：後殼／前蓋各自均溫（`THB`）＋元件相對高度 × Slope（`rootT(k, x)`，跟 `rowTemps` 同一條）、鰭片＝1D 鰭片方程式、元件＝Tc（散熱面）→ ≈Tj、TIM＝工具的熱阻鏈。
+  **三片板子＝估計**（`thermField`：同一個網格三層，各自平面 k·t、整片對自己那一面散熱器一個等效熱導、RF↔Digital 在板對板那一段連在一起；固定溫度＝發熱元件底下的 Tc 或 (Tc＋Tj)/2），
+  只用來上色、不改任何計算結果；參數 `TFP` 在檔案開頭，說明（圖例 i、假設 ⑥）直接讀它。剖面：九組切面（殼體兩組、天線罩、三片板子、三組元件）。
+- **調整**（`hooks.onEdit` → `r3fOnEdit`）：`{bf}`＝BF IC 排法 → `layout3d_fr2.bf`；`{posW, turn}`＝側欄 ◀▶／數字、拖曳、R → `layout3d_fr2.posW／turn`；
+  `{hgt:{<_cid>:mm}}`＝側欄的高度格、拖曳的長度 → 寫回元件設定的 `Height(mm)`（BF IC 沒按 ✂ 的不收）。然後 `recalc()`；按「💾 儲存專案」才寫進資料庫。
+  BF IC 跟著天線陣列排、不能拖（「BF IC」分頁改排法）。
+- 契約測試：`tests/fr2-3d.test.js`（需要 WebGL＋`THREE_DIR`：[A] 排法與高度 [B] ✂／↺ [C] 3D 對計算 [D] BF IC 設定 [E] 存檔還原 [F] 匯出入 [G] FR1 不受影響
+  [H] 工具列整套（部件複選、爆炸、攤開、翻轉、正視圖、透視、游標提示）[I] 熱分佈、剖面、PDF、全螢幕、標籤、報告用的 3D 圖 [J] 移動（posW／turn／高度寫回、存檔還原）
+  [K] 參數控制台的排列（標籤、疊的順序、平面排列小圖））。
+
+#### FR2 參數控制台的「排列」（使用者回報 2026-12：看不出來要如何設定誰在上誰在下）
+
+- 疊的**前後順序是固定的**（前蓋 → Digital → RF（＋PWR 同一平面）→ 後殼；RF 的熱往後殼、Digital＋PWR 往前蓋，計算也照它）：`#fr2-order` 一行寫出來。
+- 下拉改成講「平面上」：「Digital 板往哪邊伸出」（`fr2_dg_side`）、「跟 RF 重疊 (mm)」（`fr2_ov`）、「PWR 板貼在 RF 板哪邊」（`fr2_pw_side`）；子標題「排列（從天線面看）」。
+- 底下一張即時的平面排列小圖（`#fr2-plan`，`fr2PlanHtml(fr2Layout(G))`，每次 `renderFr2Side`）：從天線面看、I/O 端朝下（白線），Digital 疊在最上層（半透明）、重疊那一段虛線框、
+  天線陣列與塑膠窗金色。**SVG 裡沒有文字**（字都在下面的 HTML 裡、色塊用 class）：側欄的對比契約只認 HTML 文字、側欄不寫行內 color／background。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 

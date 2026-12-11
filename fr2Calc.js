@@ -72,8 +72,8 @@
     var tRf = num(t && t.rf), tDg = num(t && t.dg);
     var out = { err: err, warn: warn };
 
-    if (SIDES.indexOf(dgSide) < 0) err.push({ key: 'fr2_dg_side', why: '請選 Digital 板在 RF 板的哪一邊' });
-    if (SIDES.indexOf(pwSide) < 0) err.push({ key: 'fr2_pw_side', why: '請選 PWR 板在 RF 板的哪一邊' });
+    if (SIDES.indexOf(dgSide) < 0) err.push({ key: 'fr2_dg_side', why: '請選 Digital 板往 RF 板的哪一邊伸出' });
+    if (SIDES.indexOf(pwSide) < 0) err.push({ key: 'fr2_pw_side', why: '請選 PWR 板貼在 RF 板的哪一邊' });
     if (!err.length && dgSide === pwSide) err.push({ key: 'fr2_pw_side', why: 'PWR 板跟 Digital 板放在同一邊（會疊在一起），請換一邊' });
     var dims = [Lrf, Wrf, Ldg, Wdg, Lpw, Wpw, antL, antW];
     if (dims.some(function (v) { return !(v > 0); }) || !(ov >= 0)) return out;   // 尺寸本身的檢查（> 0）由呼叫端做
