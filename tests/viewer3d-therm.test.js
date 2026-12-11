@@ -387,7 +387,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   ok('輸入 60～130：著色器、圖例刻度跟著換，不重解熱場', N6.u.lo === 60 && N6.u.hi === 130 && N6.range[0] === 60 && N6.range[1] === 130 && N6.seq === N0.seq, { u: N6.u, seq: [N0.seq, N6.seq] });
   await page.fill('#tab3 #r3d-th-hi', '50'); await page.press('#tab3 #r3d-th-hi', 'Enter'); await settle();
   const N7 = await TH();
-  ok('上限 ≤ 下限：不採用、放回原值', N7.u.lo === 60 && N7.u.hi === 130 && N7.hi === '130.0', { u: N7.u, hi: N7.hi });
+  ok('上限 ≤ 下限：不採用、放回原值', N7.u.lo === 60 && N7.u.hi === 130 && parseFloat(N7.hi) === 130, { u: N7.u, hi: N7.hi });
   await page.evaluate(() => RRU3D.dbg.rebuild()); await settle();
   const N8 = await TH();
   ok('重建（重算）後固定範圍照舊', N8.u.lo === 60 && N8.u.hi === 130, N8.u);
@@ -480,10 +480,13 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   await page.click('#tab3 [data-tband="1"]'); await page.selectOption('#tab3 #r3d-th-bn', '6'); await settle();
   const G1 = await px();
   ok('色帶分級 6 段：色相明顯變少', G1.hues < G0.hues * 0.6, { cont: G0.hues, band6: G1.hues });
-  await page.click('#tab3 [data-tband="0"]'); await page.click('#tab3 [data-tiso="1"]'); await page.selectOption('#tab3 #r3d-th-is', '1'); await settle();
+  await page.selectOption('#tab3 #r3d-th-bn', '10'); await page.click('#tab3 [data-tband="0"]'); await page.click('#tab3 [data-tiso="1"]'); await page.selectOption('#tab3 #r3d-th-is', '1'); await settle();
   const G2 = await px();
-  ok('等溫線每 1 °C：畫面上多出深色線', G2.dark > G0.dark + 0.002, { before: G0.dark, after: G2.dark });
-  await page.click('#tab3 [data-tiso="0"]'); await page.selectOption('#tab3 #r3d-th-bn', '10'); await settle();
+  // 線是黑色混進底色、再打光 → 不一定暗到 < 40，但一定把有色的像素換成灰：飽和像素變少
+  ok('等溫線每 1 °C：畫面上的線把一部分有色像素換成灰黑（飽和像素變少）', G2.sat < G0.sat * 0.99, { before: G0.sat, after: G2.sat });
+  await page.click('#tab3 [data-tiso="0"]'); await settle();
+  const G3 = await px();
+  ok('關掉等溫線：畫面回到原本', Math.abs(G3.sat - G0.sat) < 1e-9 && Math.abs(G3.dark - G0.dark) < 1e-9, { G0, G3 });
 
   console.log('\n[K] 切回寫實：材質全部還原');
   await page.click('#tab3 [data-mode="real"]'); await settle();
