@@ -11,7 +11,10 @@
  *   [E] 存檔寫 layout3d_fr2、重新載入還原；全部回到預設再存 → 寫 {} 清掉
  *   [F] 匯出／匯入專案檔帶著 layout3d_fr2
  *   [G] FR1 專案：照 FR1 的 3D、不寫 layout3d_fr2
- *   [H] 檢視器操作：部件顯示、爆炸、視角鈕、透視、滑到 BF IC 看資訊
+ *   [H] 檢視器操作（FR1 的工具列整套）：部件（複選）、爆炸、拆機攤開、翻轉、正視圖、透視、滑到 BF IC 看資訊
+ *   [I] 熱分佈（三片板子的熱場、圖例）、剖面、PDF、全螢幕、標籤、報告用的 3D 圖
+ *   [J] 移動：側欄橫向／元件相對高度、R 轉向、H 隱藏、拖曳 → layout3d_fr2.posW／turn、存檔還原
+ *   [K] 參數控制台的排列：標籤、疊的順序、平面排列小圖
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -231,33 +234,133 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   });
   ok('FR1：照 FR1 的 3D（FR2 檢視器藏起來）、沒有 BF IC 排法、不寫 layout3d_fr2', G1.fr1 && !G1.fr2 && G1.plan === null && G1.l3f === false, G1);
 
-  console.log('\n[H] 檢視器操作');
+  console.log('\n[H] 檢視器操作（FR1 的工具列整套搬過來）');
   await page.evaluate(async () => { await cloudLoadOne('F2'); switchTab(3); });
   await page.waitForFunction(() => RRU3DFR2.dbg.P() && RRU3DFR2.dbg.P().key === 'F2');
   await page.waitForTimeout(300);
-  const H1 = await page.evaluate(() => {
-    const box = document.querySelector('#f3d-parts input[data-part="front"]'); box.checked = false; box.dispatchEvent(new Event('change', { bubbles: true }));
-    const g = RRU3DFR2.dbg.groups(); box.checked = true; box.dispatchEvent(new Event('change', { bubbles: true }));
-    document.querySelector('.f3d [data-st="exp"]').click();
-    const e = RRU3DFR2.dbg.groups();
-    document.querySelector('.f3d [data-st="asm"]').click();
-    const a = RRU3DFR2.dbg.groups();
-    document.querySelector('.f3d [data-view="front"]').click();
-    const pressed = document.querySelector('.f3d [data-view="front"]').getAttribute('aria-pressed');
-    document.getElementById('f3d-t-xray').click();
-    const xr = document.getElementById('f3d-t-xray').getAttribute('aria-pressed');
-    return { front: g.front.vis, rearY: e.rear.y, frontY: e.front.y, rfY: e.rf.y, asmY: a.rear.y + a.front.y, pressed, xr, cur: RRU3DFR2.dbg.curView() };
+  const H0 = await page.evaluate(() => {
+    const q = s => !!document.querySelector('.f3d ' + s);
+    return { st: ['asm', 'exp', 'flat'].every(k => q('[data-state="' + k + '"]')), solo: ['front', 'dg', 'rf', 'pw', 'rear'].every(k => q('[data-solo="' + k + '"]')),
+      mode: ['real', 'therm', 'xray'].every(k => q('[data-mode="' + k + '"]')), tools: ['t-pflip', 't-dim', 't-lbl', 't-sec', 't-flip', 't-up', 't-shot', 't-pdf', 't-fs', 't-save', 't-edit', 't-ortho'].every(id => !!document.getElementById('f3d-' + id)),
+      cube: q('.vc-f[data-std="top"]') && q('[data-roll="1"]') && q('[data-pan="c"]'), tabs: Array.from(document.querySelectorAll('.f3d [data-tab]')).map(b => b.dataset.tab).join(),
+      save: !document.getElementById('f3d-t-save').disabled };
   });
-  ok('部件：取消勾選「前蓋＋鰭片」→ 藏起來', H1.front === false, H1);
-  ok('爆炸：後殼往後、前蓋往前、RF 板不動；組裝回原位', H1.rearY < 0 && H1.frontY > 0 && H1.rfY === 0 && H1.asmY === 0, H1);
-  ok('視角「天線面」按下、透視開', H1.pressed === 'true' && H1.cur === 'front' && H1.xr === 'true', H1);
-  // 滑到一顆 BF IC（透視中、從天線面看）
-  const pt = await page.evaluate(() => { const ch = RRU3DFR2.dbg.P().bf.rows[0].chips[0], b = RRU3DFR2.dbg.built();
-    ['front', 'radome', 'rf', 'ant', 'dg', 'pw'].forEach(k => { RRU3DFR2.dbg.SHOW[k] = false; }); RRU3DFR2.dbg.applyShow();
-    return RRU3DFR2.dbg.screenOf(ch.x, -3, ch.z); });
-  await page.mouse.move(pt.x, pt.y); await page.waitForTimeout(250); await page.mouse.move(pt.x + 1, pt.y); await page.waitForTimeout(250);
+  ok('工具列：狀態／部件（前蓋、Digital、RF、PWR、後殼）／顯示／工具／視窗／編輯、視角方塊', H0.st && H0.solo && H0.mode && H0.tools && H0.cube && H0.save, H0);
+  ok('側欄分頁：元件、BF IC、疊板、鰭片、熱分佈、假設、模型', H0.tabs === 'comp,bf,stk,fin,therm,asm,model', H0.tabs);
+  const H1 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, P = () => D.PARTS(), y = k => P()[k].position.y;
+    document.querySelector('.f3d [data-solo="front"]').click();
+    const solo = { front: P().front.visible, rear: P().rear.visible, dg: P().dg.visible, st: JSON.stringify(D.state.solo) };
+    document.querySelector('.f3d [data-solo="rear"]').click();
+    const multi = JSON.stringify(D.state.solo);
+    document.querySelector('.f3d [data-solo=""]').click();
+    document.querySelector('.f3d [data-state="exp"]').click(); D.settle();
+    const e = { rear: y('rear'), front: y('front'), dg: y('dg'), rf: y('rf'), pw: y('pw'), tags: D.btags().filter(t => t.visible).length };
+    document.querySelector('.f3d [data-state="flat"]').click(); D.settle();
+    const f = { z: ['front', 'dg', 'rf', 'pw', 'rear'].map(k => D.wbox(k)), titles: D.titles().filter(t => t.visible).length, frontFlip: Math.abs(P().front.quaternion.x) > 0.99 };
+    document.querySelector('.f3d [data-state="asm"]').click(); D.settle();
+    const a = ['front', 'dg', 'rf', 'pw', 'rear'].every(k => P()[k].position.length() < 1e-6);
+    document.getElementById('f3d-t-pflip').click(); D.settle();
+    const fl = { q: Math.abs(P().rear.quaternion.x), same: Math.abs(P().rear.quaternion.x - P().front.quaternion.x) < 1e-6 };
+    document.getElementById('f3d-t-pflip').click(); D.settle();
+    document.querySelector('.f3d .vc-f[data-std="top"]').click(); D.settle();
+    const v = { cur: D.curView(), ortho: D.ortho() };
+    document.querySelector('.f3d [data-mode="xray"]').click();
+    const xr = document.querySelector('.f3d [data-mode="xray"]').getAttribute('aria-pressed');
+    document.querySelector('.f3d [data-mode="real"]').click();
+    return { solo, multi, e, f, a, fl, v, xr };
+  });
+  ok('部件：只看前蓋 → 其他藏起來；再按後殼＝複選', H1.solo.front && !H1.solo.rear && !H1.solo.dg && H1.multi === '["front","rear"]', H1);
+  ok('爆炸：後殼往後、Digital 往前、前蓋最前；RF 與 PWR 不動；五片標籤顯示', H1.e.rear < 0 && H1.e.dg > 0 && H1.e.front > H1.e.dg && H1.e.rf === 0 && H1.e.pw === 0 && H1.e.tags === 5, H1.e);
+  ok('拆機攤開：五件沿寬度並排（不重疊、都落在地上）、前蓋翻面、①～⑤ 標題', H1.f.z.every((b, i) => i === 0 || b[0][2] > H1.f.z[i - 1][1][2]) && H1.f.z.every(b => Math.abs(b[0][1] - H1.f.z[0][0][1]) < 0.5) && H1.f.frontFlip && H1.f.titles === 5, H1.f);
+  ok('組裝回原位；翻轉＝整組一起翻', H1.a && H1.fl.q > 0.99 && H1.fl.same, H1);
+  ok('正視圖（上）＝正交；透視鈕按下', H1.v.cur === 'top' && H1.v.ortho && H1.xr === 'true', H1);
+  // 滑到一顆 BF IC：只看 RF 板、從下面（後殼那一面）看
+  await page.evaluate(() => { document.querySelector('.f3d [data-solo="rf"]').click(); document.querySelector('.f3d .vc-f[data-std="bottom"]').click(); RRU3DFR2.dbg.settle(); });
+  await page.waitForTimeout(300);
+  const pt = await page.evaluate(() => RRU3DFR2.dbg.screenOfKey('c:' + RRU3DFR2.dbg.LAY().inst.find(o => o.bf && o.bf.row === 0 && o.bf.col === 0).key));
+  await page.mouse.move(pt.x, pt.y); await page.waitForTimeout(250); await page.mouse.move(pt.x + 1, pt.y); await page.waitForTimeout(300);
   const H2 = await page.evaluate(() => { const t = document.getElementById('f3d-tip'); return { hidden: t.hidden, txt: t.textContent }; });
   ok('滑到 BF IC → 名稱、第幾列第幾行、Tc／Tj／裕度', !H2.hidden && /ADMV49281/.test(H2.txt) && /第 1 列、第 1 行/.test(H2.txt) && /Tj/.test(H2.txt) && /裕度/.test(H2.txt), H2);
+  await page.mouse.move(5, 5);
+  await page.evaluate(() => { document.querySelector('.f3d [data-solo=""]').click(); RRU3DFR2.dbg.frame('iso', true); });
+
+  console.log('\n[I] 熱分佈、剖面、PDF、全螢幕、標籤');
+  const I1 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg; D.modeSet('therm');
+    const F = D.tf(), parts = D.thermParts(), r = D.tfRange(), lg = !document.getElementById('f3d-legend').hidden, tab = D.tab();
+    let tv = 0; D.holder.traverse(o => { if (o.material && o.material.customProgramCacheKey && /tv/.test(o.material.customProgramCacheKey())) tv++; });
+    const rf = D.LAY().inst.find(o => o.bf), f = D.compFaces(rf), row = D.P().rows.find(q => q.key === rf.row.key);
+    return { layers: F ? F.st.map(q => !!q) : null, keys: parts.map(p => p.k).join(), r, lg, tab, tv, ta: f.Ta, tc: row.Tc, rear: D.rootT('rear', D.P().g.Btm), thb: D.P().rear.THB };
+  });
+  ok('熱分佈：三片板子都有熱場、圖例列出兩面散熱器＋三片板子、自動打開「熱分佈」分頁', I1.layers && I1.layers.every(Boolean) && /rbase/.test(I1.keys) && /fbase/.test(I1.keys) && /rf,dg,pw$/.test(I1.keys) && I1.lg && I1.tab === 'therm', I1);
+  ok('殼體與鰭片用頂點溫度上色；BF IC 散熱面＝工具的 Tc；後殼基板底端＝THB', I1.tv > 0 && near(I1.ta, I1.tc, 1e-6) && near(I1.rear, I1.thb, 1e-9) && isFinite(I1.r[0]) && I1.r[1] > I1.r[0], I1);
+  const I2 = await page.evaluate(() => { const D = RRU3DFR2.dbg; D.secToggle(true); const n = D.SEC.caps.length, st = document.getElementById('f3d-stackup').textContent; D.secToggle(false); D.modeSet('real'); return { n, st }; });
+  ok('剖面：九組切面（殼體、天線罩、三片板子、三組元件）＋疊層清單（前蓋鰭片 → 後殼鰭片）', I2.n === 9 && /前蓋鰭片/.test(I2.st) && /後殼鰭片/.test(I2.st) && I2.st.indexOf('前蓋鰭片') < I2.st.indexOf('後殼鰭片'), I2);
+  const I3 = await page.evaluate(async () => { document.getElementById('f3d-t-pdf').click(); for (let i = 0; i < 240 && (RRU3DFR2.dbg.pdfBusy() || !RRU3DFR2.dbg.pdf()); i++) await new Promise(r => setTimeout(r, 250));
+    const p = RRU3DFR2.dbg.pdf(), imgs = document.querySelectorAll('#f3d-pdf-pages img').length; document.getElementById('f3d-pdf-x').click();
+    return p ? { n: p.bytes.length, name: p.name, imgs, head: String.fromCharCode(...p.bytes.slice(0, 5)) } : null; });
+  ok('輸出 PDF：兩頁 A4', I3 && I3.head === '%PDF-' && I3.imgs === 2 && I3.n > 20000 && /FR2_3D模型/.test(I3.name), I3);
+  const I4 = await page.evaluate(() => { const D = RRU3DFR2.dbg, b = document.getElementById('f3d-t-fs'); b.click(); const on = D.fsOn() && document.querySelector('.f3d').classList.contains('f3d-fs'); b.click();
+    const lbl0 = D.state.lbl; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l' })); const lbl1 = D.state.lbl; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l' }));
+    const snap = RRU3DFR2.snapshot(400, 300); return { on, off: !D.fsOn(), lbl0, lbl1, snap: !!snap && snap.startsWith('data:image/jpeg') }; });
+  ok('全螢幕開關、L 切換標籤、報告用的 3D 圖', I4.on && I4.off && I4.lbl0 === true && I4.lbl1 === false && I4.snap, I4);
+
+  console.log('\n[J] 移動（側欄、拖曳、R、H）→ layout3d_fr2.posW／turn、元件相對高度寫回');
+  const J1 = await page.evaluate(async () => {
+    const D = RRU3DFR2.dbg, udc = components.rf.find(c => c.Component === 'UDC'), ddr = components.digital.find(c => c.Component === 'DDR');
+    D.setTab('comp');
+    const cx = document.querySelector('.f3d .cr[data-row="' + udc._cid + '"] .cx'); cx.click();
+    const sub = document.querySelector('.f3d .cr.sub[data-row="' + udc._cid + '"][data-i="1"]'), inp = sub.querySelector('.c-w');
+    inp.value = '50'; inp.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 200));
+    const pw = JSON.stringify(layout3dFr2 && layout3dFr2.posW), o1 = D.LAY().inst.find(o => o.row.key === udc._cid && o.i === 1), rel = o1.z - o1.bd.r.z0;
+    const h = document.querySelector('.f3d .cr[data-row="' + ddr._cid + '"] .c-h'); h.value = '200'; h.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 200));
+    const dh = ddr['Height(mm)'], dirty = projectIsDirty();
+    D.select('c:' + ddr._cid + '#0'); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r' }));
+    await new Promise(r => setTimeout(r, 200));
+    const turn = JSON.stringify(layout3dFr2 && layout3dFr2.turn);
+    D.select('c:' + ddr._cid + '#1'); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h' }));
+    const hid = D.HIDEI.has('c:' + ddr._cid + '#1'), bar = !document.getElementById('f3d-hidebar').hidden;
+    D.hideSet([...D.HIDEI], false); D.select(null);
+    return { pw, rel, cid: udc._cid, dh, dirty, turn, ddr: ddr._cid, hid, bar };
+  });
+  ok('側欄橫向 50 → layout3d_fr2.posW[cid]＝[null, 50]、3D 跟著移', J1.pw === JSON.stringify({ [J1.cid]: [null, 50] }) && near(J1.rel, 50, 0.01), J1);
+  ok('側欄改元件相對高度 → 寫回元件設定、算未存修改', J1.dh === 200 && J1.dirty, J1);
+  ok('R → turn[cid]＝[90, 0, 0, 0]；H → 個別隱藏＋左下「已隱藏」', J1.turn === JSON.stringify({ [J1.ddr]: [90, 0, 0, 0] }) && J1.hid && J1.bar, J1);
+  // 拖曳：只看 Digital 板、從上面看；開「移動」拖 FPGA
+  await page.evaluate(() => { const D = RRU3DFR2.dbg; document.querySelector('.f3d [data-solo="dg"]').click(); document.querySelector('.f3d .vc-f[data-std="top"]').click(); D.settle(); D.setEdit(true); });
+  await page.waitForTimeout(300);                       // 正交相機在下一格畫面才跟主相機同步 → 等一格再算螢幕座標
+  const J2a = await page.evaluate(() => { const D = RRU3DFR2.dbg, o = D.LAY().inst.find(q => q.row.name === 'FPGA');
+    return { key: o.key, x: o.x, z: o.z, pt: D.screenOfKey('c:' + o.key), h: components.digital.find(c => c.Component === 'FPGA')['Height(mm)'] }; });
+  await page.mouse.move(J2a.pt.x, J2a.pt.y); await page.mouse.down(); await page.mouse.move(J2a.pt.x + 40, J2a.pt.y + 30, { steps: 8 }); await page.mouse.up();
+  await page.waitForTimeout(500);
+  const J2 = await page.evaluate(() => { const D = RRU3DFR2.dbg, c = components.digital.find(c => c.Component === 'FPGA'), o = D.LAY().inst.find(q => q.row.name === 'FPGA');
+    const r = { h: c['Height(mm)'], pw: (layout3dFr2 && layout3dFr2.posW || {})[c._cid], x: o.x, z: o.z };
+    D.setEdit(false); document.querySelector('.f3d [data-solo=""]').click(); return r; });
+  ok('拖曳 FPGA：長度＝元件相對高度寫回、橫向寫進 posW', (J2.h !== J2a.h || Array.isArray(J2.pw)) && (Math.abs(J2.x - J2a.x) > 0.25 || Math.abs(J2.z - J2a.z) > 0.25), { J2a, J2 });
+  const J3 = await page.evaluate(async () => {
+    window.__writes = []; await cloudSaveProject();
+    const w = window.__writes.find(x => x.c === 'projects' && x.id === 'F2'), saved = w && w.f.layout3d_fr2;
+    layout3dFr2 = null; await cloudLoadOne('F2');
+    return { saved: JSON.stringify(saved && { posW: saved.posW, turn: saved.turn }), back: JSON.stringify({ posW: layout3dFr2.posW, turn: layout3dFr2.turn }), dirty: projectIsDirty(),
+      p3: JSON.stringify(RRU3DFR2.dbg.P().key === 'F2' && Object.keys(RRU3DFR2.dbg.ed().posW).length) };
+  });
+  ok('存檔寫 posW／turn、重新載入還原（3D 也讀到）', J3.saved && J3.saved === J3.back && J3.dirty === false && J3.p3 !== '0', J3);
+
+  console.log('\n[K] 參數控制台：排列看得懂（疊的順序＋平面排列小圖）');
+  const K = await page.evaluate(() => {
+    switchTab(0);
+    const pl = document.getElementById('fr2-plan'), svg0 = pl.innerHTML;
+    const lab = Array.from(document.querySelectorAll('#fr2-section label')).map(l => l.textContent).join('|');
+    const order = document.getElementById('fr2-order').textContent;
+    const sel = document.getElementById('fr2_dg_side'); sel.value = 'left'; sel.dispatchEvent(new Event('change')); recalc();
+    const svg1 = pl.innerHTML; sel.value = 'top'; sel.dispatchEvent(new Event('change')); recalc();
+    return { rects: (svg0.match(/<rect /g) || []).length, changed: svg0 !== svg1, lab, order, cap: pl.querySelector('.cap').textContent, txt: (svg0.match(/<text/g) || []).length };
+  });
+  ok('排列：「Digital 板往哪邊伸出」「跟 RF 重疊」「PWR 板貼在 RF 板哪邊」、疊的順序寫出來', /Digital 板往哪邊伸出/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /PWR 板貼在 RF 板哪邊/.test(K.lab) && /前蓋 → Digital → RF/.test(K.order), K);
+  ok('平面排列小圖：外殼、三片板子、陣列、塑膠窗；換邊即時重畫；沒有 SVG 文字（字在 HTML）', K.rects >= 6 && K.changed && K.txt === 0 && /I\/O 端/.test(K.cap), K);
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');
