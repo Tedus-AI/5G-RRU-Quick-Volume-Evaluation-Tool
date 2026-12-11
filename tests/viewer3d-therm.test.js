@@ -5,6 +5,9 @@
  * （不在工具的 1D 熱阻鏈上）。改成整機都有：以工具算好的元件 Tc／Tj 與基板溫度當邊界，做三層平面熱傳導
  * （PCB／屏蔽罩頂板／濾波器）的估計，只用來上色與游標提示，不改任何計算結果。
  *
+ * 2026-12（第二版）：色階改成 FloTHERM 的 Spectrum（藍→青→綠→黃→紅；原本的熱影像色階留著可以切換）、元件本體依溫度（Tc）上色
+ *   （原本是裕度分級色：跟 Spectrum 的綠／黃／紅撞在一起）、色條上沒有標字的三根白線改成每個部件一列範圍線 → [L]。
+ *
  * 執行：CHROMIUM_PATH=... THREE_DIR=<three@0.170.0> TEST_URL=http://127.0.0.1:8123/index.html node tests/viewer3d-therm.test.js
  */
 const { chromium } = require('playwright');
@@ -74,7 +77,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   let M = await mats();
   ok('PCB／屏蔽罩／濾波器的網格都用熱場材質（沒有灰色）', M.tf > 20 && M.grey === 0, M);
   ok('每一層對到自己的部件（pcb→0、shield→1、filter→2）', Object.keys(M.layers).every(k => ({ 'pcb:0': 1, 'shield:1': 1, 'filter:2': 1 })[k]) && Object.keys(M.layers).length === 3, M.layers);
-  ok('元件照舊用裕度分級色', M.comp > 0, M.comp);
+  ok('元件有上色（預設依溫度，見 [L]）', M.comp > 0, M.comp);
   ok('鰭片照舊用頂點色（工具的計算）', M.hskFinVC === true, M.hskFinVC);
 
   console.log('\n[C] 熱場的數值：邊界＝工具的溫度');
@@ -108,13 +111,14 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   const lg = await page.evaluate(() => {
     const q = s => document.querySelector('#tab3 ' + s);
     return { h3: q('#r3d-legend h3').textContent, kv: q('#r3d-lg-kv').textContent, note: q('#r3d-lg-note').textContent, help: q('#r3d-lg-help').textContent,
-      helpBtn: !!q('#r3d-legend .hlp[data-hfor="r3d-lg-help"]'), est: [...document.querySelectorAll('#tab3 #r3d-lg-kv dt.est')].map(e => e.textContent),
-      pcbMk: !!q('#r3d-lg-bar .lg-mk.pcb'), ticks: q('#r3d-lg-ticks').textContent, legend: document.body.innerHTML.includes('灰色＝不在計算模型內') };
+      helpBtn: !!q('#r3d-legend .hlp[data-hfor="r3d-lg-help"]'), est: [...document.querySelectorAll('#tab3 #r3d-lg-kv .lg-k.est')].map(e => e.textContent),
+      mk: document.querySelectorAll('#tab3 #r3d-lg-bar i').length, sp: [...document.querySelectorAll('#tab3 #r3d-lg-kv .lg-sp')].map(e => e.dataset.k + (e.classList.contains('est') ? '~' : '')).join('|'), ticks: q('#r3d-lg-ticks').textContent, legend: document.body.innerHTML.includes('灰色＝不在計算模型內') };
   });
   ok('標題寫「整機」', /整機/.test(lg.h3), lg.h3);
   ok('列出 PCB、屏蔽罩、濾波器的估計範圍（斜體＝估計）', lg.est.join('|') === 'PCB（估）|屏蔽罩（估）|濾波器（估）', lg.est);
   ok('不再寫「灰色＝不在計算模型內」', !lg.legend);
-  ok('色條上標 PCB 最高', lg.pcbMk);
+  ok('色條上不再畫沒有標字的白線', lg.mk === 0, lg.mk);
+  ok('每個部件一條範圍線（估計值用虛線）', lg.sp === 'base|tip|comp|pcb~|shd~|fil~', lg.sp);
   ok('色階下限從最冷的鰭尖起算（不是環溫）', lg.ticks.startsWith(String(V.range[0])), lg.ticks);
   ok('說明鈕＋說明寫出邊界與偏保守的地方', lg.helpBtn && /Tc/.test(lg.help) && /濾波器外側不散熱/.test(lg.help) && /不改任何計算結果/.test(lg.help), lg.help.slice(0, 120));
   await page.hover('#tab3 #r3d-legend .hlp'); await page.waitForTimeout(200);
@@ -197,6 +201,96 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   await settle();
   M = await mats();
   ok('拍完還是熱分佈、全部上色', (await page.evaluate(() => RRU3D.dbg.state.mode)) === 'therm' && M.tf > 20 && M.grey === 0, M);
+
+  console.log('\n[L] 色階 Spectrum（FloTHERM）＋元件依溫度上色＋切換');
+  const C0 = await page.evaluate(() => {
+    const D = RRU3D.dbg, cs = s => { const c = D.rampColor(s); const o = {}; c.getRGB(o, 'srgb'); return [o.r, o.g, o.b].map(v => Math.round(v * 255)); };
+    return { thv: { ...D.THV }, e: [cs(0), cs(0.25), cs(0.5), cs(0.75), cs(1)], bar: document.querySelector('#tab3 #r3d-lg-bar').style.background,
+      pressed: [...document.querySelectorAll('#tab3 [data-cmap],#tab3 [data-ccol]')].map(b => (b.dataset.cmap || b.dataset.ccol) + ':' + b.getAttribute('aria-pressed')).join(' '),
+      lvHidden: document.querySelector('#tab3 #r3d-lg-lv').hidden };
+  });
+  ok('預設：Spectrum、元件依溫度', C0.thv.cmap === 'spec' && C0.thv.comp === 'temp' && C0.pressed === 'spec:true heat:false temp:true lv:false', C0);
+  ok('Spectrum：藍 → 青 → 綠 → 黃 → 紅', JSON.stringify(C0.e) === JSON.stringify([[0, 0, 255], [0, 255, 255], [0, 255, 0], [255, 255, 0], [255, 0, 0]]), C0.e);
+  ok('圖例色條是同一組顏色', /rgb\(0, 0, 255\)/.test(C0.bar) && /rgb\(255, 0, 0\)/.test(C0.bar) && /rgb\(0, 255, 0\)/.test(C0.bar), C0.bar);
+  ok('裕度分級的色塊收起來（元件不是用它上色）', C0.lvHidden);
+  // 3D 上的顏色＝色階（鰭片頂點色、熱場貼圖、元件材質）
+  const chk = () => page.evaluate(() => {
+    const D = RRU3D.dbg, [lo, hi] = D.tfRange(), tN = T => (T - lo) / (hi - lo), sc = D.scene, F = D.tf(), out = { fin: 0, finBad: 0, tex: 0, texBad: 0, comp: 0, compBad: [], compT: [] };
+    let rru = null; sc.traverse(o => { if (!rru && o.isGroup && o.children.some(c => c.name === 'pcb') && o.children.some(c => c.name === 'hsk')) rru = o; });
+    const c = new (D.rampColor(0).constructor)();
+    rru.traverse(o => {
+      const g = o.geometry, u = o.userData;
+      if (u.kind === 'fin' && g && g.userData.tv) { const a = g.attributes.color; for (let i = 0; i < a.count; i += 7) { out.fin++; D.rampColor(tN(g.userData.tv[i]), c); if (Math.abs(c.r - a.getX(i)) + Math.abs(c.g - a.getY(i)) + Math.abs(c.b - a.getZ(i)) > 1e-4) out.finBad++; } }
+      if ((u.kind === 'comp' || u.kind === 'ghost') && u.inst && o.isMesh && !u.secHelper) {
+        const T = D.compTemp(u.inst); if (!isFinite(T)) return;
+        out.comp++; D.rampColor(Math.round(Math.max(0, Math.min(1, tN(T))) * 255) / 255, c);
+        if (!o.material.color || o.material.color.getHex() !== c.getHex()) out.compBad.push(u.inst.row.name);
+        if (u.inst.row.W > 0) out.compT.push(T);
+      }
+    });
+    for (let l = 0; l < 3; l++) { const t = F.tex[l]; if (!t) continue; const d = t.image.data, V = F.V[l], o = {};
+      for (let k = 0; k < V.length; k += 37) { out.tex++; D.rampColor(tN(V[k]), c).getRGB(o, 'srgb'); if (Math.abs(d[k * 4] - o.r * 255) > 1.01 || Math.abs(d[k * 4 + 1] - o.g * 255) > 1.01 || Math.abs(d[k * 4 + 2] - o.b * 255) > 1.01) out.texBad++; } }
+    out.lo = lo; out.hi = hi; out.mem = D.mem(); out.seq = F.seq;
+    return out;
+  });
+  const K0 = await chk();
+  ok('鰭片頂點色＝色階（工具的鰭片溫度）', K0.fin > 50 && K0.finBad === 0, { n: K0.fin, bad: K0.finBad });
+  ok('PCB／屏蔽罩／濾波器的熱場貼圖＝色階', K0.tex > 50 && K0.texBad === 0, { n: K0.tex, bad: K0.texBad });
+  ok('元件本體＝溫度（Tc）的色階顏色', K0.comp > 0 && K0.compBad.length === 0, { n: K0.comp, bad: K0.compBad.slice(0, 5) });
+  ok('發熱元件的 Tc 都在色階範圍內', K0.compT.length > 0 && K0.compT.every(T => T >= K0.lo - 0.01 && T <= K0.hi + 0.01), { lo: K0.lo, hi: K0.hi, T: K0.compT.slice(0, 6) });
+  const kv = await page.evaluate(() => RRU3D.dbg.thermParts().find(p => p.k === 'comp'));
+  ok('圖例「元件 Tc」＝發熱元件的範圍', !!kv && Math.abs(kv.min - Math.min(...K0.compT)) < 1e-6 && Math.abs(kv.max - Math.max(...K0.compT)) < 1e-6, kv);
+  // 游標停在元件上：寫出顏色是哪一個溫度
+  const ttip = await page.evaluate(() => {
+    const D = RRU3D.dbg, sc = D.scene, cam = D.camera, cv = document.querySelector('#tab3 #r3d-cv').getBoundingClientRect(), pts = [];
+    sc.traverse(o => { const u = o.userData; if (o.isMesh && u.kind === 'comp' && u.inst && u.inst.row.W > 0 && o.visible) { o.geometry.computeBoundingBox(); const v = o.geometry.boundingBox.getCenter(o.position.clone()).applyMatrix4(o.matrixWorld).project(cam); pts.push([(v.x + 1) / 2 * cv.width + cv.left, (1 - v.y) / 2 * cv.height + cv.top]); } });
+    return pts.slice(0, 30);
+  });
+  let ct = null;
+  for (const [x, y] of ttip) { await page.mouse.move(x, y); await frames(2); const t = await page.evaluate(() => { const e = document.querySelector('#tab3 #r3d-tip'); return e.hidden ? '' : e.textContent; }); if (/顏色Tc/.test(t.replace(/\s/g, ''))) { ct = t; break; } }
+  ok('游標停在元件上：寫「顏色 Tc … °C（外殼）」', !!ct && /外殼/.test(ct), ct && ct.slice(0, 120));
+  await page.mouse.move(5, 5);
+  // 切成熱影像：只重畫顏色（不重新建模、不重解熱場），不多編著色器、不多佔貼圖
+  await page.click('#tab3 [data-cmap="heat"]'); await settle();
+  const K1 = await chk();
+  const C1 = await page.evaluate(() => ({ thv: { ...RRU3D.dbg.THV }, bar: document.querySelector('#tab3 #r3d-lg-bar').style.background, pressed: document.querySelector('#tab3 [data-cmap="heat"]').getAttribute('aria-pressed') }));
+  ok('切成熱影像：圖例與按鈕跟著換', C1.thv.cmap === 'heat' && C1.pressed === 'true' && /rgb\(27, 16, 54\)/.test(C1.bar), C1);
+  ok('切成熱影像：鰭片、熱場貼圖、元件都換成新的色階', K1.finBad === 0 && K1.texBad === 0 && K1.compBad.length === 0 && K1.fin > 50, { fin: K1.finBad, tex: K1.texBad, comp: K1.compBad.length });
+  ok('切換色階不重解熱場（同一版）', K1.seq === K0.seq, { before: K0.seq, after: K1.seq });
+  ok('切換色階不多編著色器、不多佔貼圖', JSON.stringify(K1.mem.programs) === JSON.stringify(K0.mem.programs) && K1.mem.textures <= K0.mem.textures, { before: K0.mem, after: K1.mem });
+  // 元件顏色切成裕度分級
+  await page.click('#tab3 [data-ccol="lv"]'); await settle();
+  const LV = await page.evaluate(() => {
+    const D = RRU3D.dbg, sc = D.scene, cols = new Set(), want = new Set(['d03b3b', 'ec835a', 'fab219', '0ca30c', 'c7ccd1', '9aa3ad']); let n = 0;
+    sc.traverse(o => { const u = o.userData; if (o.isMesh && u.kind === 'comp' && u.inst && !u.secHelper && u.inst.row.W > 0) { n++; cols.add(o.material.color.getHexString()); } });
+    return { n, cols: [...cols], lv: !document.querySelector('#tab3 #r3d-lg-lv').hidden, note: document.querySelector('#tab3 #r3d-lg-note').textContent };
+  });
+  ok('元件顏色＝裕度分級：發熱元件改用分級色、顯示分級色塊', LV.n > 0 && LV.cols.every(c => ['d03b3b', 'ec835a', 'fab219', '0ca30c'].includes(c)) && LV.lv && /裕度分級/.test(LV.note), LV);
+  await page.click('#tab3 [data-ccol="temp"]'); await page.click('#tab3 [data-cmap="spec"]'); await settle();
+  const K2 = await chk();
+  ok('切回 Spectrum＋溫度：顏色回到 Spectrum', K2.finBad === 0 && K2.texBad === 0 && K2.compBad.length === 0 && (await page.evaluate(() => RRU3D.dbg.THV.cmap)) === 'spec');
+  // 重建（重算）後照樣是使用者選的色階
+  await page.click('#tab3 [data-cmap="heat"]'); await settle();
+  await page.evaluate(() => RRU3D.dbg.rebuild()); await settle();
+  const K3 = await chk();
+  ok('重建後保留色階（熱影像）、顏色照樣對得上', (await page.evaluate(() => RRU3D.dbg.THV.cmap)) === 'heat' && K3.finBad === 0 && K3.texBad === 0 && K3.compBad.length === 0);
+  await page.click('#tab3 [data-cmap="spec"]'); await settle();
+  // 圖例：不疊在右上角的視角方塊＋平移鍵上；可以收合（只留色條）
+  const rects = () => page.evaluate(() => { const r = s => { const b = document.querySelector('#tab3 ' + s).getBoundingClientRect(); return { l: b.left, t: b.top, r: b.right, b: b.bottom, h: b.height }; };
+    return { lg: r('#r3d-legend'), vc: r('#r3d-vcube'), rows: getComputedStyle(document.querySelector('#tab3 #r3d-lg-kv')).display, ex: document.querySelector('#tab3 #r3d-lg-fold').getAttribute('aria-expanded') }; });
+  const sep = R => R.lg.t >= R.vc.b || R.lg.r <= R.vc.l || R.lg.b <= R.vc.t || R.lg.l >= R.vc.r;
+  let R0 = await rects();
+  ok('圖例不疊在視角方塊／平移鍵上（1600×1000）', sep(R0), R0);
+  await page.setViewportSize({ width: 1536, height: 730 }); await settle(); await page.waitForTimeout(300);
+  const R1 = await rects();
+  ok('圖例不疊在視角方塊／平移鍵上（1536×730：移到那一欄左邊）', sep(R1), R1);
+  await page.click('#tab3 #r3d-lg-fold'); await frames(2);
+  const R2 = await rects();
+  ok('收合：只留色條（各部件那幾列收起來、高度變小）', R2.rows === 'none' && R2.ex === 'false' && R2.lg.h < R1.lg.h - 80 && sep(R2), { before: R1.lg.h, after: R2.lg.h, rows: R2.rows });
+  await page.click('#tab3 #r3d-lg-fold'); await frames(2);
+  const R3 = await rects();
+  ok('展開：回到原本', R3.rows === 'contents' && R3.ex === 'true' && Math.abs(R3.lg.h - R1.lg.h) < 1, R3);
+  await page.setViewportSize({ width: 1600, height: 1000 }); await settle(); await page.waitForTimeout(300);
 
   console.log('\n[K] 切回寫實：材質全部還原');
   await page.click('#tab3 [data-mode="real"]'); await settle();
