@@ -2,8 +2,9 @@
  * fr2Calc.js（FR2 疊板＋雙面散熱的幾何核心）—— 純 Node 單元測試
  * ---------------------------------------------------------------------------
  *   [A] 板子排列：Digital 置中、PWR 靠 Digital 那一端；外殼＝三片外框＋防水邊距
- *   [B] 參數不合理 → err（同一邊、重疊太多、PWR 與 Digital 重疊、天線超出 RF 板、前腔放不下 Digital 板、掃描角 ≥ 89°）
- *   [C] 塑膠窗＝陣列四周各外擴 h0·tan(掃描角＋餘裕)；超出外殼 → 裁掉＋提醒；板子伸進掃描範圍 → 提醒
+ *   [B] 參數不合理 → err（同一邊、重疊太多、PWR 與 Digital 重疊、天線超出 RF 板、後腔放不下 Digital／PWR 板、掃描角 ≥ 89°）
+ *   [C] 塑膠窗＝陣列四周各外擴 h0·tan(掃描角＋餘裕)；超出外殼 → 裁掉＋提醒；熱往前蓋的板子在掃描範圍裡 → 提醒
+ *   [H] 疊構（使用者的實際疊構 2026-12）：前蓋 → RF → Digital＋PWR（同一水平）→ 後殼；每片板子的熱往哪一面（boardSink）
  *   [D] 窗旁鰭片的斜切：capSum 與獨立的逐點積分相同；掃描角 0 → 只挖掉陣列本身
  *   [E] invert：單調函式反推
  *   [F] BF IC：認得類型／名稱、跟著天線陣列排成格子（單元間距最接近正方形、子陣列方向）、左右兩組＋分隔牆、
@@ -26,7 +27,7 @@ const BASE = {
   fr2_scan_az: 60, fr2_scan_el: 15, fr2_scan_mg: 5, fr2_rad_gap: 6, fr2_rad_t: 2.5,
   Top: 8, Btm: 11, Left: 8, Right: 8
 };
-const T = { rf: 2, dg: 2 };
+const T = { rf: 2, dg: 2, pw: 1.6 };
 const P = o => Object.assign({}, BASE, o || {});
 const tan = d => Math.tan(d * Math.PI / 180);
 
@@ -57,8 +58,10 @@ console.log('\n[B] 參數不合理 → err');
   ok('PWR 與 Digital 重疊（Digital 比 RF 長、PWR 在下方靠 Digital）',
      e({ fr2_dg_L: 400 }).some(x => x.key === 'fr2_pw_side' && /重疊/.test(x.why)));
   ok('天線陣列超出 RF 板', e({ fr2_ant_W: 300 }).some(x => x.key === 'fr2_ant_L'));
-  ok('前腔深度放不下 Digital 板（板對板 10 ＋ 板厚 2 > 11）', e({ fr2_cav_f: 11 }).some(x => x.key === 'fr2_cav_f' && /12/.test(x.why)));
-  ok('前腔剛好 ＝ 板對板＋板厚 → 可以', !e({ fr2_cav_f: 12 }).some(x => x.key === 'fr2_cav_f'));
+  ok('後腔深度放不下 Digital 板（板對板 10 ＋ 板厚 2 > 11）', e({ fr2_cav_r: 11 }).some(x => x.key === 'fr2_cav_r' && /12/.test(x.why)));
+  ok('後腔剛好 ＝ 板對板＋板厚 → 可以', !e({ fr2_cav_r: 12 }).some(x => x.key === 'fr2_cav_r'));
+  ok('PWR 板比 Digital 厚 → 用 PWR 的板厚檢查', F.layout(P({ fr2_cav_r: 12.5 }), { rf: 2, dg: 2, pw: 3 }).err.some(x => x.key === 'fr2_cav_r' && /13/.test(x.why)));
+  ok('前腔不再放 Digital 板：前腔很淺也不擋', !e({ fr2_cav_f: 3 }).some(x => x.key === 'fr2_cav_f'));
   ok('掃描角＋餘裕 ≥ 89°', e({ fr2_scan_az: 85 }).some(x => x.key === 'fr2_scan_az'));
   ok('沒選邊', e({ fr2_dg_side: '' }).some(x => x.key === 'fr2_dg_side'));
 }
@@ -74,7 +77,26 @@ console.log('\n[C] 塑膠窗與掃描範圍');
   const B = F.layout(P({ fr2_scan_az: 80, fr2_scan_mg: 5, fr2_cav_f: 40 }), T);
   ok('窗超出外殼 → 裁到外殼邊＋提醒', B.win.z0 >= 0 && B.win.z1 <= B.W && B.warn.some(w => /超出外殼/.test(w)), { win: B.win, W: B.W, warn: B.warn });
   const C = F.layout(P({ fr2_ov: 120, fr2_cav_f: 30 }), T);
-  ok('Digital 板伸進掃描範圍 → 提醒', C.warn.some(w => /Digital 板/.test(w) && /掃描範圍/.test(w)), C.warn);
+  ok('熱往前蓋的 Digital 板有一部分在掃描範圍 → 提醒', C.warn.some(w => /Digital 板/.test(w) && /掃描範圍/.test(w)), C.warn);
+  const C2 = F.layout(P({ fr2_ov: 120, fr2_cav_f: 30, fr2_dg_sink: 'rear' }), T);
+  ok('同一片 Digital 板改成熱往後殼 → 不提醒（凸台從後殼長，不經過前腔）', !C2.warn.some(w => /Digital 板/.test(w)), C2.warn);
+  ok('keep＝陣列四周外擴 前腔深度 × tan（前腔裡的掃描範圍）', near(C.keep.x1 - C.keep.x0, 150 + 2 * 30 * tan(20)) && near(C.keep.z1 - C.keep.z0, 120 + 2 * 30 * tan(65)), C.keep);
+  const C3 = F.layout(P({ fr2_rf_sink: 'front' }), T);
+  ok('RF 板的熱往前蓋 → 提醒（陣列四周的前蓋是塑膠窗）', C3.warn.some(w => /RF 板的熱往前蓋/.test(w)), C3.warn);
+}
+
+console.log('\n[H] 疊構與熱往哪一面');
+{
+  const L = F.layout(P(), T);
+  ok('RF 板天線面 y＝0、背面 −2', L.ys.rf[0] === -2 && L.ys.rf[1] === 0, L.ys);
+  ok('Digital、PWR 板正面同一水平＝RF 背面往下 b2b 10 → −12；各自往下板厚', L.ys.dg[1] === -12 && L.ys.pw[1] === -12 && L.ys.dg[0] === -14 && near(L.ys.pw[0], -13.6), L.ys);
+  ok('後殼基板內面＝−(RF 板厚＋後腔)＝−27、前蓋內面＝前腔 15', L.ys.rearIn === -27 && L.ys.frontIn === 15, L.ys);
+  ok('Digital 板底下離後殼還有 13 mm', near(L.ys.dg[0] - L.ys.rearIn, 13));
+  ok('預設：RF → 後殼、Digital＋PWR → 前蓋', L.sinks.rf === 'rear' && L.sinks.dg === 'front' && L.sinks.pw === 'front', L.sinks);
+  const S = F.layout(P({ fr2_rf_sink: 'front', fr2_dg_sink: 'rear', fr2_pw_sink: 'rear' }), T);
+  ok('參數控制台改了 → 照設定', S.sinks.rf === 'front' && S.sinks.dg === 'rear' && S.sinks.pw === 'rear', S.sinks);
+  ok('不認得的值 → 預設（不靜默算成別的）', F.boardSink({ fr2_dg_sink: 'side' }, 'dg') === 'front' && F.boardSink({}, 'rf') === 'rear');
+  ok('分類 → 板子：rf／digital／pwr（大小寫都可以）', F.boardOfCat('RF') === 'rf' && F.boardOfCat('Digital') === 'dg' && F.boardOfCat('pwr') === 'pw' && F.boardOfCat('PWR') === 'pw');
 }
 
 console.log('\n[D] 窗旁鰭片的斜切（capSum）');

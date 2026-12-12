@@ -15,6 +15,8 @@
  *   [I] 熱分佈（三片板子的熱場、圖例）、剖面、PDF、全螢幕、標籤、報告用的 3D 圖
  *   [J] 移動：側欄橫向／元件相對高度、R 轉向、H 隱藏、拖曳 → layout3d_fr2.posW／turn、存檔還原
  *   [K] 參數控制台的排列：標籤、疊的順序、平面排列小圖
+ *   [L] 實際疊構（前蓋 → RF → Digital＋PWR → 後殼）與熱往哪一面：板子位置、爆炸順序、元件依自己走的那一面放、
+ *       凸台／本體穿過另一片板子的提醒、熱往前蓋的凸台在天線掃描範圍的提醒、元件設定改走另一面、全部熱往後殼 → 前蓋不長鰭片
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -257,7 +259,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     document.querySelector('.f3d [data-state="exp"]').click(); D.settle();
     const e = { rear: y('rear'), front: y('front'), dg: y('dg'), rf: y('rf'), pw: y('pw'), tags: D.btags().filter(t => t.visible).length };
     document.querySelector('.f3d [data-state="flat"]').click(); D.settle();
-    const f = { z: ['front', 'dg', 'rf', 'pw', 'rear'].map(k => D.wbox(k)), titles: D.titles().filter(t => t.visible).length, frontFlip: Math.abs(P().front.quaternion.x) > 0.99 };
+    const f = { z: ['front', 'rf', 'dg', 'pw', 'rear'].map(k => D.wbox(k)), titles: D.titles().filter(t => t.visible).length, frontFlip: Math.abs(P().front.quaternion.x) > 0.99 };
     document.querySelector('.f3d [data-state="asm"]').click(); D.settle();
     const a = ['front', 'dg', 'rf', 'pw', 'rear'].every(k => P()[k].position.length() < 1e-6);
     document.getElementById('f3d-t-pflip').click(); D.settle();
@@ -271,7 +273,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     return { solo, multi, e, f, a, fl, v, xr };
   });
   ok('部件：只看前蓋 → 其他藏起來；再按後殼＝複選', H1.solo.front && !H1.solo.rear && !H1.solo.dg && H1.multi === '["front","rear"]', H1);
-  ok('爆炸：後殼往後、Digital 往前、前蓋最前；RF 與 PWR 不動；五片標籤顯示', H1.e.rear < 0 && H1.e.dg > 0 && H1.e.front > H1.e.dg && H1.e.rf === 0 && H1.e.pw === 0 && H1.e.tags === 5, H1.e);
+  ok('爆炸：由下往上 後殼 → Digital＋PWR（同一層）→ RF（不動）→ 前蓋；五片標籤顯示', H1.e.rear < H1.e.dg && H1.e.dg === H1.e.pw && H1.e.dg < 0 && H1.e.rf === 0 && H1.e.front > 0 && H1.e.tags === 5, H1.e);
   ok('拆機攤開：五件沿寬度並排（不重疊、都落在地上）、前蓋翻面、①～⑤ 標題', H1.f.z.every((b, i) => i === 0 || b[0][2] > H1.f.z[i - 1][1][2]) && H1.f.z.every(b => Math.abs(b[0][1] - H1.f.z[0][0][1]) < 0.5) && H1.f.frontFlip && H1.f.titles === 5, H1.f);
   ok('組裝回原位；翻轉＝整組一起翻', H1.a && H1.fl.q > 0.99 && H1.fl.same, H1);
   ok('正視圖（上）＝正交；透視鈕按下', H1.v.cur === 'top' && H1.v.ortho && H1.xr === 'true', H1);
@@ -359,8 +361,80 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const svg1 = pl.innerHTML; sel.value = 'top'; sel.dispatchEvent(new Event('change')); recalc();
     return { rects: (svg0.match(/<rect /g) || []).length, changed: svg0 !== svg1, lab, order, cap: pl.querySelector('.cap').textContent, txt: (svg0.match(/<text/g) || []).length };
   });
-  ok('排列：「Digital 板往哪邊伸出」「跟 RF 重疊」「PWR 板貼在 RF 板哪邊」、疊的順序寫出來', /Digital 板往哪邊伸出/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /PWR 板貼在 RF 板哪邊/.test(K.lab) && /前蓋 → Digital → RF/.test(K.order), K);
+  ok('排列：「Digital 板往哪邊伸出」「跟 RF 重疊」「PWR 板貼在 RF 板哪邊」、疊的順序寫出來', /Digital 板往哪邊伸出/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /PWR 板貼在 RF 板哪邊/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
   ok('平面排列小圖：外殼、三片板子、陣列、塑膠窗；換邊即時重畫；沒有 SVG 文字（字在 HTML）', K.rects >= 6 && K.changed && K.txt === 0 && /I\/O 端/.test(K.cap), K);
+
+  console.log('\n[L] 實際疊構與熱往哪一面');
+  await page.evaluate(() => switchTab(3));
+  await page.waitForFunction(() => RRU3DFR2.dbg.built());
+  await page.waitForTimeout(300);
+  const L1 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, Lq = D.LAY(), P = D.P(), b = Lq.boards, fp = Lq.inst.find(o => o.row.name === 'FPGA'), bfo = Lq.inst.find(o => o.bf);
+    return { rf: [b.rf.y0, b.rf.y1], dg: [b.dg.y0, b.dg.y1], pw: [b.pw.y0, b.pw.y1], tRf: P.th.rf, b2b: P.lay.b2b, cavR: P.stack.cavR, cavF: P.stack.cavF, yCavR: Lq.yCavR, yFC: Lq.yFC,
+      sinks: [b.rf.sink, b.dg.sink, b.pw.sink], fp: { sink: fp.sink, away: fp.away, y0: fp.y0, pedH: fp.pedH, top: fp.timY[0] }, bf: { sink: bfo.sink, side: bfo.side, away: bfo.away },
+      stk: document.querySelector('#f3d-stk').textContent, tags: D.btags().map(t => t.element.textContent) };
+  });
+  ok('板子位置：RF 天線面 y＝0；Digital、PWR 正面同一水平＝RF 背面往下「板對板高度」；後殼內面＝−(RF 板厚＋後腔)；前蓋內面＝前腔',
+     near(L1.rf[1], 0) && near(L1.rf[0], -L1.tRf) && near(L1.dg[1], -(L1.tRf + L1.b2b)) && near(L1.pw[1], L1.dg[1]) && near(L1.yCavR, -(L1.tRf + L1.cavR)) && near(L1.yFC, L1.cavF), L1);
+  ok('預設 RF → 後殼、Digital＋PWR → 前蓋', L1.sinks.join() === 'rear,front,front', L1.sinks);
+  ok('FPGA（IC top、熱往前蓋）：在 Digital 板正面、凸台從前蓋內面往下長到 TIM', L1.fp.sink === 'front' && L1.fp.away === 1 && near(L1.fp.y0, L1.dg[1]) && near(L1.fp.pedH, L1.cavF - L1.fp.top), L1.fp);
+  ok('BF IC（Thermal Via、熱往後殼）：本體在 RF 板天線面那一側、熱穿過板子到後殼', L1.bf.sink === 'rear' && L1.bf.side === 'far' && L1.bf.away === 1, L1.bf);
+  ok('疊板分頁寫實際疊構與熱的去向；板子標籤寫疊在哪一層＋熱往哪一面',
+     /前蓋（上蓋）→ RF 板 → Digital 板＋PWR 板/.test(L1.stk) && /後殼 ← RF 板/.test(L1.stk) && /前蓋 ← Digital＋PWR 板/.test(L1.stk) &&
+     L1.tags.some(t => /RF 板最上層/.test(t) && /熱往後殼/.test(t)) && L1.tags.some(t => /Digital 板RF 板底下/.test(t) && /熱往前蓋/.test(t)), L1);
+  // Digital 的 DDR（IC top、熱往前蓋）放到跟 RF 重疊的那一段 → 凸台要穿過 RF 板
+  const L2 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, lay = D.P().lay, ov = Fr2Calc.inter(lay.rf, lay.dg), c = components.digital.find(x => x.Component === 'DDR'), zc = (ov.z0 + ov.z1) / 2 - lay.dg.z0;
+    c['Height(mm)'] = Math.round(((ov.x0 + ov.x1) / 2 - G.Btm) * 10) / 10;
+    layout3dFr2 = layout3dFr2 || {}; layout3dFr2.posW = Object.assign({}, layout3dFr2.posW, { [c._cid]: [zc - 60, zc - 20, zc + 20, zc + 60] });
+    recalc();
+    const L = D.LAY(), o = L.inst.filter(q => q.row.name === 'DDR'), w = document.getElementById('f3d-comp-warn').textContent, tip = D.tipHtml(o[0], 'comp');
+    return { cross: o.map(q => q.cross.join()), sink: o[0].sink, w, tip, asm: document.getElementById('f3d-a-ped-s').textContent };
+  });
+  ok('Digital 的元件往前蓋走、卻在 RF 板底下（重疊那一段）→ 凸台要穿過 RF 板：元件分頁、游標提示、假設 ④ 都提醒',
+     L2.sink === 'front' && L2.cross.every(x => x === 'rf') && /穿過另一片板子/.test(L2.w) && /DDR（穿過 RF）/.test(L2.w) && /要穿過 RF 板/.test(L2.tip) && /凸台穿過別的板子/.test(L2.asm), L2);
+  // 元件設定改走後殼 → 本體翻到 Digital 板背面、凸台從後殼長上來 → 不穿板
+  const L3 = await page.evaluate(() => {
+    const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, 'rear');
+    const D = RRU3DFR2.dbg, L = D.LAY(), o = L.inst.filter(q => q.row.name === 'DDR'), row = document.querySelector('#f3d-ctab .cr:not(.sub)[data-row="' + CSS.escape(o[0].row.key) + '"]');
+    return { sink: o[0].sink, away: o[0].away, y0: o[0].y0, dg0: L.boards.dg.y0, cross: o.map(q => q.cross.length), ovr: o[0].ovr, cls: row && row.className, sub: row && row.querySelector('.c-sub').textContent,
+      ped: o[0].pedH, rear: calcResults.rows.find(r => r.Component === 'DDR').Sink };
+  });
+  ok('改走後殼 → 計算算進後殼、3D 本體在 Digital 板背面、凸台從後殼長上來、不再穿板；元件分頁那一列標「改走」',
+     L3.rear === 'rear' && L3.sink === 'rear' && L3.away === -1 && near(L3.y0, L3.dg0) && L3.cross.every(n => n === 0) && L3.ped > 0 && L3.ovr && /ovr/.test(L3.cls) && /改走/.test(L3.sub), L3);
+  // RF 板背面的元件（IC top、熱往後殼）放到重疊那一段 → 凸台要穿過 Digital 板
+  const L4 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, lay = D.P().lay, ov = Fr2Calc.inter(lay.rf, lay.dg), c = components.rf.find(x => x.Component === 'UDC'), zc = (ov.z0 + ov.z1) / 2 - lay.rf.z0;
+    c.Board_Type = 'IC top'; c['Height(mm)'] = Math.round(((ov.x0 + ov.x1) / 2 - G.Btm) * 10) / 10;
+    layout3dFr2.posW = Object.assign({}, layout3dFr2.posW, { [c._cid]: [zc - 40, zc + 40] });
+    recalc();
+    const o = D.LAY().inst.filter(q => q.row.name === 'UDC');
+    return { sink: o[0].sink, away: o[0].away, cross: o.map(q => q.cross.join()), w: document.getElementById('f3d-comp-warn').textContent };
+  });
+  ok('RF 板背面的元件（熱往後殼）落在跟 Digital 重疊的那一段 → 凸台要穿過 Digital 板', L4.sink === 'rear' && L4.away === -1 && L4.cross.every(x => x === 'dg') && /UDC（穿過 Digital）/.test(L4.w), L4);
+  // 同一顆改走前蓋、放在天線陣列底下 → 凸台在掃描範圍（含塑膠窗）
+  const L5 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, lay = D.P().lay, i = components.rf.findIndex(x => x.Component === 'UDC'), c = components.rf[i], zc = (lay.arr.z0 + lay.arr.z1) / 2 - lay.rf.z0;
+    c['Height(mm)'] = Math.round(((lay.arr.x0 + lay.arr.x1) / 2 - G.Btm) * 10) / 10;
+    layout3dFr2.posW = Object.assign({}, layout3dFr2.posW, { [c._cid]: [zc - 40, zc + 40] });
+    fr2SinkSet('rf', i, 'front');
+    const o = D.LAY().inst.filter(q => q.row.name === 'UDC');
+    return { sink: o[0].sink, away: o[0].away, scan: o.map(q => q.scan), w: document.getElementById('f3d-comp-warn').textContent, tip: D.tipHtml(o[0], 'comp') };
+  });
+  ok('RF 元件改走前蓋、在天線陣列底下 → 本體在天線面、凸台在天線掃描範圍：提醒', L5.sink === 'front' && L5.away === 1 && L5.scan.every(Boolean) && /掃描範圍（含塑膠窗）：UDC/.test(L5.w) && /天線掃描範圍/.test(L5.tip), L5);
+  await page.evaluate(() => { const i = components.rf.findIndex(x => x.Component === 'UDC'); fr2SinkSet('rf', i, ''); });
+  // 參數控制台：三片板子都熱往後殼 → 前蓋沒有熱、3D 不長前蓋鰭片；Digital 的元件翻到背面、凸台從後殼長
+  const L6 = await page.evaluate(() => {
+    ['dg', 'pw'].forEach(k => { document.getElementById('fr2_' + k + '_sink').value = 'rear'; });
+    const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, '');
+    const D = RRU3DFR2.dbg, b = D.built(), L = D.LAY(), fp = L.inst.find(o => o.row.name === 'FPGA'), t = D.titles().find(x => x.userData.part === 'dg');
+    return { fQ: calcResults.fr2.front.Q, fFH: calcResults.fr2.front.FH, fins: b.frontFins, dg: L.boards.dg.sink, fp: { sink: fp.sink, away: fp.away, ped: fp.pedH }, title: t.userData.txt[0],
+      fin: document.getElementById('f3d-fin').textContent, grp: [...document.querySelectorAll('#f3d-ctab .cgrp')].map(x => x.textContent) };
+  });
+  ok('三片都熱往後殼 → 前蓋沒有熱、不長鰭片（3D 前蓋沒有鰭片、鰭片分頁寫「沒有熱往這一面」）', L6.fQ === 0 && L6.fFH === 0 && L6.fins === 0 && /沒有熱往這一面/.test(L6.fin), L6);
+  ok('Digital 板熱往後殼 → FPGA 翻到 Digital 板背面、凸台從後殼長上來；拆機攤開的標題「背面 · 朝後殼 · 元件（熱往後殼）朝上」；元件分頁分組標題跟著改',
+     L6.dg === 'rear' && L6.fp.sink === 'rear' && L6.fp.away === -1 && L6.fp.ped > 0 && /背面 · 朝後殼 · 元件（熱往後殼） 朝上/.test(L6.title) && L6.grp.some(g => /Digital 板 · 熱往後殼/.test(g)), L6);
+  await page.evaluate(() => { ['dg', 'pw'].forEach(k => { document.getElementById('fr2_' + k + '_sink').value = 'front'; }); recalc(); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');

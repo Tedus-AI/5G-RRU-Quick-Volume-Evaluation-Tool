@@ -8,7 +8,7 @@
  *   [B] 載入 band＝FR2 的專案 → 頻段標籤、FR2 參數區、FR1 專用欄位藏起來、計算走 FR2
  *   [C] 計算：兩面各自依自己的瓶頸設計（面積公式、瓶頸裕度＝0、兩面互不影響、整機高度、體積、重量）
  *   [D] 掃描角變大 → 塑膠窗變大、前蓋可用面積變少 → 前蓋鰭片變高；窗旁鰭片有斜切
- *   [E] 參數不合理 → 擋計算（未填、同一邊、前腔放不下 Digital 板）＋側欄紅框、點了跳過去
+ *   [E] 參數不合理 → 擋計算（未填、同一邊、後腔放不下 Digital／PWR 板）＋側欄紅框、點了跳過去
  *   [F] 存檔：FR2 專案寫 fr2_* 參數、不寫 band；FR1 專案不寫 fr2_*；rru_result 的 FR2 形狀
  *   [G] 複製專案帶 band、匯出 JSON 帶 band、匯入後回到 FR2
  *   [H] 切回分頁：AI-Thermal 改了頻段 → 沒有未存修改就重新載入、有就當場切換並保留修改
@@ -16,6 +16,8 @@
  *   [J] 還不支援 FR2 的頁面（敏感度、機構圖定位、PDF）顯示說明、不報錯；3D 頁改走 FR2 檢視器（細節在 fr2-3d.test.js）
  *   [K] 側欄 FR2 區：標籤一行、沒有截斷、輸入框對齊、文字對底色 ≥ 4.5:1
  *   [L] 詳細分析：前三名先列兩面各自的瓶頸、分析表標前蓋／後殼、溫升組成用自己那一面的散熱器溫度
+ *   [M] 熱往哪一面（使用者定義 2026-12）：參數控制台每片板子的熱往哪一面（預設 RF → 後殼、Digital＋PWR → 前蓋）、
+ *       元件設定「走哪一面」覆寫（layout3d_fr2.sink[_cid]，不寫進元件規格）、熱跟著走、沒有熱的一面不長鰭片、存檔還原、FR1 沒有這一欄、Excel
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -166,9 +168,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     return { b: calcResults.blocked, bad: calcResults.badGlobals, cls: el.className }; });
   ok('PWR 跟 Digital 同一邊 → 擋計算、下拉紅框', E2.b && E2.bad.some(x => x.key === 'fr2_pw_side' && /同一邊/.test(x.why)) && /sb-bad/.test(E2.cls), E2);
   await page.evaluate(() => { document.getElementById('fr2_pw_side').value = 'bottom'; recalc(); });
-  const E3 = await page.evaluate(() => { document.getElementById('fr2_cav_f').value = 11; recalc(); return { b: calcResults.blocked, bad: calcResults.badGlobals }; });
-  ok('前腔 11 < 板對板 10 ＋ Digital 板厚 1.6 → 擋計算', E3.b && E3.bad.some(x => x.key === 'fr2_cav_f' && /放不下 Digital 板/.test(x.why)), E3);
-  const E4 = await page.evaluate(() => { document.getElementById('L_pcb').value = ''; document.getElementById('H_filter').value = ''; document.getElementById('fr2_cav_f').value = 15; recalc();
+  const E3 = await page.evaluate(() => { document.getElementById('fr2_cav_r').value = 11; recalc(); return { b: calcResults.blocked, bad: calcResults.badGlobals }; });
+  ok('後腔 11 < 板對板 10 ＋ Digital 板厚 1.6 → 擋計算（Digital、PWR 板在後腔裡）', E3.b && E3.bad.some(x => x.key === 'fr2_cav_r' && /放不下 Digital／PWR 板/.test(x.why)), E3);
+  const E4 = await page.evaluate(() => { document.getElementById('L_pcb').value = ''; document.getElementById('H_filter').value = ''; document.getElementById('fr2_cav_r').value = 25; recalc();
     return { b: calcResults.blocked, bad: calcResults.badGlobals }; });
   ok('FR2 不檢查 FR1 專用的參數（PCB 長度、濾波器清空也照算）', !E4.b, E4);
   await page.evaluate(() => { document.getElementById('L_pcb').value = G.L_pcb || 320; document.getElementById('H_filter').value = 42; recalc(); });
@@ -298,6 +300,89 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('瓶頸卡片寫「…依這顆設計」', L.cards.slice(0, 2).every(c => /依這顆設計/.test(c.foot)), L.cards.map(c => c.foot));
   ok('分析表每列標前蓋／後殼', L.tags.length > 0 && L.tags.every(t => t === '前蓋' || t === '後殼'), L.tags);
   ok('溫升組成：散熱器段＝自己那一面的溫度、各段加總＝判定溫度 − 環溫', near(L.hsk, L.want) && near(L.sum, L.tRef - L.tAmb, 1e-9), L);
+
+  console.log('\n[M] 熱往哪一面：板子的設定＋元件覆寫');
+  await page.evaluate(async () => { await cloudLoadOne('F2'); const c = components.digital.find(x => x.Component === 'CPU (FPGA)'); c['Power(W)'] = 120; recalc(); switchTab(0); });
+  const M1 = await page.evaluate(() => ({ v: ['rf', 'dg', 'pw'].map(k => document.getElementById('fr2_' + k + '_sink').value), g: [G.fr2_rf_sink, G.fr2_dg_sink, G.fr2_pw_sink],
+    order: document.getElementById('fr2-order').textContent, banner: document.getElementById('band-banner').textContent }));
+  ok('預設：RF → 後殼、Digital＋PWR → 前蓋（參數控制台三個下拉、G）', M1.v.join() === 'rear,front,front' && M1.g.join() === 'rear,front,front', M1);
+  ok('疊的順序＝實際疊構：前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼（下方 heatsink）', /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼（下方 heatsink）/.test(M1.order), M1.order);
+  ok('FR2 說明橫幅寫出目前熱的去向', /RF → 後殼、Digital＋PWR → 前蓋/.test(M1.banner), M1.banner);
+  const tot = () => page.evaluate(() => { const R = calcResults, q = k => R.fr2[k].Q, all = R.rows.filter(r => r.Total_W > 0).reduce((s, r) => s + r.Total_W, 0),
+    w = src => R.rows.filter(r => r._src === src && r.Total_W > 0).reduce((s, r) => s + r.Total_W, 0);
+    return { qr: q('rear'), qf: q('front'), all, rf: w('RF'), dg: w('DIGITAL'), pw: w('PWR'), FHf: R.fr2.front.FH, FHr: R.fr2.rear.FH, H: R.RRU_Height, hs: R.fr2.heights,
+      res: document.getElementById('fr2-res').textContent, dgS: [...new Set(R.rows.filter(r => r._src === 'DIGITAL').map(r => r.Sink))], blocked: R.blocked }; });
+  const M0 = await tot();
+  await page.evaluate(() => { document.getElementById('fr2_dg_sink').value = 'rear'; recalc(); });
+  const M2 = await tot();
+  ok('Digital 板改熱往後殼 → Digital 每列走後殼；後殼熱負載＝RF＋Digital、前蓋只剩 PWR', M2.dgS.join() === 'rear' && near(M2.qr, M2.rf + M2.dg) && near(M2.qf, M2.pw), M2);
+  ok('總熱量不變（只換去向）', near(M2.qr + M2.qf, M0.qr + M0.qf) && near(M2.qr + M2.qf, M2.all), { M0, M2 });
+  ok('結果卡的標題寫出哪幾片板子：後殼（RF＋Digital）、前蓋（PWR）', /後殼（RF＋Digital）/.test(M2.res) && /前蓋（PWR）/.test(M2.res), M2.res);
+  ok('後殼鰭片變高、前蓋鰭片變矮', M2.FHr > M0.FHr && M2.FHf < M0.FHf, { M0: [M0.FHr, M0.FHf], M2: [M2.FHr, M2.FHf] });
+  await page.evaluate(() => { document.getElementById('fr2_pw_sink').value = 'rear'; recalc(); });
+  const M3 = await tot();
+  ok('三片都熱往後殼 → 前蓋沒有熱、不長鰭片（結果卡寫「沒有熱往這一面 → 不長鰭片」）', M3.qf === 0 && M3.FHf === 0 && /沒有熱往這一面/.test(M3.res) && !M3.blocked, M3);
+  ok('整機高 ＝ 後鰭片 ＋ 基板 ＋ 後腔 ＋ RF 板 ＋ max(前腔＋前蓋, 天線罩)（前蓋沒有鰭片）',
+     near(M3.H, M3.hs.finR + M3.hs.base + M3.hs.cavR + M3.hs.rf + Math.max(M3.hs.cavF + M3.hs.fc, M3.hs.rad)), M3.hs);
+  const M3r = await page.evaluate(() => rruDesignResult(G, components));
+  ok('rru_result 帶 board_sink、前蓋 heat_W 0', M3r.board_sink && M3r.board_sink.dg === 'rear' && M3r.board_sink.pw === 'rear' && M3r.front.heat_W === 0, M3r);
+  await page.evaluate(() => { ['dg', 'pw'].forEach(k => { document.getElementById('fr2_' + k + '_sink').value = 'front'; }); recalc(); switchTab(0); });
+  // 元件覆寫：RF 板上一顆發熱、非 BF IC 的元件改走前蓋
+  const M4 = await page.evaluate(() => {
+    const i = components.rf.findIndex(c => c._cid && _num(c.Qty) * _num(c['Power(W)']) > 0 && !Fr2Calc.isBfic(c)), c = components.rf[i];
+    const before = JSON.stringify(c), W = _num(c.Qty) * _num(c['Power(W)']), q0 = [calcResults.fr2.rear.Q, calcResults.fr2.front.Q];
+    const tr = document.querySelectorAll('#subtab0 .comp-table tbody tr')[i], sel = tr.querySelector('td[data-col="Fr2Sink"] select');
+    const opts = [...sel.options].map(o => o.value + ':' + o.textContent);
+    sel.value = 'front'; sel.dispatchEvent(new Event('change', { bubbles: true }));
+    const tr2 = document.querySelectorAll('#subtab0 .comp-table tbody tr')[i], r = calcResults.rows.find(x => x._cid === c._cid);
+    return { name: c.Component, cid: c._cid, opts, W, q0, q1: [calcResults.fr2.rear.Q, calcResults.fr2.front.Q], sink: r.Sink, ovr: r.SinkOvr, store: layout3dFr2 && layout3dFr2.sink,
+      cls: tr2.className, val: tr2.querySelector('td[data-col="Fr2Sink"] select').value, note: tr2.querySelector('.fr2-sink-note') && tr2.querySelector('.fr2-sink-note').textContent,
+      same: JSON.stringify(components.rf[i]) === before, others: calcResults.rows.filter(x => x._src === 'RF' && x._cid !== c._cid).every(x => x.Sink === 'rear'), dirty: projectIsDirty(),
+      th: [...document.querySelectorAll('#subtab0 .comp-table thead th')].map(t => t.dataset.col || '').join(',') };
+  });
+  ok('FR2 元件表多一欄「走哪一面」（導熱方式後面）：跟著板子（後殼）／前蓋（上蓋）／後殼（下方）',
+     /Board_Type,Fr2Sink,/.test(M4.th) && M4.opts.join('|') === ':跟著板子（後殼）|front:前蓋（上蓋）|rear:後殼（下方）', M4);
+  ok('改走前蓋 → 存在 layout3d_fr2.sink[_cid]、不寫進元件規格（元件物件一個 key 都沒變）', M4.store && M4.store[M4.cid] === 'front' && M4.same, M4);
+  ok('這顆的熱算進前蓋（後殼少、前蓋多同樣的瓦數）；同一片板子的其他元件照舊走後殼',
+     M4.sink === 'front' && M4.ovr && near(M4.q0[0] - M4.q1[0], M4.W) && near(M4.q1[1] - M4.q0[1], M4.W) && M4.others, M4);
+  ok('改過的列上色（fr2-sink-ovr）、下拉顯示前蓋、底下寫「改走前蓋」', /fr2-sink-ovr/.test(M4.cls) && M4.val === 'front' && /改走前蓋/.test(M4.note || ''), M4);
+  ok('算未存修改', M4.dirty);
+  const M4b = await page.evaluate(() => {
+    const ctx = document.createElement('canvas').getContext('2d');
+    return [...document.querySelectorAll('#subtab0 td[data-col="Fr2Sink"] select')].map(el => { const cs = getComputedStyle(el); ctx.font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+      const w = Math.max(...[...el.options].map(o => ctx.measureText(o.textContent).width)); return { w: Math.round(w), box: el.clientWidth }; });
+  });
+  ok('「走哪一面」下拉放得下最長的選項文字（不截斷）', M4b.length > 0 && M4b.every(x => x.w + 28 <= x.box), M4b);
+  const M5 = await page.evaluate(() => { switchTab(1); const t = [...document.querySelectorAll('#tab1-table .an-sink.is-ovr')].map(x => x.textContent); switchTab(0); return t; });
+  ok('詳細分析：改走的那一列標「前蓋*」', M5.length >= 1 && M5.every(t => t === '前蓋*'), M5);
+  // 存檔 → 重新載入：覆寫還在
+  await page.evaluate(async () => { window.__writes = []; document.getElementById('fr2_dg_sink').value = 'rear'; recalc(); await cloudSaveProject(); });
+  const M6 = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2').pop(); return w && w.f; });
+  ok('存檔：global_params 寫 fr2_dg_sink＝rear、layout3d_fr2.sink 寫進去、元件不多任何 key',
+     M6 && M6.global_params.fr2_dg_sink === 'rear' && M6.global_params.fr2_rf_sink === 'rear' && M6.layout3d_fr2 && M6.layout3d_fr2.sink && M6.layout3d_fr2.sink[M4.cid] === 'front' &&
+     !M6.rf_data.some(c => Object.keys(c).some(k => /sink/i.test(k))), M6 && { gp: M6.global_params.fr2_dg_sink, l3: M6.layout3d_fr2 });
+  await page.evaluate(async () => { await cloudLoadOne('F1'); await cloudLoadOne('F2'); switchTab(0); });
+  const M7 = await page.evaluate(cid => { const r = calcResults.rows.find(x => x._cid === cid), i = components.rf.findIndex(c => c._cid === cid);
+    const tr = document.querySelectorAll('#subtab0 .comp-table tbody tr')[i];
+    return { sink: r && r.Sink, dg: document.getElementById('fr2_dg_sink').value, val: tr.querySelector('td[data-col="Fr2Sink"] select').value, dirty: projectIsDirty() }; }, M4.cid);
+  ok('重新載入：覆寫與板子設定都還原、不算未存修改', M7.sink === 'front' && M7.dg === 'rear' && M7.val === 'front' && !M7.dirty, M7);
+  // Excel：FR2 多一欄「走哪一面散熱器（FR2）」
+  const M8 = await page.evaluate(() => {
+    window.XLSX = { utils: { book_new: () => ({ s: [] }), aoa_to_sheet: d => ({ d }), book_append_sheet: (wb, ws, n) => wb.s.push({ n, d: ws.d }) }, writeFile: wb => { window.__xl = wb; } };
+    exportCompExcel('rf'); const d = window.__xl.s[0].d, h = d[0], j = h.indexOf('走哪一面散熱器（FR2）');
+    return { h, col: j >= 0 ? d.slice(1, -1).map(r => r[j]) : null };
+  });
+  ok('元件 Excel：導熱方式後面多一欄「走哪一面散熱器（FR2）」，改走的那一顆寫「元件設定改走」', M8.col && M8.h[M8.h.indexOf('導熱方式') + 1] === '走哪一面散熱器（FR2）' &&
+     M8.col.some(v => /前蓋（上蓋）（元件設定改走）/.test(v)) && M8.col.some(v => /後殼（下方 heatsink）（跟著板子）/.test(v)), M8);
+  // 改回「跟著板子」→ 刪 key
+  const M9 = await page.evaluate(cid => { const i = components.rf.findIndex(c => c._cid === cid), tr = document.querySelectorAll('#subtab0 .comp-table tbody tr')[i], sel = tr.querySelector('td[data-col="Fr2Sink"] select');
+    sel.value = ''; sel.dispatchEvent(new Event('change', { bubbles: true })); const r = calcResults.rows.find(x => x._cid === cid);
+    return { sink: r.Sink, ovr: r.SinkOvr, store: layout3dFr2 ? (layout3dFr2.sink || null) : null, cls: document.querySelectorAll('#subtab0 .comp-table tbody tr')[i].className }; }, M4.cid);
+  ok('改回「跟著板子」→ layout3d_fr2.sink 刪掉、跟著 RF 板走後殼、列不再上色', M9.sink === 'rear' && !M9.ovr && !(M9.store && M9.store[M4.cid]) && !/fr2-sink-ovr/.test(M9.cls), M9);
+  await page.evaluate(async () => { await cloudLoadOne('F1'); switchTab(0); });
+  const M10 = await page.evaluate(() => { window.__xl = null; exportCompExcel('rf');
+    return { th: document.querySelectorAll('.comp-table th[data-col="Fr2Sink"]').length, xl: window.__xl.s[0].d[0].includes('走哪一面散熱器（FR2）') }; });
+  ok('FR1 專案：元件表沒有「走哪一面」、Excel 也沒有那一欄', M10.th === 0 && !M10.xl, M10);
 
   ok('沒有 JS 錯誤', !errors.length, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR1／FR2 分路：' + pass + ' 通過，' + fail + ' 失敗');

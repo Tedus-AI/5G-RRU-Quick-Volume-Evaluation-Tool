@@ -1,17 +1,21 @@
 /* fr2Calc.js — FR2（毫米波）疊板＋雙面散熱的幾何核心（純函式，畫面、計算與測試共用）
  *
  * FR2 的整機跟 FR1 完全不同：沒有腔體濾波器；RF 板與 Digital 板拆開、用板對板連接器接起來（上下疊板，
- * 兩片只在連接器附近重疊）；PWR 是另一片小板。散熱分兩面（使用者的參考案）：
- *   後殼（RF 板背面）：RF 的熱，內部帶熱管把熱攤到整個後殼的鰭片 → 模型把後殼視為均溫（同 FR1 的單一散熱器）。
- *   前蓋（天線面）：Digital＋PWR 的熱；天線陣列前方、掃描角範圍內不可以有金屬 → 那一塊是塑膠天線罩（塑膠窗），
- *                  窗旁邊的鰭片照掃描角自動斜切（高度上限＝離陣列的距離 ÷ tan(掃描角)），斜切後的面積照樣算進去。
+ * 兩片只在連接器附近重疊）；PWR 是另一片小板。兩面散熱：
+ *   前蓋＝上蓋（天線面那一側）：天線陣列前方、掃描角範圍內不可以有金屬 → 那一塊是塑膠天線罩（塑膠窗），
+ *         窗旁邊的鰭片照掃描角自動斜切（高度上限＝離陣列的距離 ÷ tan(掃描角)），斜切後的面積照樣算進去。
+ *   後殼＝下方 heatsink（最大的那一件）：內部帶熱管把熱攤到整個後殼的鰭片 → 模型把後殼視為均溫（同 FR1 的單一散熱器）。
  *   兩面之間不互相傳熱（各自一顆散熱器）。
+ *   每片板子的熱往哪一面（fr2_rf_sink／fr2_dg_sink／fr2_pw_sink，boardSink）由參數控制台設定，預設 RF → 後殼、
+ *   Digital＋PWR → 前蓋（使用者的實際疊構，2026-12）；個別元件可以在 5G-RRU 的元件設定改走另一面（layout3d_fr2.sink）。
+ *   哪一面有熱進來，那一面才長鰭片。
  *
  * 座標（mm）：x＝沿整機長度、0 在 I/O 端（吊掛時的下方）；z＝沿寬度、0 在左邊（從天線面看、I/O 端朝下）；
- *   y＝厚度方向、0 在 RF 板的天線面（天線陣列所在的平面），往前（天線面）為正。
- * 疊構（由後往前）：後鰭片 → 後殼基板 t_base → 後腔 cav_r → RF 板 t_rf → [y=0 天線面] → 前腔 cav_f
- *   （Digital 板在 y = b2b 處、元件頂到前蓋）→ 前蓋 fc_t（外表面 h0 = cav_f + fc_t）→ 前鰭片；
- *   塑膠窗：天線罩內面在 y = rad_gap、厚 rad_t。
+ *   y＝厚度方向、0 在 RF 板的天線面（天線陣列所在的平面），往前蓋（天線面）為正。
+ * 疊構（由下往上＝由後往前；使用者的實際疊構，2026-12）：
+ *   後鰭片 → 後殼基板 t_base → 後腔 cav_r（Digital 板與 PWR 板在這一層、同一水平：板子正面在 RF 板背面往下 b2b 處）
+ *   → RF 板 t_rf（跟 Digital 板邊重疊 fr2_ov，板對板連接器在重疊那一段）→ [y=0 天線面] → 前腔 cav_f
+ *   → 前蓋 fc_t（外表面 h0 = cav_f + fc_t）→ 前鰭片；塑膠窗：天線罩內面在 y = rad_gap、厚 rad_t。
  * 掃描角：水平（方位）沿寬度 z、垂直（仰角）沿長度 x。陣列外一點離陣列 (dx, dz)，金屬可以到的高度
  *   y < max(dz / tan(θaz), dx / tan(θel))（θ ＝ 掃描角 ＋ 角度餘裕）；塑膠窗 ＝ 陣列四周各外擴 h0·tanθ。
  */
@@ -22,6 +26,13 @@
   var SIDE_LABEL = { left: '左', right: '右', top: '上（遠離 I/O 端）', bottom: '下（I/O 端）' };
   var FH_MAX = 400;          // 前蓋鰭片高的搜尋上限（mm）；面積到這裡還不夠 → 做不出來
   var STEP = 1;              // 前蓋鰭片沿長度的取樣間距（mm）
+  // 每片板子的熱往哪一面（板子的熱源朝向）：'front'＝前蓋（上蓋）、'rear'＝後殼（下方 heatsink）
+  var SINKS = ['front', 'rear'];
+  var BOARD_SINK_DEF = { rf: 'rear', dg: 'front', pw: 'front' };
+  var BOARD_KEY = { rf: 'fr2_rf_sink', dg: 'fr2_dg_sink', pw: 'fr2_pw_sink' };
+  function boardSink(p, b) { var v = p && p[BOARD_KEY[b]]; return SINKS.indexOf(v) >= 0 ? v : BOARD_SINK_DEF[b]; }
+  var CAT_BOARD = { rf: 'rf', digital: 'dg', pwr: 'pw' };
+  function boardOfCat(cat) { return CAT_BOARD[String(cat || '').toLowerCase()] || 'rf'; }
 
   function num(v) { var n = parseFloat(v); return isFinite(n) ? n : NaN; }
   function rect(x0, x1, z0, z1) { return { x0: x0, x1: x1, z0: z0, z1: z1 }; }
@@ -56,21 +67,24 @@
     return dgSide === 'left' ? 'start' : 'end';
   }
 
-  /* 整機排列＋疊構檢查。p＝參數（global_params 的 fr2_* 與 Top/Btm/Left/Right），t＝{rf, dg}＝RF／Digital 板厚。
-     回傳 { err:[{key, why}], warn:[文字], rf, dg, pw, arr, win, L, W, Lb, Wb, A_win, h0, tanAz, tanEl, … }
+  /* 整機排列＋疊構檢查。p＝參數（global_params 的 fr2_* 與 Top/Btm/Left/Right），t＝{rf, dg, pw}＝三片板厚。
+     回傳 { err:[{key, why}], warn:[文字], rf, dg, pw, arr, win, keep, L, W, Lb, Wb, A_win, h0, tanAz, tanEl, sinks, ys, … }
+     ys＝厚度方向的位置（y，見檔頭）：{ rf:[y0,y1], dg:[y0,y1], pw:[y0,y1], rearIn（後殼基板內面）, frontIn（前蓋內面） }
      err 有東西＝參數不合理（擋計算，同參數控制台的其他檢查）；warn＝只提醒。座標已換成外殼座標（含防水邊距）。 */
   function layout(p, t) {
     var err = [], warn = [];
     var g = function (k) { return num(p[k]); };
     var Lrf = g('fr2_rf_L'), Wrf = g('fr2_rf_W'), Ldg = g('fr2_dg_L'), Wdg = g('fr2_dg_W'), Lpw = g('fr2_pw_L'), Wpw = g('fr2_pw_W');
     var ov = g('fr2_ov'), dgSide = String(p.fr2_dg_side || ''), pwSide = String(p.fr2_pw_side || '');
-    var b2b = g('fr2_b2b'), cavF = g('fr2_cav_f'), fcT = g('fr2_fc_t');
+    var b2b = g('fr2_b2b'), cavF = g('fr2_cav_f'), fcT = g('fr2_fc_t'), cavR = g('fr2_cav_r');
     var antL = g('fr2_ant_L'), antW = g('fr2_ant_W'), antDx = g('fr2_ant_dx') || 0, antDz = g('fr2_ant_dz') || 0;
     var az = g('fr2_scan_az'), el = g('fr2_scan_el'), mg = g('fr2_scan_mg') || 0;
     var radGap = g('fr2_rad_gap'), radT = g('fr2_rad_t');
     var top = g('Top') || 0, btm = g('Btm') || 0, left = g('Left') || 0, right = g('Right') || 0;
-    var tRf = num(t && t.rf), tDg = num(t && t.dg);
-    var out = { err: err, warn: warn };
+    var tRf = num(t && t.rf), tDg = num(t && t.dg), tPw = num(t && t.pw);
+    if (!(tDg > 0)) tDg = tRf; if (!(tPw > 0)) tPw = tRf;
+    var sinks = { rf: boardSink(p, 'rf'), dg: boardSink(p, 'dg'), pw: boardSink(p, 'pw') };
+    var out = { err: err, warn: warn, sinks: sinks };
 
     if (SIDES.indexOf(dgSide) < 0) err.push({ key: 'fr2_dg_side', why: '請選 Digital 板往 RF 板的哪一邊伸出' });
     if (SIDES.indexOf(pwSide) < 0) err.push({ key: 'fr2_pw_side', why: '請選 PWR 板貼在 RF 板的哪一邊' });
@@ -94,8 +108,10 @@
     // 疊構
     if (!(b2b >= 0)) err.push({ key: 'fr2_b2b', why: '須 ≥ 0' });
     if (!(radGap >= 0)) err.push({ key: 'fr2_rad_gap', why: '須 ≥ 0' });
-    if (b2b >= 0 && cavF > 0 && tDg > 0 && cavF < b2b + tDg)
-      err.push({ key: 'fr2_cav_f', why: '前腔深度 ' + cavF + ' mm 放不下 Digital 板：板對板高度 ' + b2b + ' ＋ Digital 板厚 ' + tDg + ' ＝ ' + round(b2b + tDg, 2) + ' mm' });
+    // Digital、PWR 板在後腔裡（RF 板背面往下 b2b）：後腔要放得下「板對板高度＋板厚」
+    var tLow = Math.max(tDg > 0 ? tDg : 0, tPw > 0 ? tPw : 0);
+    if (b2b >= 0 && cavR > 0 && tLow > 0 && cavR < b2b + tLow)
+      err.push({ key: 'fr2_cav_r', why: '後腔深度 ' + cavR + ' mm 放不下 Digital／PWR 板：板對板高度 ' + b2b + ' ＋ 板厚 ' + round(tLow, 2) + ' ＝ ' + round(b2b + tLow, 2) + ' mm' });
     // 掃描角（＋餘裕）不可到 90°
     [['fr2_scan_az', az], ['fr2_scan_el', el]].forEach(function (a) {
       if (!(a[1] >= 0)) err.push({ key: a[0], why: '須 ≥ 0' });
@@ -114,17 +130,25 @@
     out.housing = rect(0, L, 0, W);
     out.L = L; out.W = W; out.Lb = Lb; out.Wb = Wb; out.h0 = h0;
     out.tanAz = tanAz; out.tanEl = tanEl; out.cavF = cavF; out.fcT = fcT; out.radGap = radGap; out.radT = radT; out.b2b = b2b;
-    out.dgAlign = 'center'; out.pwAlign = pwrAlign(pwSide, dgSide);
+    out.dgAlign = 'center'; out.pwAlign = pwrAlign(pwSide, dgSide); out.cavR = cavR;
+    // 厚度方向（y）：RF 板天線面 y=0；Digital、PWR 板正面（朝前蓋那一面）同一水平，在 RF 板背面往下 b2b
+    var yLow = -(tRf + b2b);
+    out.ys = { rf: [-tRf, 0], dg: [yLow - tDg, yLow], pw: [yLow - tPw, yLow], rearIn: -(tRf + cavR), frontIn: cavF };
     // 塑膠窗：陣列四周各外擴 h0·tanθ（前蓋外表面那一層的掃描範圍），超出外殼的部分裁掉
     var winFull = expand(out.arr, h0 * tanEl, h0 * tanAz);
     out.winFull = winFull;
     out.win = inter(winFull, out.housing);
     out.A_win = area(out.win);
     if (!inside(winFull, out.housing, 0.01)) warn.push('塑膠窗（天線陣列四周各外擴 ' + round(h0 * tanEl, 1) + '／' + round(h0 * tanAz, 1) + ' mm）超出外殼，已裁到外殼邊：該邊的金屬外殼也在掃描範圍內');
-    // 前腔裡的板子（含元件，最高到前腔頂 cav_f）不可以伸進掃描範圍
+    // 天線掃描範圍在前腔裡的那一段（前腔頂最寬）：熱往前蓋的元件，凸台從前蓋往下長，不可以落在這裡
+    //（塑膠窗比它大：窗裡前蓋根本沒有金屬）。逐顆的檢查在 3D（要知道元件的橫向位置）；這裡只看整片板子
     var keep = expand(out.arr, cavF * tanEl, cavF * tanAz);
-    [['Digital', out.dg], ['PWR', out.pw]].forEach(function (b) {
-      if (inter(b[1], keep)) warn.push(b[0] + ' 板（含元件，最高到前腔頂 ' + cavF + ' mm）伸進天線掃描範圍：板邊離天線陣列至少要 ' + round(cavF * tanEl, 1) + ' mm（垂直方向）／' + round(cavF * tanAz, 1) + ' mm（水平方向）');
+    out.keep = keep;
+    if (sinks.rf === 'front')
+      warn.push('RF 板的熱往前蓋：天線陣列四周（掃描範圍內）前蓋是塑膠窗、不能有凸台 → 陣列底下的元件（BF IC）接不到前蓋；請確認 RF 板的熱源朝向');
+    [['dg', 'Digital'], ['pw', 'PWR']].forEach(function (b) {
+      if (sinks[b[0]] === 'front' && inter(out[b[0]], keep))
+        warn.push(b[1] + ' 板的熱往前蓋，但有一部分在天線掃描範圍裡（離天線陣列不到 ' + round(cavF * tanEl, 1) + ' mm（垂直方向）／' + round(cavF * tanAz, 1) + ' mm（水平方向））：落在那一段的元件凸台會擋到天線');
     });
     return out;
   }
@@ -281,6 +305,7 @@
 
   var api = {
     SIDES: SIDES, SIDE_LABEL: SIDE_LABEL, FH_MAX: FH_MAX,
+    SINKS: SINKS, BOARD_SINK_DEF: BOARD_SINK_DEF, BOARD_KEY: BOARD_KEY, boardSink: boardSink, boardOfCat: boardOfCat,
     rect: rect, area: area, inter: inter, expand: expand, inside: inside,
     placeBoard: placeBoard, pwrAlign: pwrAlign, layout: layout,
     finCenters: finCenters, capAt: capAt, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert,
