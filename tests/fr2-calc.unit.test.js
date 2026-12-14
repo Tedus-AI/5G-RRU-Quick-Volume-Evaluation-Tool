@@ -10,6 +10,9 @@
  *   [F] BF IC：認得類型／名稱、跟著天線陣列排成格子（單元間距最接近正方形、子陣列方向）、左右兩組＋分隔牆、
  *       奇數／最後一列不滿不分組、手動指定排法、本體比子陣列大的提醒、最上面那一列
  *   [G] capAt：前蓋鰭片的高度上限（3D 斜切外形用）＝ frontCaps 的取樣
+ *   [I] 排列通吃：座標（左下角離 RF 板左下角）、連接器（RF 中線、重疊的那一條邊／平對接跨在中間）、PWR 貼著 Digital（besideRect）／自由位置／合板、
+ *       平對接（同一層、對齊一面、不重疊）、快速擺法（dgPreset）、舊資料（沒有座標）轉換後結果一樣
+ *   [J] 整機架構（fr2_arch）：雙面／單面散熱 × 疊板／平對接；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -188,6 +191,78 @@ console.log('\n[G] capAt（3D 斜切外形）');
   const x = L.win.x0 - 3, z = (L.arr.z0 + L.arr.z1) / 2, want = (L.arr.x0 - x) / L.tanEl - L.h0;
   ok('窗外（沿長度離陣列 dx）→ dx/tan(仰角) − h0', near(F.capAt(L, x, z), Math.max(want, 0)), { got: F.capAt(L, x, z), want });
   ok('掃描角 0 → 陣列外是 Infinity', F.capAt(F.layout(P({ fr2_scan_az: 0, fr2_scan_el: 0, fr2_scan_mg: 0 }), T), 1, 1) === Infinity);
+}
+
+console.log('\n[I] 排列通吃（使用者定義 2026-12）：座標、PWR 分板／合板、平對接、連接器');
+{
+  // 使用者的實際擺法（CAD 圖）：RF 353×161；Digital 384×204.5 往下多 40、往左；PWR 34×148 在 Digital 右邊 2.5 mm、下緣對齊
+  const U = Object.assign({}, BASE, { fr2_rf_L: 353, fr2_rf_W: 161, fr2_dg_L: 384, fr2_dg_W: 204.5, fr2_pw_L: 34, fr2_pw_W: 148,
+    fr2_dg_x: -40, fr2_dg_z: -179.5, fr2_pw_mode: 'beside', fr2_pw_by: 'right', fr2_pw_gap: 2.5, fr2_pw_edge: 'start', fr2_pw_off: 0, fr2_b2b: 7.3, fr2_cav_r: 21.6, fr2_ant_L: 100, fr2_ant_W: 100 });
+  const L = F.layout(U, T);
+  ok('座標擺法：沒有錯誤、PWR＝Digital 右邊 2.5、下緣對齊（相對 RF 板 x −40、z 27.5）', !L.err.length && L.pos.pw.x === -40 && L.pos.pw.z === 27.5 && L.raw.pw.x0 === -40, { err: L.err, pos: L.pos });
+  ok('座標擺法：舊的快速擺法沒有參與（legacy false）', L.legacy === false);
+  const c = L.conn;
+  ok('連接器在 RF 板左邊（跟 Digital 重疊的那一條）、RF 中線上；橫跨方向在重疊那一條正中間', c.edge === 'left' && c.onMid && near((c.x0 + c.x1) / 2 - L.rf.x0, 176.5) && near((c.z0 + c.z1) / 2, L.rf.z0 + 12.5) && c.across === 25, c);
+  ok('連接器夾在 RF 背面與 Digital 正面之間（y：−2 − 7.3 ～ −2）', near(c.y0, -9.3) && near(c.y1, -2) && near(L.ys.dg[1], -9.3), { c, ys: L.ys });
+  ok('連接器大小（示意）：長＝min(重疊長 ÷ 2, 60)、寬＝min(重疊寬 × 0.6, 8)', near(c.x1 - c.x0, 60) && near(c.z1 - c.z0, 8));
+  // 中線不在重疊範圍裡 → 夾進來
+  const C2 = F.connector(F.rect(0, 300, 0, 200), F.rect(250, 400, 50, 150));
+  ok('Digital 只跟 RF 上端重疊 → 中線（z 100）在範圍裡、沿 x 的位置照重疊邊', C2.edge === 'top' && near((C2.z0 + C2.z1) / 2, 100) && C2.onMid, C2);
+  const C3 = F.connector(F.rect(0, 300, 0, 200), F.rect(200, 320, -50, 20));
+  ok('跨過 RF 板的角（上、左兩邊都重疊）→ 取沿邊比較長的那一條（左邊 100 > 上邊 20）；中線（x 150）不在範圍 → 夾進 200～300', C3.edge === 'left' && !C3.onMid && near(C3.x0, 200) && C3.z1 <= 20 + 1e-9, C3);
+  ok('沒有重疊 → null', F.connector(F.rect(0, 10, 0, 10), F.rect(20, 30, 0, 10)) === null);
+  // PWR 貼著 Digital：四邊＋對齊＋偏移
+  const dg = F.rect(0, 100, 0, 50);
+  ok('besideRect：右邊、下緣對齊', JSON.stringify(F.besideRect(dg, 20, 30, 'right', 2, 'start', 0)) === JSON.stringify(F.rect(0, 20, 52, 82)));
+  ok('besideRect：左邊、上緣對齊、偏移 +3', JSON.stringify(F.besideRect(dg, 20, 30, 'left', 2, 'end', 3)) === JSON.stringify(F.rect(83, 103, -32, -2)));
+  ok('besideRect：下方、左緣對齊；上方、置中', JSON.stringify(F.besideRect(dg, 20, 30, 'bottom', 1, 'start', 0)) === JSON.stringify(F.rect(-21, -1, 0, 30)) &&
+     JSON.stringify(F.besideRect(dg, 20, 30, 'top', 0, 'center', 0)) === JSON.stringify(F.rect(100, 120, 10, 40)));
+  ok('PWR 分板・貼著 Digital：沒選邊 → err fr2_pw_by；間隔 < 0 → err fr2_pw_gap', F.layout(Object.assign({}, U, { fr2_pw_by: '' }), T).err.some(e => e.key === 'fr2_pw_by') &&
+     F.layout(Object.assign({}, U, { fr2_pw_gap: -1 }), T).err.some(e => e.key === 'fr2_pw_gap'));
+  const Fr = F.layout(Object.assign({}, U, { fr2_pw_mode: 'free', fr2_pw_x: 0, fr2_pw_z: -100 }), T);
+  ok('PWR 自由位置跟 Digital 重疊 → err（寫出重疊多少，key fr2_pw_x）、小圖用的 raw 照樣有', Fr.err.some(e => e.key === 'fr2_pw_x' && /重疊 34 × 125 mm/.test(e.why)) && Fr.raw && Fr.raw.pw.x0 === 0, Fr.err);
+  // 合板
+  const M = F.layout(Object.assign({}, U, { fr2_pw_mode: 'merged', fr2_pw_L: '', fr2_pw_W: '' }), T);
+  ok('合板：沒有 PWR 板（pw／ys.pw＝null）、PWR 板尺寸沒填也照算、外殼只看 RF＋Digital', !M.err.length && M.pw === null && M.ys.pw === null && M.merged && near(M.Lb, 393) && near(M.Wb, 340.5), { err: M.err, Lb: M.Lb, Wb: M.Wb });
+  ok('合板：PWR 的元件在 Digital 板上、熱跟著 Digital（boardOfCat／sinks）', F.boardOfCat('pwr', { fr2_pw_mode: 'merged' }) === 'dg' && F.boardOfCat('pwr', {}) === 'pw' && M.sinks.pw === M.sinks.dg);
+  ok('沒有 fr2_pw_mode（舊資料）＝自由位置', F.pwMode({}) === 'free' && F.pwMode({ fr2_pw_mode: 'x' }) === 'free' && F.stackOf({}) === 'stack' && F.flatFace({}) === 'rear');
+  // 平對接
+  const Fl = Object.assign({}, U, { fr2_arch: 'dual-flat', fr2_flat_face: 'rear', fr2_dg_x: 0, fr2_dg_z: -206.5, fr2_pw_by: 'bottom', fr2_pw_gap: 2 });
+  const T2 = { rf: 2, dg: 2.4, pw: 1.6 }, FL = F.layout(Fl, T2);
+  ok('平對接（背面對齊）：沒有錯誤；三片背面都在 RF 背面（y −2），厚的那片正面高出天線面', !FL.err.length && near(FL.ys.dg[0], -2) && near(FL.ys.pw[0], -2) && near(FL.ys.dg[1], 0.4), { err: FL.err, ys: FL.ys });
+  ok('平對接的連接器：跨在兩片之間（RF 左邊）、兩邊各吃進 6 mm、RF 中線上、背面往外凸 7.3', FL.conn.flat && FL.conn.edge === 'left' && FL.conn.gap === 2 && FL.conn.onMid &&
+     near(FL.conn.z1 - FL.conn.z0, 2 + 12) && near(FL.conn.y1, -2) && near(FL.conn.y0, -9.3), FL.conn);
+  const FF = F.layout(Object.assign({}, Fl, { fr2_flat_face: 'front' }), T2);
+  ok('平對接（天線面對齊）：正面都在 y 0；連接器在天線面那一側、比前腔（15）矮 → 可以', !FF.err.length && near(FF.ys.dg[1], 0) && near(FF.ys.dg[0], -2.4) && near(FF.conn.y0, 0) && near(FF.conn.y1, 7.3), { err: FF.err, conn: FF.conn });
+  ok('平對接：連接器比前腔高 → err fr2_b2b', F.layout(Object.assign({}, Fl, { fr2_flat_face: 'front', fr2_cav_f: 5 }), T2).err.some(e => e.key === 'fr2_b2b'));
+  ok('平對接：Digital 比 RF 厚、正面高出天線面超過前腔 → err fr2_cav_f', F.layout(Object.assign({}, Fl, { fr2_cav_f: 0.3 }), T2).err.some(e => e.key === 'fr2_cav_f'));
+  ok('平對接：RF 跟 Digital 重疊 → err fr2_dg_x', F.layout(Object.assign({}, Fl, { fr2_dg_z: -179.5 }), T2).err.some(e => e.key === 'fr2_dg_x' && /平對接/.test(e.why)));
+  ok('平對接：PWR 跟 RF 重疊 → err', F.layout(Object.assign({}, Fl, { fr2_pw_by: 'right' }), T2).err.some(e => e.key === 'fr2_pw_off' && /PWR 板跟 RF 板重疊/.test(e.why)));
+  ok('平對接：斜對角錯開 → 沒有連接器＋提醒', F.layout(Object.assign({}, Fl, { fr2_dg_x: -400, fr2_pw_mode: 'merged' }), T2).warn.some(w => /沒有相對的板邊/.test(w)));
+  ok('平對接：間隔 > 20 mm → 提醒連接器要跨過去', F.layout(Object.assign({}, Fl, { fr2_dg_z: -230, fr2_pw_mode: 'merged' }), T2).warn.some(w => /間隔 25.5 mm/.test(w)));
+  ok('疊板：RF 跟 Digital 沒有重疊 → 提醒放不下連接器（並排請改平對接）', F.layout(Object.assign({}, U, { fr2_dg_z: -210 }), T).warn.some(w => /平對接/.test(w)));
+  // 快速擺法（Digital）
+  ok('dgPreset：疊板、左邊、重疊 25、靠上 → (−31, −179.5)', JSON.stringify(F.dgPreset(Object.assign({}, U, { fr2_dg_side: 'left', fr2_ov: 25, fr2_dg_align: 'end' }))) === JSON.stringify({ x: -31, z: -179.5 }));
+  ok('dgPreset：平對接、左邊、間隔 2、靠下 → (0, −206.5)', JSON.stringify(F.dgPreset(Object.assign({}, Fl, { fr2_dg_side: 'left', fr2_dg_gap: 2, fr2_dg_align: 'start' }))) === JSON.stringify({ x: 0, z: -206.5 }));
+  ok('dgPreset：重疊太多／沒選邊 → err', !!F.dgPreset(Object.assign({}, U, { fr2_dg_side: 'left', fr2_ov: 200 })).err && F.dgPreset(Object.assign({}, U, { fr2_dg_side: '' })).err.key === 'fr2_dg_side');
+  // 舊資料：沒有座標 → 照舊的快速擺法；轉成座標之後結果一模一樣
+  const Lg = F.layout(P(), T), pr = F.presetPos(P()), Lc = F.layout(P({ fr2_dg_x: pr.dg.x, fr2_dg_z: pr.dg.z, fr2_pw_mode: 'free', fr2_pw_x: pr.pw.x, fr2_pw_z: pr.pw.z }), T);
+  ok('舊資料（沒有座標）照舊的快速擺法；轉成座標（PWR 自由位置）之後外殼、三片板子、連接器都一樣', Lg.legacy && !Lc.legacy && Lg.L === Lc.L && Lg.W === Lc.W &&
+     ['rf', 'dg', 'pw', 'arr', 'win', 'conn'].every(k => JSON.stringify(Lg[k]) === JSON.stringify(Lc[k])), { Lg: [Lg.L, Lg.W], Lc: [Lc.L, Lc.W] });
+}
+
+console.log('\n[J] 整機架構：雙面／單面散熱 × 疊板／平對接（fr2_arch）');
+{
+  ok('沒有 fr2_arch（舊資料）＝雙面散熱・疊板', F.archOf({}) === 'dual-stack' && F.stackOf({}) === 'stack' && F.coolOf({}) === 'dual' && F.archOf({ fr2_arch: 'x' }) === 'dual-stack');
+  ok('四種架構拆得對', ['dual-stack', 'dual-flat', 'single-stack', 'single-flat'].map(a => F.stackOf({ fr2_arch: a }) + '/' + F.coolOf({ fr2_arch: a })).join() === 'stack/dual,flat/dual,stack/single,flat/single');
+  ok('單面散熱：三片板子的熱都往後殼（不管熱往哪一面的設定）', ['rf', 'dg', 'pw'].every(b => F.boardSink({ fr2_arch: 'single-stack', fr2_rf_sink: 'front', fr2_dg_sink: 'front', fr2_pw_sink: 'front' }, b) === 'rear'));
+  ok('前蓋材質：雙面一律金屬；單面預設整片塑膠罩、可以選金屬', F.frontMat({ fr2_front_mat: 'plastic' }) === 'metal' && F.frontMat({ fr2_arch: 'single-flat' }) === 'plastic' && F.frontMat({ fr2_arch: 'single-flat', fr2_front_mat: 'metal' }) === 'metal');
+  const S = F.layout(P({ fr2_arch: 'single-stack' }), T);
+  ok('單面・整片塑膠罩：沒有錯誤；塑膠窗＝整個前面（A_win＝L×W）；前面的空間＝天線罩離天線、前蓋厚＝罩厚', !S.err.length && S.cool === 'single' && S.frontMat === 'plastic' &&
+     near(S.A_win, S.L * S.W) && S.cavF === 6 && S.fcT === 2.5 && S.ys.frontIn === 6 && Object.values(S.sinks).every(v => v === 'rear'), { err: S.err, A: S.A_win, cavF: S.cavF, fcT: S.fcT });
+  const Sm = F.layout(P({ fr2_arch: 'single-stack', fr2_front_mat: 'metal' }), T), D = F.layout(P(), T);
+  ok('單面・金屬蓋：塑膠窗、前腔、前蓋厚跟雙面一樣（只是不散熱）', !Sm.err.length && Sm.frontMat === 'metal' && near(Sm.A_win, D.A_win) && Sm.cavF === 15 && Sm.fcT === 4, { A: [Sm.A_win, D.A_win] });
+  ok('單面・平對接・天線面對齊：連接器要放得下「天線罩離天線」', F.layout(P({ fr2_arch: 'single-flat', fr2_flat_face: 'front', fr2_dg_side: 'left', fr2_ov: 0, fr2_rad_gap: 5 }), T).err.some(e => e.key === 'fr2_b2b' && /天線罩/.test(e.why)));
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

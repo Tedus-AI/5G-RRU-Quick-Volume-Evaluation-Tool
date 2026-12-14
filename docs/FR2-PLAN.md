@@ -70,7 +70,7 @@
   - 3D：三片板子不同顏色（RF 綠、Digital 藍、PWR 紅棕）、板面寫出「哪一片・哪一面・朝哪裡」、爆炸／透視時每片一個名稱標籤；側欄「疊板」分頁畫平面排列與疊層剖面。
 - 待使用者決定：要不要能把疊的順序反過來（Digital 在 RF 後面）—— 會改變熱的路徑（Digital 的熱要往後殼），計算也要跟著改。→ 使用者回答，見 PR 4。
 
-### PR 4（本 PR）：實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」
+### PR 4（已合併）：實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」
 
 使用者回答「Digital 板會不會放在 RF 板後面」（2026-12），並定下規則：
 
@@ -86,7 +86,28 @@
   3. 元件覆寫：FR2 元件表多一欄「走哪一面」（跟著板子／前蓋／後殼），改過的列上色；存 `layout3d_fr2.sink[_cid]`（5G-RRU 的 FR2 專案資料），不寫進 AI-Thermal 的元件規格；FR1 沒有這一欄。
   4. 熱計算：每顆的功耗算進它走的那一面；兩面各自的總熱量、基板溫度、鰭片、Tc 的溫度鏈都跟著變；哪一面有熱進來，那一面才長鰭片。
   5. 3D 與檢查：凸台從那一面長到 TIM、元件放在朝那一面的板面；凸台（或本體）要穿過另一片板子 → 提醒；熱往前蓋的凸台落在天線掃描範圍（含塑膠窗）→ 提醒。
-- 之後：天線 team 的 2D pattern 圖取代手填的陣列外框；同平面對接＋單面散熱的接法；FR2 的 I/O；PDF 報告、敏感度分析、機構圖定位。
+- 之後：天線 team 的 2D pattern 圖取代手填的陣列外框；FR2 的 I/O；PDF 報告、機構圖定位。（平對接、敏感度分析 ① 在 PR 5 做了）
+
+### PR 5（本 PR）：排列通吃＋兩面各自的鰭片＋流阻比最佳化
+
+使用者看了實際案子的 CAD 圖（RF 353×161、Digital 384×204.5 往 I/O 端多出 40 mm、PWR 34×148 在 Digital 右邊 2.5 mm、跟 Digital 下緣對齊、不貼 RF 板）回報
+「PWR 板跟 Digital 板重疊」擺不出來，並要求：
+
+1. **什麼擺法都要應付**：每片板子用**座標**擺（左下角離 RF 板左下角，從天線面看、I/O 端朝下）；原本的「往哪一邊伸出＋重疊」變成「快速擺法」（按「套用」才填入座標）；
+   平面排列小圖可以直接拖、底下寫出重疊／間隔／對齊哪幾條邊。
+2. **連接器**：3D 原本畫在天線面那一側（舊疊構留下來的）→ 改夾在 RF 背面與 Digital 正面之間；位置在 **RF 板的中線上、跟 Digital 重疊的那一條邊**（使用者：「connector 通常會在 RF 版的中線位置，然後會選擇在和 DIGITAL 重疊的那個邊」）。
+   「板對板高度」改叫「**連接器高度**」（使用者確認可以直接理解成 connector 高度）。
+3. **PWR 跟 Digital**：分板時通常有一邊對齊（兩片都有 I/O），也有例外 → 「分板・貼著 Digital 對齊」（哪一邊＋間隔＋對齊的邊（預設 I/O 端）＋偏移）／「分板・自由位置」／「**跟 Digital 合板**」（沒有 PWR 板，PWR 的元件在 Digital 板上、熱跟著 Digital 板）。
+4. **平對接**：RF 跟 Digital 同一層、不重疊，選一面當同一個面（板厚不同時另一面不齊），中間用連接器跨過去（在 RF 中線上、從同一面往外凸連接器高度）。
+5. **上蓋（前蓋）、下蓋（後殼）各自的鰭片**：製程（可以一面 Die-casting、一面 Embedded）、air gap、厚度、拔模角各自一組；流阻比卡＋「找最低流阻比的 air gap」每一面一個；
+   敏感度分析 ① air gap（含機殼加寬）兩面各一組（另一面不動）；② 熱耗、③ 環溫還不支援（單一散熱器的模型）。
+6. **參數控制台整理**：FR2 沒有 Copper Coin 元件時，銅塊、錫片的參數藏起來；散熱器基板厚搬到「疊構」、改叫「後殼基板厚」。
+7. **舊專案**：存過舊的擺法 → 載入時轉成座標（結果一樣）；單一組鰭片 → 兩面都用那一組。
+8. **整機架構下拉**（使用者追問：熱都往同一邊就是單面散熱，要不要先選走哪一條路）：側欄最上面選「雙面散熱・疊板／雙面散熱・平對接／單面散熱・疊板／單面散熱・平對接」，
+   底下一行寫要填什麼，欄位跟著變。補上的：**單面散熱只有後殼**（天線面要給天線），熱全部往後殼、「熱往哪一面」與元件的「走哪一面」藏起來（資料留著）；
+   **前蓋材質**＝整片塑膠天線罩（預設；沒有金屬前蓋，前腔、前蓋厚、掃描角用不到）或金屬蓋＋塑膠窗（不散熱）；PWR 分板／合板維持獨立的下拉（跟架構是兩件事）。
+
+決定（我做的、可以改）：平對接預設背面對齊；連接器大小照舊是示意；PWR 預設「貼著 Digital 右邊、間隔 2.5、I/O 端對齊」（出廠預設的 Digital 位置改成往 I/O 端多出 40 mm、PWR 35 × 150，像使用者的案子）。
 
 ## BF IC 的排法（使用者定義，2026-12）
 
@@ -122,7 +143,9 @@ y＝厚度方向、0 在 RF 板的天線面，往前（天線面）為正。
 
 ### 板子排列（`Fr2Calc.layout`）
 
-- RF 板 `fr2_rf_L × fr2_rf_W`；Digital 板接在 RF 板的 `fr2_dg_side` 那一邊、重疊 `fr2_ov`（連接器所在）、沿那一邊置中；
+- PR 5 起：Digital 板照座標 `fr2_dg_x／z`（左下角離 RF 板左下角）；PWR 照 `fr2_pw_mode`（貼著 Digital `besideRect`／自由座標／合板）；整機架構 `fr2_arch`（雙面／單面散熱 × 疊板／平對接）。
+  下面一條是 PR 1～4 的擺法，現在只用在舊資料的轉換（`presetPos`）與「快速擺法」（`dgPreset`）。
+- （舊）RF 板 `fr2_rf_L × fr2_rf_W`；Digital 板接在 RF 板的 `fr2_dg_side` 那一邊、重疊 `fr2_ov`（連接器所在）、沿那一邊置中；
   PWR 板貼在 RF 板的 `fr2_pw_side` 那一邊（邊貼邊、不重疊）：Digital 在相鄰的邊時**靠 Digital 那一端**（照片 5：左下），在對面時置中。
 - 外殼長寬＝三片板子的外框 ＋ 防水邊距（Top／Bottom 加在長、Left／Right 加在寬，同 FR1 的 `rruFootprint`）。
 - 擋計算的錯誤：兩片放同一邊、重疊 ≥ 板子尺寸、PWR 與 Digital 重疊、天線陣列超出 RF 板、後腔放不下 Digital／PWR 板（PR 4 起；原本是前腔放不下 Digital 板）、掃描角＋餘裕 ≥ 89°。
@@ -172,11 +195,13 @@ H ＝ FH_r ＋ t_base ＋ cav_r ＋ t_rf ＋ max(cav_f ＋ fc_t ＋ FH_f, rad_ga
 ## 資料（共用資料庫）
 
 - 讀 `projects[id].band`（AI-Thermal 寫；沒有 key＝FR1）。一般存檔不寫，複製專案與匯出專案原樣帶過去。
-- FR2 專用的 `global_params`：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、`fr2_dg_side`、`fr2_ov`、`fr2_pw_side`、`fr2_b2b`、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、
-  `fr2_ant_L／W`、`fr2_ant_dx／dz`、`fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`
-  （只有 FR2 專案寫；FR1 專案不寫、資料庫原本有的照 merge 保留）。
+- FR2 專用的 `global_params`：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、架構 `fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
+  快速擺法 `fr2_dg_side`、`fr2_ov`、`fr2_dg_gap`、`fr2_dg_align`、熱往哪一面 `fr2_rf_sink／dg_sink／pw_sink`、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、
+  `fr2_ant_L／W`、`fr2_ant_dx／dz`、`fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_*`／`fr2_front_*`（tech、gap、fin_t、draft）
+  （只有 FR2 專案寫；FR1 專案不寫、資料庫原本有的照 merge 保留；舊的 `fr2_pw_side` 不再寫，資料庫原本有的照 merge 保留）。
 - `layout3d_fr2`（只有本工具寫；以 `_cid` 為 key；AI-Thermal 原樣保留）：
   `{ bf: { sub:[a,b]（不是預設 4 × 8 才寫）, wall（不是 3 才寫）, split:false（不分組才寫）, grid:[列, 行, 方向]（手動排法才寫） }, hgtFree: { <_cid>: true } }`。
   跟著「💾 儲存專案」寫（全部回到預設而資料庫原本有 → 寫 `{}` 清掉）；載入、匯入／匯出本機檔、複製專案都帶著；換專案不沿用。
-- `rru_result`（FR2）：`{ band:'FR2', ok:false, why, design_ok, design_why?, fin_tech, L_hsk, W_hsk, H_rru, t_base, fc_t, fin_t, gap, …, window_mm, rear:{…}, front:{…} }`。
+- `rru_result`（FR2）：`{ band:'FR2', ok:false, why, design_ok, design_why?, L_hsk, W_hsk, H_rru, t_base, fc_t, …, window_mm, board_sink, sink_overrides, layout_mm, connector, rear:{ fin_tech, fin_t, gap, … }, front:{…} }`
+  （PR 5 起鰭片規格在 `rear`／`front` 裡，兩面可以不同）。
   熱網路工具 06 的鰭片連動只認得單一散熱器 → `ok` 一律 false（避免它把後殼當整機）；兩面的結果在 `rear`／`front`。
