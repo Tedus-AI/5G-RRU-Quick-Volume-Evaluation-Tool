@@ -12,6 +12,7 @@
  *   [G] capAt：前蓋鰭片的高度上限（3D 斜切外形用）＝ frontCaps 的取樣
  *   [I] 排列通吃：座標（左下角離 RF 板左下角）、連接器（RF 中線、重疊的那一條邊／平對接跨在中間）、PWR 貼著 Digital（besideRect）／自由位置／合板、
  *       平對接（同一層、對齊一面、不重疊）、快速擺法（dgPreset）、舊資料（沒有座標）轉換後結果一樣
+ *   [J] 整機架構（fr2_arch）：雙面／單面散熱 × 疊板／平對接；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -226,7 +227,7 @@ console.log('\n[I] 排列通吃（使用者定義 2026-12）：座標、PWR 分�
   ok('合板：PWR 的元件在 Digital 板上、熱跟著 Digital（boardOfCat／sinks）', F.boardOfCat('pwr', { fr2_pw_mode: 'merged' }) === 'dg' && F.boardOfCat('pwr', {}) === 'pw' && M.sinks.pw === M.sinks.dg);
   ok('沒有 fr2_pw_mode（舊資料）＝自由位置', F.pwMode({}) === 'free' && F.pwMode({ fr2_pw_mode: 'x' }) === 'free' && F.stackOf({}) === 'stack' && F.flatFace({}) === 'rear');
   // 平對接
-  const Fl = Object.assign({}, U, { fr2_stack: 'flat', fr2_flat_face: 'rear', fr2_dg_x: 0, fr2_dg_z: -206.5, fr2_pw_by: 'bottom', fr2_pw_gap: 2 });
+  const Fl = Object.assign({}, U, { fr2_arch: 'dual-flat', fr2_flat_face: 'rear', fr2_dg_x: 0, fr2_dg_z: -206.5, fr2_pw_by: 'bottom', fr2_pw_gap: 2 });
   const T2 = { rf: 2, dg: 2.4, pw: 1.6 }, FL = F.layout(Fl, T2);
   ok('平對接（背面對齊）：沒有錯誤；三片背面都在 RF 背面（y −2），厚的那片正面高出天線面', !FL.err.length && near(FL.ys.dg[0], -2) && near(FL.ys.pw[0], -2) && near(FL.ys.dg[1], 0.4), { err: FL.err, ys: FL.ys });
   ok('平對接的連接器：跨在兩片之間（RF 左邊）、兩邊各吃進 6 mm、RF 中線上、背面往外凸 7.3', FL.conn.flat && FL.conn.edge === 'left' && FL.conn.gap === 2 && FL.conn.onMid &&
@@ -248,6 +249,20 @@ console.log('\n[I] 排列通吃（使用者定義 2026-12）：座標、PWR 分�
   const Lg = F.layout(P(), T), pr = F.presetPos(P()), Lc = F.layout(P({ fr2_dg_x: pr.dg.x, fr2_dg_z: pr.dg.z, fr2_pw_mode: 'free', fr2_pw_x: pr.pw.x, fr2_pw_z: pr.pw.z }), T);
   ok('舊資料（沒有座標）照舊的快速擺法；轉成座標（PWR 自由位置）之後外殼、三片板子、連接器都一樣', Lg.legacy && !Lc.legacy && Lg.L === Lc.L && Lg.W === Lc.W &&
      ['rf', 'dg', 'pw', 'arr', 'win', 'conn'].every(k => JSON.stringify(Lg[k]) === JSON.stringify(Lc[k])), { Lg: [Lg.L, Lg.W], Lc: [Lc.L, Lc.W] });
+}
+
+console.log('\n[J] 整機架構：雙面／單面散熱 × 疊板／平對接（fr2_arch）');
+{
+  ok('沒有 fr2_arch（舊資料）＝雙面散熱・疊板', F.archOf({}) === 'dual-stack' && F.stackOf({}) === 'stack' && F.coolOf({}) === 'dual' && F.archOf({ fr2_arch: 'x' }) === 'dual-stack');
+  ok('四種架構拆得對', ['dual-stack', 'dual-flat', 'single-stack', 'single-flat'].map(a => F.stackOf({ fr2_arch: a }) + '/' + F.coolOf({ fr2_arch: a })).join() === 'stack/dual,flat/dual,stack/single,flat/single');
+  ok('單面散熱：三片板子的熱都往後殼（不管熱往哪一面的設定）', ['rf', 'dg', 'pw'].every(b => F.boardSink({ fr2_arch: 'single-stack', fr2_rf_sink: 'front', fr2_dg_sink: 'front', fr2_pw_sink: 'front' }, b) === 'rear'));
+  ok('前蓋材質：雙面一律金屬；單面預設整片塑膠罩、可以選金屬', F.frontMat({ fr2_front_mat: 'plastic' }) === 'metal' && F.frontMat({ fr2_arch: 'single-flat' }) === 'plastic' && F.frontMat({ fr2_arch: 'single-flat', fr2_front_mat: 'metal' }) === 'metal');
+  const S = F.layout(P({ fr2_arch: 'single-stack' }), T);
+  ok('單面・整片塑膠罩：沒有錯誤；塑膠窗＝整個前面（A_win＝L×W）；前面的空間＝天線罩離天線、前蓋厚＝罩厚', !S.err.length && S.cool === 'single' && S.frontMat === 'plastic' &&
+     near(S.A_win, S.L * S.W) && S.cavF === 6 && S.fcT === 2.5 && S.ys.frontIn === 6 && Object.values(S.sinks).every(v => v === 'rear'), { err: S.err, A: S.A_win, cavF: S.cavF, fcT: S.fcT });
+  const Sm = F.layout(P({ fr2_arch: 'single-stack', fr2_front_mat: 'metal' }), T), D = F.layout(P(), T);
+  ok('單面・金屬蓋：塑膠窗、前腔、前蓋厚跟雙面一樣（只是不散熱）', !Sm.err.length && Sm.frontMat === 'metal' && near(Sm.A_win, D.A_win) && Sm.cavF === 15 && Sm.fcT === 4, { A: [Sm.A_win, D.A_win] });
+  ok('單面・平對接・天線面對齊：連接器要放得下「天線罩離天線」', F.layout(P({ fr2_arch: 'single-flat', fr2_flat_face: 'front', fr2_dg_side: 'left', fr2_ov: 0, fr2_rad_gap: 5 }), T).err.some(e => e.key === 'fr2_b2b' && /天線罩/.test(e.why)));
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

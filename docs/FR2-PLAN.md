@@ -103,6 +103,9 @@
    敏感度分析 ① air gap（含機殼加寬）兩面各一組（另一面不動）；② 熱耗、③ 環溫還不支援（單一散熱器的模型）。
 6. **參數控制台整理**：FR2 沒有 Copper Coin 元件時，銅塊、錫片的參數藏起來；散熱器基板厚搬到「疊構」、改叫「後殼基板厚」。
 7. **舊專案**：存過舊的擺法 → 載入時轉成座標（結果一樣）；單一組鰭片 → 兩面都用那一組。
+8. **整機架構下拉**（使用者追問：熱都往同一邊就是單面散熱，要不要先選走哪一條路）：側欄最上面選「雙面散熱・疊板／雙面散熱・平對接／單面散熱・疊板／單面散熱・平對接」，
+   底下一行寫要填什麼，欄位跟著變。補上的：**單面散熱只有後殼**（天線面要給天線），熱全部往後殼、「熱往哪一面」與元件的「走哪一面」藏起來（資料留著）；
+   **前蓋材質**＝整片塑膠天線罩（預設；沒有金屬前蓋，前腔、前蓋厚、掃描角用不到）或金屬蓋＋塑膠窗（不散熱）；PWR 分板／合板維持獨立的下拉（跟架構是兩件事）。
 
 決定（我做的、可以改）：平對接預設背面對齊；連接器大小照舊是示意；PWR 預設「貼著 Digital 右邊、間隔 2.5、I/O 端對齊」（出廠預設的 Digital 位置改成往 I/O 端多出 40 mm、PWR 35 × 150，像使用者的案子）。
 
@@ -140,7 +143,7 @@ y＝厚度方向、0 在 RF 板的天線面，往前（天線面）為正。
 
 ### 板子排列（`Fr2Calc.layout`）
 
-- PR 5 起：Digital 板照座標 `fr2_dg_x／z`（左下角離 RF 板左下角）；PWR 照 `fr2_pw_mode`（貼著 Digital `besideRect`／自由座標／合板）；RF ↔ Digital 疊板或平對接（`fr2_stack`）。
+- PR 5 起：Digital 板照座標 `fr2_dg_x／z`（左下角離 RF 板左下角）；PWR 照 `fr2_pw_mode`（貼著 Digital `besideRect`／自由座標／合板）；整機架構 `fr2_arch`（雙面／單面散熱 × 疊板／平對接）。
   下面一條是 PR 1～4 的擺法，現在只用在舊資料的轉換（`presetPos`）與「快速擺法」（`dgPreset`）。
 - （舊）RF 板 `fr2_rf_L × fr2_rf_W`；Digital 板接在 RF 板的 `fr2_dg_side` 那一邊、重疊 `fr2_ov`（連接器所在）、沿那一邊置中；
   PWR 板貼在 RF 板的 `fr2_pw_side` 那一邊（邊貼邊、不重疊）：Digital 在相鄰的邊時**靠 Digital 那一端**（照片 5：左下），在對面時置中。
@@ -192,7 +195,7 @@ H ＝ FH_r ＋ t_base ＋ cav_r ＋ t_rf ＋ max(cav_f ＋ fc_t ＋ FH_f, rad_ga
 ## 資料（共用資料庫）
 
 - 讀 `projects[id].band`（AI-Thermal 寫；沒有 key＝FR1）。一般存檔不寫，複製專案與匯出專案原樣帶過去。
-- FR2 專用的 `global_params`：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、排列 `fr2_stack`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
+- FR2 專用的 `global_params`：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、架構 `fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
   快速擺法 `fr2_dg_side`、`fr2_ov`、`fr2_dg_gap`、`fr2_dg_align`、熱往哪一面 `fr2_rf_sink／dg_sink／pw_sink`、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、
   `fr2_ant_L／W`、`fr2_ant_dx／dz`、`fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_*`／`fr2_front_*`（tech、gap、fin_t、draft）
   （只有 FR2 專案寫；FR1 專案不寫、資料庫原本有的照 merge 保留；舊的 `fr2_pw_side` 不再寫，資料庫原本有的照 merge 保留）。

@@ -24,7 +24,8 @@
   "projects": {
     "<project_id>": {
       // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線／熱管參數＋每片板子的熱往哪一面 fr2_rf_sink／fr2_dg_sink／fr2_pw_sink＋
-      //            板子位置與擺法 fr2_stack／fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片 fr2_rear_*／fr2_front_*，見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」）, rf_data, digital_data, pwr_data,
+      //            整機架構 fr2_arch（雙面／單面散熱 × 疊板／平對接）＋前蓋材質 fr2_front_mat＋板子位置 fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片 fr2_rear_*／fr2_front_*，
+      //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
       //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, grid}（BF IC 排法設定）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）,
@@ -300,7 +301,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   **銅塊、錫片（`.fr2-coin`）在 FR2 只有用到時才出現**（有導熱方式＝Copper Coin 或舊資料 TIM Solder 的元件，`fr2HasCoin` → `body.fr2-coin-on`；使用者要求）。
   CSS：`body:not(.band-fr2) .fr2-only`／`body.band-fr2 .fr1-only` 一律 `display:none!important`。
 - **`global_params` 的 FR2 key**（`FR2_GLOBAL_KEYS`，出廠預設在 `DEFAULT_CONFIG`）：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、
-  排列（見「排列通吃」）`fr2_stack`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`＋快速擺法 `fr2_dg_side`、`fr2_ov`、`fr2_dg_gap`、`fr2_dg_align`、
+  架構與排列（見「排列通吃」）`fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`＋快速擺法 `fr2_dg_side`、`fr2_ov`、`fr2_dg_gap`、`fr2_dg_align`、
   `fr2_rf_sink`／`fr2_dg_sink`／`fr2_pw_sink`（`'front'`／`'rear'`，預設 rear／front／front）、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_ant_L／W`、`fr2_ant_dx／dz`、
   `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft`、`fr2_front_tech／gap／fin_t／draft`（`FR2_FIN_KEYS`）。
   ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）已不在清單（只有舊資料轉換時讀，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle` FR2 不用（`FR1_FIN_KEYS`）。
@@ -384,14 +385,22 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 
 使用者：「不管是哪種情況都能應付」（實際案子 Digital 比 RF 長、往 I/O 端多出 40 mm，PWR 不貼 RF 板）、「connector 通常在 RF 板的中線、選和 Digital 重疊的那個邊」、
 「Digital 和 PWR 分板時通常有一邊對齊（都有 I/O），也有例外」、「PWR 和 Digital 合板怎麼弄」、「RF 和 Digital 平對接：不同厚度但有一個面是同一個面、中間用連接器、板子不重疊」、
-「上蓋、下蓋各自的 air gap，製程可能不同」、「FR1 的鰭片最佳化、流阻比全部設計進 FR2」、「Cu Coin、Solder 在 FR2 拿掉」、「散熱器基板厚跟前腔／前蓋／後腔同一類」。
+「上蓋、下蓋各自的 air gap，製程可能不同」、「熱都往同一邊就是單面散熱，要先選走哪一條路（雙面＋疊板／雙面＋並排／單面＋疊板／單面＋並排），欄位跟著變」、「FR1 的鰭片最佳化、流阻比全部設計進 FR2」、「Cu Coin、Solder 在 FR2 拿掉」、「散熱器基板厚跟前腔／前蓋／後腔同一類」。
 
 - **座標是單一事實來源**：`fr2_dg_x／z`＝Digital 板左下角離 RF 板左下角（從天線面看、I/O 端朝下；往上／往右為正，負＝往下／往左），計算照它。
   側欄「Digital 下緣／左緣」（`sb-signed`：拿掉上下箭頭，72px 放得下 −179.5）。
 - **快速擺法**（`<details id="fr2-preset">`，`Fr2Calc.dgPreset`＋`fr2PresetApply`）：哪一邊＋重疊（疊板，`fr2_ov`）／間隔（平對接，`fr2_dg_gap`）＋沿邊對齊（`fr2_dg_align`），
   **按「套用」才寫進兩格**（click-to-apply，UX 慣例 4）。
-- **RF ↔ Digital**（`fr2_stack`）：`'stack'` 疊板（Digital 在 RF 板底下、正面在 RF 背面往下「連接器高度」）；`'flat'` 平對接（同一層、**不可以重疊** → err；
-  `fr2_flat_face`＝哪一面是同一個面：`'rear'` 背面（預設）／`'front'` 天線面；板厚不同時另一面不齊 → 前腔／後腔要放得下，否則 err）。
+- **整機架構下拉**（`fr2_arch`，側欄最上面；使用者要求：先選走哪一條路，欄位跟著變）＝雙面／單面散熱 × 疊板／平對接，四種
+  `'dual-stack'`（預設，舊資料沒有 key 也是它）／`'dual-flat'`／`'single-stack'`／`'single-flat'`（`Fr2Calc.archOf`／`stackOf`／`coolOf`）；底下一行 `#fr2-arch-note`（`FR2_ARCH_NOTE`）寫出這個架構要填什麼。
+  - **疊板／平對接**：疊板＝Digital 在 RF 板底下、正面在 RF 背面往下「連接器高度」；平對接＝同一層、**不可以重疊** → err；`fr2_flat_face`＝哪一面是同一個面：`'rear'` 背面（預設）／`'front'` 天線面；
+    板厚不同時另一面不齊 → 前腔（整片塑膠罩＝天線罩離天線）／後腔要放得下，否則 err。
+  - **單面散熱**：三片板子的熱全部往後殼（`Fr2Calc.boardSink` 一律 `'rear'`；「熱往哪一面」三個下拉、元件表「走哪一面」欄、Excel 那一欄、前蓋鰭片與流阻比卡藏起來；
+    `layout3d_fr2.sink` 的覆寫留著不刪、`fr2SinkOvr` 回 null → 切回雙面又生效）。前蓋材質 `fr2_front_mat`（`Fr2Calc.frontMat`）：`'plastic'`（預設）整片塑膠天線罩＝沒有金屬前蓋
+    （前面的空間＝`fr2_rad_gap`、前蓋厚＝`fr2_rad_t`、塑膠窗＝整個前面 `A_win＝L×W`；前腔、前蓋厚、掃描角藏起來；重量沒有金屬前蓋、天線罩＝L×W×罩厚；整機高＝後鰭片＋基板＋後腔＋RF＋離天線＋罩厚）／
+    `'metal'` 金屬蓋＋塑膠窗（跟雙面一樣的窗與前腔，只是不散熱、不長鰭片）。**單面只有後殼**：天線面（前）要給天線用，熱不能從前面出去。
+  - 側欄顯示／隱藏：`body.fr2-single`（`.fr2-dual-only`／`.fr2-single-only`）、`body.fr2-front-plastic`（`.fr2-fmetal-only`），目前架構用不到的參數不檢查、不列入預設提示（`fr2KeyIdle`）。
+  - `rru_result` 多 `arch`、`front_mat`；3D（`isSingle`／`plasticFront`）：整片塑膠罩時不畫金屬前蓋、天線罩蓋住整個前面。
 - **PWR**（`fr2_pw_mode`）：`'beside'`（預設）分板・貼著 Digital：`fr2_pw_by` 哪一邊、`fr2_pw_gap` 間隔、`fr2_pw_edge` 對齊的邊（`'start'`＝下緣（I/O 端）或左緣、`'end'`、`'center'`）、
   `fr2_pw_off` 偏移（例外時用）→ `Fr2Calc.besideRect`；`'free'` 分板・自由位置 `fr2_pw_x／z`；`'merged'` 跟 Digital 合板＝**沒有 PWR 板**（`lay.pw`／`ys.pw`＝null；
   PWR 的元件在 Digital 板上、熱跟著 Digital 板：`Fr2Calc.boardOfCat('pwr', p)`＝`'dg'`、`sinks.pw`＝`sinks.dg`；PWR 板大小／熱往哪一面藏起來）。Digital、PWR 同一水平 → 不可以重疊（err，寫出重疊多少）。
@@ -412,7 +421,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   順手修：最低流阻比低於建議下限時原本寫「仍高於建議 6.5」→ `arFindTag` 寫「低於建議 4.5（鰭片很矮）」（FR1 也用）。
 - 3D（`viewer3dFr2.js`）：每列 `board`（工具算的）決定放在哪一片板子；合板 → `LAY.boards.pw`＝null、PWR 部件是空的、工具列 PWR 鈕藏起來、熱場 PWR 那一層不啟用；
   平對接 → 板子的 y 照 `lay.ys`、RF↔Digital 熱不互通、連接器照 `lay.conn.y0／y1`；疊板分頁、模型樹、游標提示、PDF 的文字隨擺法變（`isFlat`／`hasPw`）。
-- 契約測試：`tests/fr2.test.js` [N]、`tests/fr2-calc.unit.test.js` [I]、`tests/fr2-3d.test.js` [M]。
+- 契約測試：`tests/fr2.test.js` [N]／[O]（架構下拉）、`tests/fr2-calc.unit.test.js` [I]／[J]（架構）、`tests/fr2-3d.test.js` [M]。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 

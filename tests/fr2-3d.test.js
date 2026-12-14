@@ -17,7 +17,7 @@
  *   [K] 參數控制台的排列：標籤、疊的順序、平面排列小圖
  *   [L] 實際疊構（前蓋 → RF → Digital＋PWR → 後殼）與熱往哪一面：板子位置、爆炸順序、元件依自己走的那一面放、
  *       凸台／本體穿過另一片板子的提醒、熱往前蓋的凸台在天線掃描範圍的提醒、元件設定改走另一面、全部熱往後殼 → 前蓋不長鰭片
- *   [M] 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）與平對接（同一層、對齊一面、連接器跨在兩片之間）
+ *   [M] 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）與平對接（同一層、對齊一面、連接器跨在兩片之間）、單面散熱・整片塑膠罩（沒有金屬前蓋）
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -363,8 +363,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const svg1 = pl.innerHTML; inp.value = z0; inp.dispatchEvent(new Event('change')); recalc();
     return { rects: (svg0.match(/<rect /g) || []).length, changed: svg0 !== svg1, lab, order, cap: pl.querySelector('.cap').textContent, txt: (svg0.match(/<text/g) || []).length };
   });
-  ok('排列：RF ↔ Digital（疊板／平對接）、Digital 下緣／左緣（座標）、PWR 板（分板／合板）、快速擺法、疊的順序寫出來',
-     /RF ↔ Digital/.test(K.lab) && /Digital 下緣/.test(K.lab) && /Digital 左緣/.test(K.lab) && /PWR 板/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
+  ok('排列：整機架構（雙面／單面 × 疊板／平對接）、Digital 下緣／左緣（座標）、PWR 板（分板／合板）、快速擺法、疊的順序寫出來',
+     /整機架構/.test(K.lab) && /Digital 下緣/.test(K.lab) && /Digital 左緣/.test(K.lab) && /PWR 板/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
   ok('平面排列小圖：外殼、三片板子、陣列、塑膠窗、連接器；改位置即時重畫；沒有 SVG 文字（字在 HTML）', K.rects >= 6 && K.changed && K.txt === 0 && /I\/O 端/.test(K.cap), K);
 
   console.log('\n[L] 實際疊構與熱往哪一面');
@@ -457,7 +457,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   await page.evaluate(() => { RRU3DFR2.dbg.modeSet('real'); });
   // 平對接：Digital 在 RF 上方、間隔 2（x 202、z 0）；PWR 分板・自由位置（RF 下方）；背面對齊
   await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; };
-    S('fr2_pw_mode', 'free'); S('fr2_stack', 'flat'); S('fr2_flat_face', 'rear'); S('fr2_dg_x', 202); S('fr2_dg_z', 0); recalc(); switchTab(3); });
+    S('fr2_pw_mode', 'free'); S('fr2_arch', 'dual-flat'); S('fr2_flat_face', 'rear'); S('fr2_dg_x', 202); S('fr2_dg_z', 0); recalc(); switchTab(3); });
   await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P() && RRU3DFR2.dbg.P().lay.stack === 'flat', null, { timeout: 30000 });
   await page.waitForTimeout(300);
   const M2 = await page.evaluate(() => {
@@ -473,7 +473,20 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
      Math.abs(M2.conn.y1 - M2.rf[0]) < 1e-6 && Math.abs(M2.conn.y1 - M2.conn.y0 - M2.b2b) < 1e-6, M2);
   ok('3D 的連接器網格就在那個位置（厚度方向、長度方向）', M2.mesh && Math.abs(M2.mesh.y0 - M2.conn.y0) < 0.6 && Math.abs(M2.mesh.y1 - M2.conn.y1) < 0.6 && M2.mesh.x0 < M2.rfX1 && M2.mesh.x1 > M2.dgX0, M2);
   ok('疊板分頁寫「平對接」', /平對接/.test(M2.stk), M2.stk.slice(0, 200));
-  await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_stack', 'stack'); S('fr2_dg_x', 170); S('fr2_dg_z', 0); recalc(); });
+  // 單面散熱・整片塑膠罩：沒有金屬前蓋、天線罩蓋住整個前面、前蓋沒有鰭片／凸台
+  await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_arch', 'single-flat'); S('fr2_front_mat', 'plastic'); recalc(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P() && RRU3DFR2.dbg.P().lay.cool === 'single', null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const M3 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, P = D.P(), Lq = D.LAY(), pt = D.parts(), rad = (pt.radome || [])[0];
+    if (rad) rad.geometry.computeBoundingBox();
+    const b = rad && rad.geometry.boundingBox;
+    return { plate: (pt.front || []).length, ffin: (pt.ffin || []).length, frontInst: Lq.inst.filter(o => o.sink === 'front').length, rad: b ? [b.max.x - b.min.x, b.max.z - b.min.z] : null, L: P.lay.L, W: P.lay.W,
+      tag: D.btags().map(t => t.element.textContent).find(t => /天線罩/.test(t)) || '', stk: document.querySelector('#f3d-stk').textContent };
+  });
+  ok('單面・整片塑膠罩：沒有金屬前蓋、沒有前蓋鰭片與凸台、天線罩蓋住整個前面', M3.plate === 0 && M3.ffin === 0 && M3.frontInst === 0 && M3.rad && Math.abs(M3.rad[0] - M3.L) < 1 && Math.abs(M3.rad[1] - M3.W) < 1, M3);
+  ok('單面：標籤與疊板分頁寫「單面散熱」', /單面散熱/.test(M3.tag) && /單面散熱/.test(M3.stk), { tag: M3.tag });
+  await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_arch', 'dual-stack'); S('fr2_dg_x', 170); S('fr2_dg_z', 0); recalc(); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');
