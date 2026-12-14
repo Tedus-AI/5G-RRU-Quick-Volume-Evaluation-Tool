@@ -17,6 +17,7 @@
  *   [K] 參數控制台的排列：標籤、疊的順序、平面排列小圖
  *   [L] 實際疊構（前蓋 → RF → Digital＋PWR → 後殼）與熱往哪一面：板子位置、爆炸順序、元件依自己走的那一面放、
  *       凸台／本體穿過另一片板子的提醒、熱往前蓋的凸台在天線掃描範圍的提醒、元件設定改走另一面、全部熱往後殼 → 前蓋不長鰭片
+ *   [M] 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）與平對接（同一層、對齊一面、連接器跨在兩片之間）
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -72,8 +73,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
       pwr: [c({ Component: 'DC-DC', Qty: 3, 'Power(W)': 8, 'Height(mm)': 30, Board_Type: 'IC top', R_jc: 2 })],
     };
     const gp = {}; PROJECT_GLOBAL_KEYS.forEach(k => gp[k] = G[k]); gp.fin_tech_selector_v2 = G.fin_tech_selector_v2;
-    const gp2 = Object.assign({}, gp, { fr2_rf_L: 200, fr2_rf_W: 520, fr2_ant_L: 112, fr2_ant_W: 480, fr2_dg_L: 220, fr2_dg_W: 520, fr2_dg_side: 'top', fr2_ov: 30,
-      fr2_pw_L: 60, fr2_pw_W: 200, fr2_pw_side: 'bottom', fr2_hp_n: 4 });
+    // 平面排列（座標：板子左下角離 RF 板左下角）：Digital 在 RF 上方、重疊 30（x 170、置中 z 0）；PWR 自由位置、在 RF 下方置中（x −60、z 160）
+    const gp2 = Object.assign({}, gp, { fr2_rf_L: 200, fr2_rf_W: 520, fr2_ant_L: 112, fr2_ant_W: 480, fr2_dg_L: 220, fr2_dg_W: 520, fr2_dg_x: 170, fr2_dg_z: 0,
+      fr2_pw_L: 60, fr2_pw_W: 200, fr2_pw_mode: 'free', fr2_pw_x: -60, fr2_pw_z: 160, fr2_dg_side: 'top', fr2_ov: 30, fr2_hp_n: 4 });
     FR2_GLOBAL_KEYS.forEach(k => { if (!(k in gp2)) gp2[k] = DEFAULT_CONFIG.global_params[k]; });
     const comps = JSON.parse(JSON.stringify({ rf: components.rf, digital: components.digital, pwr: components.pwr }));
     window.__db = { projects: {
@@ -357,12 +359,13 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const pl = document.getElementById('fr2-plan'), svg0 = pl.innerHTML;
     const lab = Array.from(document.querySelectorAll('#fr2-section label')).map(l => l.textContent).join('|');
     const order = document.getElementById('fr2-order').textContent;
-    const sel = document.getElementById('fr2_dg_side'); sel.value = 'left'; sel.dispatchEvent(new Event('change')); recalc();
-    const svg1 = pl.innerHTML; sel.value = 'top'; sel.dispatchEvent(new Event('change')); recalc();
+    const inp = document.getElementById('fr2_dg_z'), z0 = inp.value; inp.value = -5; inp.dispatchEvent(new Event('change')); recalc();
+    const svg1 = pl.innerHTML; inp.value = z0; inp.dispatchEvent(new Event('change')); recalc();
     return { rects: (svg0.match(/<rect /g) || []).length, changed: svg0 !== svg1, lab, order, cap: pl.querySelector('.cap').textContent, txt: (svg0.match(/<text/g) || []).length };
   });
-  ok('排列：「Digital 板往哪邊伸出」「跟 RF 重疊」「PWR 板貼在 RF 板哪邊」、疊的順序寫出來', /Digital 板往哪邊伸出/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /PWR 板貼在 RF 板哪邊/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
-  ok('平面排列小圖：外殼、三片板子、陣列、塑膠窗；換邊即時重畫；沒有 SVG 文字（字在 HTML）', K.rects >= 6 && K.changed && K.txt === 0 && /I\/O 端/.test(K.cap), K);
+  ok('排列：RF ↔ Digital（疊板／平對接）、Digital 下緣／左緣（座標）、PWR 板（分板／合板）、快速擺法、疊的順序寫出來',
+     /RF ↔ Digital/.test(K.lab) && /Digital 下緣/.test(K.lab) && /Digital 左緣/.test(K.lab) && /PWR 板/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
+  ok('平面排列小圖：外殼、三片板子、陣列、塑膠窗、連接器；改位置即時重畫；沒有 SVG 文字（字在 HTML）', K.rects >= 6 && K.changed && K.txt === 0 && /I\/O 端/.test(K.cap), K);
 
   console.log('\n[L] 實際疊構與熱往哪一面');
   await page.evaluate(() => switchTab(3));
@@ -435,6 +438,42 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('Digital 板熱往後殼 → FPGA 翻到 Digital 板背面、凸台從後殼長上來；拆機攤開的標題「背面 · 朝後殼 · 元件（熱往後殼）朝上」；元件分頁分組標題跟著改',
      L6.dg === 'rear' && L6.fp.sink === 'rear' && L6.fp.away === -1 && L6.fp.ped > 0 && /背面 · 朝後殼 · 元件（熱往後殼） 朝上/.test(L6.title) && L6.grp.some(g => /Digital 板 · 熱往後殼/.test(g)), L6);
   await page.evaluate(() => { ['dg', 'pw'].forEach(k => { document.getElementById('fr2_' + k + '_sink').value = 'front'; }); recalc(); });
+
+  console.log('\n[M] 合板（沒有 PWR 板）與平對接（同一層、連接器跨在中間）');
+  await page.evaluate(async () => { await cloudLoadOne('F2'); switchTab(0); document.getElementById('fr2_pw_mode').value = 'merged'; recalc(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.LAY() && RRU3DFR2.dbg.LAY().boards.pw === null, null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const M1 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, Lq = D.LAY(), PM = D.PARTS(), dc = Lq.inst.filter(o => o.row.name === 'DC-DC');
+    const tree = [...document.querySelectorAll('#f3d-tree [data-k]')].map(x => x.dataset.k);
+    D.modeSet('therm'); const tf = D.tf();
+    const pb = document.querySelector('.f3d [data-solo="pw"]');
+    let pwMesh = 0; PM.pw.traverse(o => { if (o.isMesh || o.isInstancedMesh) pwMesh++; });
+    return { pw: Lq.boards.pw, dcPart: [...new Set(dc.map(o => o.part))], pwKids: pwMesh, pwBtn: pb ? pb.hidden : null, tree, stk: document.querySelector('#f3d-stk').textContent,
+      tf: !!tf, tfL: tf ? tf.st.map(x => !!x) : null };
+  });
+  ok('合板：沒有 PWR 板、PWR 的元件（DC-DC）放在 Digital 板上、PWR 部件沒有任何網格、工具列的 PWR 鈕藏起來', M1.pw === null && M1.dcPart.join() === 'dg' && M1.pwKids === 0 && M1.pwBtn === true, M1);
+  ok('合板：疊板分頁寫「Digital 板（含 PWR）」、「跟 Digital 合板」；熱分佈照算（PWR 那一層沒有）', /Digital 板（含 PWR）/.test(M1.stk) && /跟 Digital 合板/.test(M1.stk) && /前蓋 ← Digital 板（含 PWR）/.test(M1.stk) && M1.tf && M1.tfL[2] === false, M1);
+  await page.evaluate(() => { RRU3DFR2.dbg.modeSet('real'); });
+  // 平對接：Digital 在 RF 上方、間隔 2（x 202、z 0）；PWR 分板・自由位置（RF 下方）；背面對齊
+  await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; };
+    S('fr2_pw_mode', 'free'); S('fr2_stack', 'flat'); S('fr2_flat_face', 'rear'); S('fr2_dg_x', 202); S('fr2_dg_z', 0); recalc(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P() && RRU3DFR2.dbg.P().lay.stack === 'flat', null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const M2 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, Lq = D.LAY(), P = D.P(), b = Lq.boards, m = (D.parts().b2b || [])[0];
+    if (m) m.geometry.computeBoundingBox();
+    const gb = m && m.geometry.boundingBox, bb = m ? { min: { x: m.position.x + gb.min.x, y: m.position.y + gb.min.y }, max: { x: m.position.x + gb.max.x, y: m.position.y + gb.max.y } } : null;   // 部件座標（組裝時＝模型座標）
+    return { blocked: calcResults.blocked, err: calcResults.badGlobals, rf: [b.rf.y0, b.rf.y1], dg: [b.dg.y0, b.dg.y1], pw: [b.pw.y0, b.pw.y1], tRf: P.th.rf, b2b: P.lay.b2b,
+      conn: P.lay.conn && { edge: P.lay.conn.edge, gap: P.lay.conn.gap, x0: P.lay.conn.x0, x1: P.lay.conn.x1, y0: P.lay.conn.y0, y1: P.lay.conn.y1 }, rfX1: P.lay.rf.x1, dgX0: P.lay.dg.x0,
+      mesh: bb ? { y0: bb.min.y, y1: bb.max.y, x0: bb.min.x, x1: bb.max.x } : null, stk: document.querySelector('#f3d-stk').textContent };
+  });
+  ok('平對接：沒有錯誤；RF、Digital、PWR 背面在同一個面（RF 背面）', !M2.blocked && Math.abs(M2.dg[0] - M2.rf[0]) < 1e-6 && Math.abs(M2.pw[0] - M2.rf[0]) < 1e-6, M2);
+  ok('平對接的連接器：在 RF 上邊、跨過兩片之間的縫（兩邊各吃進板子）、從背面往外凸「連接器高度」', M2.conn && M2.conn.edge === 'top' && M2.conn.gap === 2 && M2.conn.x0 < M2.rfX1 && M2.conn.x1 > M2.dgX0 &&
+     Math.abs(M2.conn.y1 - M2.rf[0]) < 1e-6 && Math.abs(M2.conn.y1 - M2.conn.y0 - M2.b2b) < 1e-6, M2);
+  ok('3D 的連接器網格就在那個位置（厚度方向、長度方向）', M2.mesh && Math.abs(M2.mesh.y0 - M2.conn.y0) < 0.6 && Math.abs(M2.mesh.y1 - M2.conn.y1) < 0.6 && M2.mesh.x0 < M2.rfX1 && M2.mesh.x1 > M2.dgX0, M2);
+  ok('疊板分頁寫「平對接」', /平對接/.test(M2.stk), M2.stk.slice(0, 200));
+  await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_stack', 'stack'); S('fr2_dg_x', 170); S('fr2_dg_z', 0); recalc(); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');

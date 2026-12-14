@@ -993,6 +993,37 @@ body.band-fr2 .fr1-only{display:none!important;}
 .sidebar .fr2-plan .sw.dg{background:#1d4a72;box-shadow:inset 0 0 0 1px #4b8fd6;}
 .sidebar .fr2-plan .sw.pw{background:#6a2c22;box-shadow:inset 0 0 0 1px #c46a52;}
 .sidebar .fr2-plan .sw.ant{background:transparent;box-shadow:inset 0 0 0 1px #d2ad52;}
+.sidebar .fr2-plan .sw.cn{background:#0b0d10;box-shadow:inset 0 0 0 1px #e6eef6;}
+/* 板子位置（座標）＋快速擺法＋小圖上的讀值（重疊、間隔、連接器）；小圖可以拖 Digital／PWR 板 */
+.sidebar .fr2-pos-hint{font-size:.72rem;color:var(--sb-hint);line-height:1.45;margin:2px 0 0;}
+.sidebar .fr2-plan svg .drag{cursor:grab;}
+.sidebar .fr2-plan svg.dragging,.sidebar .fr2-plan svg.dragging .drag{cursor:grabbing;}
+.sidebar .fr2-plan .rd{margin:4px 0 0;padding:0;list-style:none;font-size:.72rem;color:var(--sb-label);line-height:1.5;}
+.sidebar .fr2-plan .rd li b{color:var(--sb-num);font-family:var(--num-font);font-weight:700;}
+.sidebar .fr2-plan .rd li.is-bad{color:var(--sb-bad);} .sidebar .fr2-plan .rd li.is-warn{color:var(--sb-warn);}
+.sidebar .fr2-plan .drag-tip{font-size:.7rem;color:var(--sb-hint);margin-top:2px;}
+.sidebar details.fr2-preset{border:1px solid var(--sb-line);border-radius:8px;background:var(--sb-card);padding:4px 8px 6px;}
+.sidebar details.fr2-preset>summary{cursor:pointer;font-size:.76rem;font-weight:700;color:var(--sb-text);padding:2px 0;}
+.sidebar .fr2-preset-body{display:grid;grid-template-columns:minmax(0,1fr) 72px;column-gap:8px;row-gap:4px;align-items:center;margin-top:4px;}
+.sidebar .fr2-preset-body>*{grid-column:1/-1;min-width:0;}
+.sidebar .fr2-preset-body>label:not(.sb-full){grid-column:1;margin:0;}
+.sidebar .fr2-preset-body>label:not(.sb-full)+input{grid-column:2;}
+/* 板子位置可以是負的小數（−179.5）：拿掉上下箭頭，72px 才放得下（鍵盤 ↑↓ 照樣可以加減） */
+.sidebar input.sb-signed{appearance:textfield;-moz-appearance:textfield;}
+.sidebar input.sb-signed::-webkit-inner-spin-button,.sidebar input.sb-signed::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+.sidebar .fr2-preset-btn{margin-top:4px;padding:6px 10px;border:none;border-radius:999px;background:#fff;color:#0d2a45;font-weight:700;font-size:.76rem;cursor:pointer;}
+.sidebar .fr2-preset-btn:hover{background:#e3f0fb;}
+.sidebar .fr2-preset-msg{font-size:.72rem;color:var(--sb-hint);line-height:1.45;}
+.sidebar .fr2-preset-msg.is-bad{color:var(--sb-bad);} .sidebar .fr2-preset-msg.is-ok{color:var(--sb-ok);}
+.sidebar .fr2-draft.is-off{display:none!important;}
+/* FR2 排列的擺法（renderFr2Side 依參數切 body 的 class）：平對接／疊板、PWR 分板（貼著 Digital／自由位置）／合板 */
+body.band-fr2:not(.fr2-flat) .sidebar .fr2-flat-only,body.band-fr2.fr2-flat .sidebar .fr2-stack-only{display:none!important;}
+body.band-fr2:not(.fr2-pw-beside) .sidebar .fr2-pwb-only{display:none!important;}
+body.band-fr2:not(.fr2-pw-free) .sidebar .fr2-pwf-only{display:none!important;}
+body.band-fr2:not(.fr2-pw-merged) .sidebar .fr2-pwm-only,body.band-fr2.fr2-pw-merged .sidebar .fr2-pw-sep{display:none!important;}
+.sidebar .fr2-ar .rd-title{color:var(--sb-label);}
+/* FR2：銅塊、錫片只在有 Copper Coin 元件時出現（使用者要求：FR2 用不到就拿掉） */
+body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
 .sidebar #fr2-res .rd-title{margin:6px 0 2px;color:var(--sb-title);}
 .sidebar #fr2-res .rd-title:first-child{margin-top:0;}
 .sidebar #fr2-res .fr2-res-msg{font-size:.74rem;color:var(--sb-hint);line-height:1.5;}
@@ -1130,8 +1161,8 @@ body.band-fr2 .fr1-only{display:none!important;}
   <div class="section-body">
     <label title="T_amb：環境溫度">環境溫度 (°C)</label><input type="number" id="T_amb" step="1" onchange="recalc()">
     <label title="Margin：散熱器依「熱負載 × 安全係數」設計">設計安全係數</label><input type="number" id="Margin" step="0.1" onchange="recalc()">
-    <label class="sb-full">鰭片製程</label>
-    <select id="fin_tech_selector_v2" onchange="recalc()"><option value="Embedded Fin (0.95)">Embedded Fin</option><option value="Die-casting Fin (0.90)">Die-casting Fin</option></select>
+    <label class="sb-full fr1-only">鰭片製程</label>
+    <select id="fin_tech_selector_v2" class="fr1-only" onchange="recalc()"><option value="Embedded Fin (0.95)">Embedded Fin</option><option value="Die-casting Fin (0.90)">Die-casting Fin</option></select>
     <!-- 各製程獨立的自訂係數（η_process 有效效率係數 + K_FIN 鰭片導熱係數）。留白＝沿用製程預設值 -->
     <div id="fin-custom-emb" class="fin-custom-box">
       <div class="fin-eff-now" id="fin-eff-emb"></div>
@@ -1153,7 +1184,7 @@ body.band-fr2 .fr1-only{display:none!important;}
         </div>
       </div>
     </div>
-    <div id="diecast-params" style="display:none;">
+    <div id="diecast-params" class="fr1-only" style="display:none;">
       <label title="Draft Angle α：壓鑄鰭片單側拔模角">拔模角 α (°)</label>
       <input type="number" id="Draft_Angle" step="0.05" value="1.25" onchange="recalc()">
     </div>
@@ -1166,27 +1197,52 @@ body.band-fr2 .fr1-only{display:none!important;}
     <label class="sb-sub" title="長＝沿整機長度（吊掛時上下）、寬＝沿寬度">板子尺寸</label>
     <div class="row2"><div><label title="fr2_rf_L：RF 板沿整機長度">RF 板長 (mm)</label><input type="number" id="fr2_rf_L" step="1" onchange="recalc()"></div><div><label title="fr2_rf_W">RF 板寬 (mm)</label><input type="number" id="fr2_rf_W" step="1" onchange="recalc()"></div></div>
     <div class="row2"><div><label title="fr2_dg_L">Digital 板長 (mm)</label><input type="number" id="fr2_dg_L" step="1" onchange="recalc()"></div><div><label title="fr2_dg_W">Digital 板寬 (mm)</label><input type="number" id="fr2_dg_W" step="1" onchange="recalc()"></div></div>
-    <div class="row2"><div><label title="fr2_pw_L：獨立的電源板">PWR 板長 (mm)</label><input type="number" id="fr2_pw_L" step="1" onchange="recalc()"></div><div><label title="fr2_pw_W">PWR 板寬 (mm)</label><input type="number" id="fr2_pw_W" step="1" onchange="recalc()"></div></div>
-    <label class="sb-sub" title="疊的上下順序是固定的（使用者的實際疊構）：前蓋（上蓋）→ RF 板 → Digital 板＋PWR 板（同一水平）→ 後殼（下方 heatsink）。這裡設定的是「平面上」Digital 板與 PWR 板放在 RF 板的哪一邊（從天線面看、I/O 端朝下）">排列（從天線面看）</label>
-    <div class="fr2-order" id="fr2-order" title="疊的上下順序固定；每片板子的熱往哪一面在下面「熱往哪一面」設定（計算、3D 都照它）">疊的順序（上 → 下）：前蓋（上蓋）→ <b>RF</b> → <b>Digital＋PWR</b>（同一水平）→ 後殼（下方 heatsink）</div>
-    <label class="sb-full" title="fr2_dg_side：Digital 板在 RF 板底下（靠後殼那一層），在平面上往 RF 板的哪一邊伸出（沿那一邊置中）；從天線面看、I/O 端朝下。只在板對板連接器那一段跟 RF 板重疊">Digital 板往哪邊伸出</label>
-    <select id="fr2_dg_side" onchange="recalc()"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
-    <label title="fr2_ov：Digital 板與 RF 板前後重疊多少（沿伸出的方向量；板對板連接器在這一段）">跟 RF 重疊 (mm)</label><input type="number" id="fr2_ov" step="1" min="0" onchange="recalc()">
-    <label class="sb-full" title="fr2_pw_side：PWR 板跟 Digital 板同一水平（RF 板底下那一層），平面上貼著 RF 板的哪一邊（邊貼邊、不重疊）；Digital 在相鄰的邊時靠 Digital 那一端，在對面時置中">PWR 板貼在 RF 板哪邊</label>
-    <select id="fr2_pw_side" onchange="recalc()"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
+    <div class="row2 fr2-pw-sep"><div><label title="fr2_pw_L：獨立的電源板（跟 Digital 合板時用不到）">PWR 板長 (mm)</label><input type="number" id="fr2_pw_L" step="1" onchange="recalc()"></div><div><label title="fr2_pw_W">PWR 板寬 (mm)</label><input type="number" id="fr2_pw_W" step="1" onchange="recalc()"></div></div>
+    <label class="sb-sub" title="每片板子在平面上放在哪裡（從天線面看、I/O 端朝下）；RF 跟 Digital 可以疊板或平對接；PWR 可以另一片或跟 Digital 合板">排列（從天線面看）</label>
+    <div class="fr2-order" id="fr2-order" title="上下順序；每片板子的熱往哪一面在下面「熱往哪一面」設定（計算、3D 都照它）">疊的順序（上 → 下）：前蓋（上蓋）→ <b>RF</b> → <b>Digital＋PWR</b>（同一水平）→ 後殼（下方 heatsink）</div>
+    <label class="sb-full" title="fr2_stack：RF 板跟 Digital 板怎麼接。疊板＝Digital 在 RF 板底下（靠後殼那一層），重疊的那一段有板對板連接器；平對接＝兩片在同一層、不重疊，中間用連接器跨過去（板厚不同時，選一面對齊）">RF ↔ Digital</label>
+    <select id="fr2_stack" onchange="recalc()"><option value="stack">疊板（Digital 在 RF 底下）</option><option value="flat">平對接（同一層、不重疊）</option></select>
+    <label class="sb-full fr2-flat-only" title="fr2_flat_face：平對接時哪一面是同一個面（板厚不同時另一面不齊）。連接器在這一面、往外凸「連接器高度」">對齊的面（同一個面）</label>
+    <select id="fr2_flat_face" class="fr2-flat-only" onchange="recalc()"><option value="rear">後殼那一面（背面）</option><option value="front">天線面（正面）</option></select>
+    <div class="fr2-pos-hint" title="每片板子的位置＝它的左下角離 RF 板左下角（從天線面看、I/O 端朝下）。下緣＝往上幾 mm（負＝比 RF 板下緣更靠 I/O 端）；左緣＝往右幾 mm（負＝比 RF 板左緣更左）。照機構圖填，什麼擺法都可以；也可以用底下的「快速擺法」算出來，或直接拖小圖上的 Digital 板">位置＝板子左下角離 RF 板左下角（負＝往下／往左）</div>
+    <div class="row2"><div><label title="fr2_dg_x：Digital 板下緣離 RF 板下緣，往上為正（負＝比 RF 板更靠 I/O 端）">Digital 下緣 (mm)</label><input type="number" id="fr2_dg_x" class="sb-signed" step="0.5" onchange="recalc()"></div><div><label title="fr2_dg_z：Digital 板左緣離 RF 板左緣，往右為正（負＝比 RF 板更左）">Digital 左緣 (mm)</label><input type="number" id="fr2_dg_z" class="sb-signed" step="0.5" onchange="recalc()"></div></div>
+    <label class="sb-full" title="fr2_pw_mode：PWR 是另一片板子還是跟 Digital 合板。分板時兩片通常有一邊對齊（都有 I/O）；例外時用偏移或自由位置">PWR 板</label>
+    <select id="fr2_pw_mode" onchange="recalc()"><option value="beside">分板・貼著 Digital 對齊</option><option value="free">分板・自由位置</option><option value="merged">跟 Digital 合板</option></select>
+    <label class="sb-full fr2-pwb-only" title="fr2_pw_by：PWR 板在 Digital 板的哪一邊（同一水平）">PWR 在 Digital 哪邊</label>
+    <select id="fr2_pw_by" class="fr2-pwb-only" onchange="recalc()"><option value="right">右邊</option><option value="left">左邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
+    <label class="fr2-pwb-only" title="fr2_pw_gap：PWR 板跟 Digital 板之間的間隔">間隔 (mm)</label><input type="number" id="fr2_pw_gap" class="fr2-pwb-only" step="0.5" min="0" onchange="recalc()">
+    <label class="sb-full fr2-pwb-only" title="fr2_pw_edge：跟 Digital 板哪一邊對齊（兩片都有 I/O → 通常是 I/O 端＝下緣）。PWR 在 Digital 左右邊時是下緣／上緣；在上下方時是左緣／右緣">對齊的邊</label>
+    <select id="fr2_pw_edge" class="fr2-pwb-only" onchange="recalc()"><option value="start">下緣（I/O 端）或左緣</option><option value="end">上緣或右緣</option><option value="center">置中</option></select>
+    <label class="fr2-pwb-only" title="fr2_pw_off：對齊之後再錯開多少（往上／往右為正；例外時用，平常 0）">偏移 (mm)</label><input type="number" id="fr2_pw_off" class="fr2-pwb-only sb-signed" step="0.5" onchange="recalc()">
+    <div class="row2 fr2-pwf-only"><div><label title="fr2_pw_x：PWR 板下緣離 RF 板下緣，往上為正">PWR 下緣 (mm)</label><input type="number" id="fr2_pw_x" class="sb-signed" step="0.5" onchange="recalc()"></div><div><label title="fr2_pw_z：PWR 板左緣離 RF 板左緣，往右為正">PWR 左緣 (mm)</label><input type="number" id="fr2_pw_z" class="sb-signed" step="0.5" onchange="recalc()"></div></div>
+    <div class="fr2-pos-hint fr2-pwm-only" title="合板：沒有 PWR 板；PWR 分類的元件放在 Digital 板上，熱跟著 Digital 板（個別元件可在元件設定的「走哪一面」改）">合板：PWR 的元件在 Digital 板上，熱跟著 Digital 板</div>
     <div class="fr2-plan" id="fr2-plan" aria-live="polite"></div>
+    <details class="fr2-preset" id="fr2-preset">
+      <summary title="照「往哪一邊＋重疊（或間隔）＋對齊」算出 Digital 板的位置；按「套用」才會改">快速擺法（Digital）</summary>
+      <div class="fr2-preset-body">
+      <label class="sb-full" title="fr2_dg_side：Digital 板在 RF 板的哪一邊（從天線面看、I/O 端朝下）">Digital 在 RF 哪邊</label>
+      <select id="fr2_dg_side"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
+      <label class="fr2-stack-only" title="fr2_ov：疊板時 Digital 板跟 RF 板重疊多少（沿那個方向量；板對板連接器在這一段）">跟 RF 重疊 (mm)</label><input type="number" id="fr2_ov" class="fr2-stack-only" step="1" min="0">
+      <label class="fr2-flat-only" title="fr2_dg_gap：平對接時 Digital 板跟 RF 板之間的間隔（0＝貼齊）">跟 RF 間隔 (mm)</label><input type="number" id="fr2_dg_gap" class="fr2-flat-only" step="0.5" min="0">
+      <label class="sb-full" title="fr2_dg_align：沿那一邊怎麼對齊 RF 板（在左右邊時是上下對齊；在上下方時是左右對齊）">沿邊對齊</label>
+      <select id="fr2_dg_align"><option value="center">置中</option><option value="start">下緣（I/O 端）或左緣</option><option value="end">上緣或右緣</option></select>
+      <button type="button" class="fr2-preset-btn" id="fr2-preset-apply" onclick="fr2PresetApply()" title="照上面的設定算出 Digital 板的位置，寫進「Digital 下緣／左緣」">套用（填入 Digital 位置）</button>
+      <div class="fr2-preset-msg" id="fr2-preset-msg" aria-live="polite"></div>
+      </div>
+    </details>
     <label class="sb-sub" title="板子的熱源（元件）朝哪一面散熱器：決定元件放在板子哪一面、凸台從哪一面長出來、熱算進哪一面（哪一面有熱進來，那一面才長鰭片）。個別元件可以在元件設定的「走哪一面」改">熱往哪一面</label>
     <label class="sb-full" title="fr2_rf_sink：RF 板的熱源（BF IC 等元件）朝哪一面散熱器。前蓋＝上蓋（天線面那一側）、後殼＝下方 heatsink">RF 板</label>
     <select id="fr2_rf_sink" onchange="recalc()"><option value="rear">後殼（下方 heatsink）</option><option value="front">前蓋（上蓋）</option></select>
     <label class="sb-full" title="fr2_dg_sink：Digital 板的熱源朝哪一面散熱器">Digital 板</label>
     <select id="fr2_dg_sink" onchange="recalc()"><option value="front">前蓋（上蓋）</option><option value="rear">後殼（下方 heatsink）</option></select>
-    <label class="sb-full" title="fr2_pw_sink：PWR 板的熱源朝哪一面散熱器">PWR 板</label>
-    <select id="fr2_pw_sink" onchange="recalc()"><option value="front">前蓋（上蓋）</option><option value="rear">後殼（下方 heatsink）</option></select>
+    <label class="sb-full fr2-pw-sep" title="fr2_pw_sink：PWR 板的熱源朝哪一面散熱器（跟 Digital 合板時跟著 Digital 板）">PWR 板</label>
+    <select id="fr2_pw_sink" class="fr2-pw-sep" onchange="recalc()"><option value="front">前蓋（上蓋）</option><option value="rear">後殼（下方 heatsink）</option></select>
     <label class="sb-sub" title="厚度方向：RF 板的天線面往前蓋（上）、背面往後殼（下）">疊構</label>
-    <label title="fr2_b2b：RF 板背面到 Digital／PWR 板正面的距離（板對板連接器的堆疊高度）；Digital、PWR 板同一水平">板對板高度 (mm)</label><input type="number" id="fr2_b2b" step="0.5" min="0" onchange="recalc()">
+    <label title="fr2_b2b：板對板連接器配好之後的高度。疊板＝RF 板背面到 Digital／PWR 板正面的距離（連接器在 RF 板跟 Digital 板重疊的那一條邊）；平對接＝連接器在對齊的那一面往外凸多高（跨在兩片之間）。都在 RF 板的中線上">連接器高度 (mm)</label><input type="number" id="fr2_b2b" step="0.1" min="0" onchange="recalc()">
     <label title="fr2_cav_f：RF 板天線面到前蓋內面；熱往前蓋的元件經凸台＋TIM 貼前蓋（Digital／PWR 的元件，凸台要從前蓋往下長到板子）">前腔深度 (mm)</label><input type="number" id="fr2_cav_f" step="0.5" onchange="recalc()">
     <label title="fr2_fc_t：前蓋（前鰭片的基板）厚度">前蓋厚度 (mm)</label><input type="number" id="fr2_fc_t" step="0.5" onchange="recalc()">
-    <label title="fr2_cav_r：後殼基板內面到 RF 板背面；Digital、PWR 板也在這一層（RF 板背面往下「板對板高度」處），要放得下板對板高度＋板厚。後殼基板厚度用「2. PCB 與機構尺寸」的散熱器基板厚">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" onchange="recalc()">
+    <label title="fr2_cav_r：後殼基板內面到 RF 板背面；Digital、PWR 板也在這一層（RF 板背面往下「連接器高度」處），要放得下連接器高度＋板厚">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" onchange="recalc()">
+    <span id="fr2-tbase-slot" hidden></span>
     <label class="sb-sub" title="陣列在 RF 板的天線面上；偏移＝陣列中心離 RF 板中心（＋＝往上／往右）">天線陣列與掃描角</label>
     <div class="row2"><div><label title="fr2_ant_L：天線陣列沿長度的尺寸（等天線 team 的 2D pattern 圖之前先手填外框）">陣列長 (mm)</label><input type="number" id="fr2_ant_L" step="1" onchange="recalc()"></div><div><label title="fr2_ant_W：天線陣列沿寬度的尺寸">陣列寬 (mm)</label><input type="number" id="fr2_ant_W" step="1" onchange="recalc()"></div></div>
     <div class="row2"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿長度（＋＝往上，遠離 I/O 端）">偏移・長 (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="recalc()"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿寬度（＋＝往右）">偏移・寬 (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="recalc()"></div></div>
@@ -1207,7 +1263,7 @@ body.band-fr2 .fr1-only{display:none!important;}
     <label class="fr1-only" title="W_pcb">PCB 寬度 (mm)</label><input class="fr1-only" type="number" id="W_pcb" step="1" onchange="recalc()">
     <label title="PCB 板厚。元件清單中「導熱方式 = Thermal Via」的元件，AI-Thermal 沒有設定該分類 PCB 板厚時吃這一格">PCB 板厚 (mm)</label><input type="number" id="t_PCB" step="0.1" min="0" title="Thermal Via 元件的板厚（R_int 的穿板厚度）以 AI-Thermal EE/RF/PWR 頁的分類 PCB 板厚為準；那個分類沒設定才取這個值" onchange="recalc()">
     <div id="t_PCB_src" class="pcbt-src"></div>
-    <label title="t_base：散熱器基板厚度">散熱器基板厚 (mm)</label><input type="number" id="t_base" step="0.5" onchange="recalc()">
+    <div id="t_base_row" class="row2"><div><label id="t_base_lab" title="t_base：散熱器基板厚度">散熱器基板厚 (mm)</label><input type="number" id="t_base" step="0.5" onchange="recalc()"></div></div><span id="t_base_home" hidden></span>
     <label class="fr1-only" title="H_shield：HSK 內腔深度（PCB 到分模面）">HSK 內腔深度 (mm)</label><input class="fr1-only" type="number" id="H_shield" step="1" onchange="recalc()">
     <label class="fr1-only" title="H_filter：Cavity Filter 厚度">Filter 厚度 (mm)</label><input class="fr1-only" type="number" id="H_filter" step="1" onchange="recalc()">
     <label class="sb-sub">重量估算</label>
@@ -1221,11 +1277,25 @@ body.band-fr2 .fr1-only{display:none!important;}
       <div class="dd-row"><span>整機長 L</span><b id="dd-L">—</b></div><div class="dd-sum" id="dd-L-sum"></div>
       <div class="dd-row"><span>整機寬 W</span><b id="dd-W">—</b></div><div class="dd-sum" id="dd-W-sum"></div>
     </div>
-    <label class="sb-sub" title="套用於所有導熱方式＝Copper Coin 的元件">銅塊 Cu Coin</label>
-    <div class="row2"><div><label>銅塊長 (mm)</label><input type="number" id="Coin_L_Setting" step="1" onchange="recalc()"></div><div><label>銅塊寬 (mm)</label><input type="number" id="Coin_W_Setting" step="1" onchange="recalc()"></div></div>
-    <div class="row2"><div><label title="元件清單中「導熱方式 = Copper Coin」的元件，其板厚一律吃這一格">銅塊厚度 (mm)</label><input type="number" id="Coin_T_Setting" step="0.1" min="0" title="所有 Copper Coin 元件的板厚都取這個值（銅塊穿板厚度）" onchange="recalc()"></div><div><label title="銅塊材質的導熱係數。純銅約 380 W/m·K；C1100/C1020 等材質可自行調整">銅塊 K (W/m·K)</label><input type="number" id="K_Coin" step="10" min="1" title="Copper Coin 的 R_int 用它：rv = 板厚 /(K × 等效面積)。預設 380（純銅）" onchange="recalc()"></div></div>
-    <label class="sb-sub">鰭片幾何</label>
-    <div class="row2"><div><label title="相鄰兩片鰭片之間的空氣間隙">Air Gap (mm)</label><input type="number" id="Gap" step="0.1" onchange="recalc()"></div><div><label>鰭片厚度 (mm)</label><input type="number" id="Fin_t" step="0.1" onchange="recalc()"></div></div>
+    <label class="sb-sub fr2-coin" title="套用於所有導熱方式＝Copper Coin 的元件">銅塊 Cu Coin</label>
+    <div class="row2 fr2-coin"><div><label>銅塊長 (mm)</label><input type="number" id="Coin_L_Setting" step="1" onchange="recalc()"></div><div><label>銅塊寬 (mm)</label><input type="number" id="Coin_W_Setting" step="1" onchange="recalc()"></div></div>
+    <div class="row2 fr2-coin"><div><label title="元件清單中「導熱方式 = Copper Coin」的元件，其板厚一律吃這一格">銅塊厚度 (mm)</label><input type="number" id="Coin_T_Setting" step="0.1" min="0" title="所有 Copper Coin 元件的板厚都取這個值（銅塊穿板厚度）" onchange="recalc()"></div><div><label title="銅塊材質的導熱係數。純銅約 380 W/m·K；C1100/C1020 等材質可自行調整">銅塊 K (W/m·K)</label><input type="number" id="K_Coin" step="10" min="1" title="Copper Coin 的 R_int 用它：rv = 板厚 /(K × 等效面積)。預設 380（純銅）" onchange="recalc()"></div></div>
+    <label class="sb-sub fr1-only">鰭片幾何</label>
+    <div class="row2 fr1-only"><div><label title="相鄰兩片鰭片之間的空氣間隙">Air Gap (mm)</label><input type="number" id="Gap" step="0.1" onchange="recalc()"></div><div><label>鰭片厚度 (mm)</label><input type="number" id="Fin_t" step="0.1" onchange="recalc()"></div></div>
+    <!-- FR2：後殼（下方 heatsink）、前蓋（上蓋）各自一組鰭片（使用者定義 2026-12：兩面可能用不同製程） -->
+    <label class="sb-sub fr2-only" title="後殼（下方 heatsink）的鰭片：製程、air gap、厚度各自設定（前蓋可以用不同製程）">後殼鰭片（下方 heatsink）</label>
+    <label class="sb-full fr2-only" title="fr2_rear_tech：這一面的鰭片製程；係數（η_process、K_FIN）在「1. 環境與係數」，同一個製程兩面共用">製程</label>
+    <select id="fr2_rear_tech" class="fr2-only" onchange="recalc()"><option value="Embedded Fin (0.95)">Embedded Fin</option><option value="Die-casting Fin (0.90)">Die-casting Fin</option></select>
+    <div class="row2 fr2-only"><div><label title="fr2_rear_gap：相鄰兩片鰭片之間的空氣間隙">Air Gap (mm)</label><input type="number" id="fr2_rear_gap" step="0.1" onchange="recalc()"></div><div><label title="fr2_rear_fin_t：鰭片厚度（Die-casting＝鰭尖厚）">鰭片厚度 (mm)</label><input type="number" id="fr2_rear_fin_t" step="0.1" onchange="recalc()"></div></div>
+    <div class="row2 fr2-draft fr2-only" id="fr2-rear-draft-row"><div><label title="fr2_rear_draft：壓鑄鰭片單側拔模角（只有 Die-casting 用）">拔模角 α (°)</label><input type="number" id="fr2_rear_draft" step="0.05" onchange="recalc()"></div></div>
+    <div class="ar-display fr2-only fr2-ar" id="fr2-ar-rear"><div class="rd-title">流阻比（後殼）</div><div class="rd-val" id="fr2-ar-rear-val">--</div><div class="rd-msg" id="fr2-ar-rear-msg">等待計算...</div><div class="rd-tip">最佳建議：4.5 ~ 6.5（鰭片高 ÷ air gap；無風往低）</div><button type="button" class="ar-find-btn" id="fr2-ar-rear-find" onclick="fr2ArFind('rear')" title="這一面的 air gap 4～20 mm（每 0.5 mm）每一點重新設計（另一面不動），找流阻比最低的那個（與敏感度分析 ① 同一組計算）">找最低流阻比的 air gap</button><div id="fr2-ar-rear-res" class="ar-find-res" aria-live="polite" hidden></div></div>
+    <label class="sb-sub fr2-only" title="前蓋（上蓋）的鰭片：製程、air gap、厚度各自設定；塑膠窗旁的鰭片照掃描角斜切">前蓋鰭片（上蓋）</label>
+    <label class="sb-full fr2-only" title="fr2_front_tech：這一面的鰭片製程；係數（η_process、K_FIN）在「1. 環境與係數」，同一個製程兩面共用">製程</label>
+    <select id="fr2_front_tech" class="fr2-only" onchange="recalc()"><option value="Embedded Fin (0.95)">Embedded Fin</option><option value="Die-casting Fin (0.90)">Die-casting Fin</option></select>
+    <div class="row2 fr2-only"><div><label title="fr2_front_gap：相鄰兩片鰭片之間的空氣間隙">Air Gap (mm)</label><input type="number" id="fr2_front_gap" step="0.1" onchange="recalc()"></div><div><label title="fr2_front_fin_t：鰭片厚度（Die-casting＝鰭尖厚）">鰭片厚度 (mm)</label><input type="number" id="fr2_front_fin_t" step="0.1" onchange="recalc()"></div></div>
+    <div class="row2 fr2-draft fr2-only" id="fr2-front-draft-row"><div><label title="fr2_front_draft：壓鑄鰭片單側拔模角（只有 Die-casting 用）">拔模角 α (°)</label><input type="number" id="fr2_front_draft" step="0.05" onchange="recalc()"></div></div>
+    <div class="ar-display fr2-only fr2-ar" id="fr2-ar-front"><div class="rd-title">流阻比（前蓋）</div><div class="rd-val" id="fr2-ar-front-val">--</div><div class="rd-msg" id="fr2-ar-front-msg">等待計算...</div><div class="rd-tip">最佳建議：4.5 ~ 6.5（鰭片高 ÷ air gap；無風往低）</div><button type="button" class="ar-find-btn" id="fr2-ar-front-find" onclick="fr2ArFind('front')" title="這一面的 air gap 4～20 mm（每 0.5 mm）每一點重新設計（另一面不動），找流阻比最低的那個（與敏感度分析 ① 同一組計算）">找最低流阻比的 air gap</button><div id="fr2-ar-front-res" class="ar-find-res" aria-live="polite" hidden></div></div>
+
     <div class="h-display fr1-only" id="h-display" title="h 由鰭片 air gap 與鰭片高自動計算（h = h_conv + h_rad）"><div class="rd-title">h 自動計算 (W/m²K)</div><div class="h-val" id="h-val">--</div><div class="h-sub" id="h-sub">h = h_conv + h_rad</div></div>
     <div class="ar-display fr1-only" id="ar-display"><div class="rd-title">流阻比 Aspect Ratio</div><div id="ar-val" class="rd-val">--</div><div id="ar-msg" class="rd-msg">✅ 最佳建議：4.5 ~ 6.5</div><div id="ar-tip" class="rd-tip">最佳建議：4.5 ~ 6.5（建議值內，無風 AR 往低趨勢設計，反之亦然）</div><button type="button" class="ar-find-btn" id="ar-find" onclick="arFindLowest()" title="air gap 4～20 mm（每 0.5 mm）每一點重新設計，找流阻比最低的那個（與敏感度分析 ① 同一組計算）">找最低流阻比的 air gap</button><div id="ar-find-res" class="ar-find-res" aria-live="polite" hidden></div></div>
     <div id="diecast-info" class="ar-display fr1-only" style="display:none;">
@@ -1243,9 +1313,9 @@ body.band-fr2 .fr1-only{display:none!important;}
     <label class="sb-sub">熱介面材料 TIM</label>
     <button class="tim-lib-btn" onclick="timLibViewOpen()" title="檢視全工具共用的 TIM 型號庫（k 值與填縫厚度）。本工具唯讀，新增／修改請到 AI-Thermal">TIM 型號庫</button>
     <div class="tim-lib-hint" title="每顆元件的 k 與填縫厚度由它選用的型號決定（型號在 AI-Thermal 的元件清單選；型號、k、廠商可參照 TIM 管理工具）。本工具只能檢視，新增／修改型號請到 AI-Thermal。">唯讀檢視；修改請到 AI-Thermal</div>
-    <label class="sb-sub">錫片 Solder</label>
-    <div class="row2"><div><label title="K_Solder：錫片導熱係數">錫片 K (W/m·K)</label><input type="number" id="K_Solder" step="1" onchange="recalc()"></div><div><label title="t_Solder：錫片厚度">錫片厚度 (mm)</label><input type="number" id="t_Solder" step="0.05" onchange="recalc()"></div></div>
-    <label title="Voiding：錫片有效面積率，0.5 ~ 1.0（建議 0.75）">有效面積率 Voiding</label><input type="number" id="Voiding" step="0.05" min="0.1" max="1" placeholder="0.75" title="0.5 ~ 1.0（建議 0.75）" onchange="recalc()">
+    <label class="sb-sub fr2-coin">錫片 Solder</label>
+    <div class="row2 fr2-coin"><div><label title="K_Solder：錫片導熱係數">錫片 K (W/m·K)</label><input type="number" id="K_Solder" step="1" onchange="recalc()"></div><div><label title="t_Solder：錫片厚度">錫片厚度 (mm)</label><input type="number" id="t_Solder" step="0.05" onchange="recalc()"></div></div>
+    <label class="fr2-coin" title="Voiding：錫片有效面積率，0.5 ~ 1.0（建議 0.75）">有效面積率 Voiding</label><input class="fr2-coin" type="number" id="Voiding" step="0.05" min="0.1" max="1" placeholder="0.75" title="0.5 ~ 1.0（建議 0.75）" onchange="recalc()">
   </div>
 </div>
 
@@ -2059,11 +2129,31 @@ const DEFAULT_CONFIG = {
     "fr2_rf_W": 250.0,
     "fr2_dg_L": 300.0,
     "fr2_dg_W": 200.0,
-    "fr2_pw_L": 80.0,
-    "fr2_pw_W": 200.0,
+    "fr2_pw_L": 35.0,
+    "fr2_pw_W": 150.0,
+    "fr2_stack": "stack",
+    "fr2_flat_face": "rear",
+    "fr2_dg_x": -40.0,
+    "fr2_dg_z": -175.0,
     "fr2_dg_side": "left",
     "fr2_ov": 25.0,
-    "fr2_pw_side": "bottom",
+    "fr2_dg_gap": 2.0,
+    "fr2_dg_align": "center",
+    "fr2_pw_mode": "beside",
+    "fr2_pw_by": "right",
+    "fr2_pw_gap": 2.5,
+    "fr2_pw_edge": "start",
+    "fr2_pw_off": 0.0,
+    "fr2_pw_x": -40.0,
+    "fr2_pw_z": 27.5,
+    "fr2_rear_tech": "Embedded Fin (0.95)",
+    "fr2_rear_gap": 11.6,
+    "fr2_rear_fin_t": 1.2,
+    "fr2_rear_draft": 1.25,
+    "fr2_front_tech": "Embedded Fin (0.95)",
+    "fr2_front_gap": 11.6,
+    "fr2_front_fin_t": 1.2,
+    "fr2_front_draft": 1.25,
     "fr2_rf_sink": "rear",
     "fr2_dg_sink": "front",
     "fr2_pw_sink": "front",
@@ -3273,22 +3363,44 @@ function setProjBand(raw){
                   :'專案頻段＝FR2（AI-Thermal 的 EE/RF/PWR 頁條件表選的）→ 參數控制台與計算是 FR2 專用：RF 板與 Digital 板上下疊板、前蓋（上蓋）＋後殼（下方 heatsink）雙面散熱、天線前方是塑膠天線罩。要改頻段請到 AI-Thermal。';
   }
   renderBandBanner();
+  if(typeof fr2MoveTBase==='function')fr2MoveTBase();
 }
 function renderBandBanner(){
   const el=document.getElementById('band-banner');if(!el)return;
   if(bandUnknown()){el.innerHTML='<div class="band-banner is-unknown">⚠ 專案頻段是「<b>'+_vEsc(String(projBandRaw))+'</b>」（不認得的值）→ 本工具照 <b>FR1</b> 計算。請到 AI-Thermal 的 EE/RF/PWR 頁條件表確認頻段（FR1／FR2）。</div>';return;}
   if(!isFr2()){el.innerHTML='';return;}
-  el.innerHTML='<div class="band-banner"><b>FR2 專案</b>（頻段由 AI-Thermal 設定）：RF 板與 Digital 板上下疊板，<b>前蓋</b>（上蓋，天線前方是塑膠天線罩，窗旁的鰭片照掃描角斜切）與'+
+  el.innerHTML='<div class="band-banner"><b>FR2 專案</b>（頻段由 AI-Thermal 設定）：'+(Fr2Calc.stackOf(G)==='flat'?'RF 板與 Digital 板平對接（同一層）':'RF 板與 Digital 板上下疊板')+(fr2Merged(G)?'、PWR 跟 Digital 合板':'')+'，<b>前蓋</b>（上蓋，天線前方是塑膠天線罩，窗旁的鰭片照掃描角斜切）與'+
     '<b>後殼</b>（下方 heatsink，熱管把熱攤到整個後殼）兩面散熱；目前 '+_vEsc(fr2RouteTxt(G))+'。每片板子的熱往哪一面在參數控制台「FR2 疊板・天線・熱管」設定，個別元件在下面元件表的「走哪一面」改。'+
-    '<br>BF IC（類型 BFIC）跟著天線陣列排，元件相對高度自動帶最上面那一列（3D 模擬視圖看得到排法）。敏感度分析、機構圖定位與 PDF 報告還不支援 FR2。</div>';
+    '<br>BF IC（類型 BFIC）跟著天線陣列排，元件相對高度自動帶最上面那一列（3D 模擬視圖看得到排法）。敏感度分析只有 ① air gap（兩面各自）；機構圖定位與 PDF 報告還不支援 FR2。</div>';
 }
 // FR2 專用的 global_params（只有 FR2 專案寫；FR1 專案不寫、也不列入未存修改比對）
-const FR2_GLOBAL_KEYS=['fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_dg_side','fr2_ov','fr2_pw_side','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink',
+// 平面排列（使用者定義 2026-12：要「通吃」）：
+//   RF ↔ Digital：fr2_stack＝'stack' 疊板（Digital 在 RF 板底下、重疊那一段有板對板連接器）／'flat' 平對接（同一層、不重疊，fr2_flat_face 那一面對齊）；
+//   fr2_dg_x／z＝Digital 板左下角離 RF 板左下角（往上／往右，負＝往下／往左），計算照它；fr2_dg_side／fr2_ov／fr2_dg_gap／fr2_dg_align 只是「快速擺法」（按「套用」才算出座標）；
+//   PWR：fr2_pw_mode＝'beside' 另一片、貼著 Digital 的一邊對齊（fr2_pw_by／gap／edge／off；兩片都有 I/O → 通常 I/O 端對齊）／'free' 自由座標（fr2_pw_x／z）／'merged' 跟 Digital 合板。
+//   舊資料（存過 fr2_dg_side、沒有座標）載入時照原本的擺法轉成座標（PWR＝自由座標），結果不變（loadGlobalsForProject）。
+// 兩面鰭片（使用者定義 2026-12：上蓋、下殼可能用不同製程）：fr2_rear_*／fr2_front_*＝製程、air gap、鰭片厚度、拔模角，各自一組（FR1 的 Gap／Fin_t／製程／拔模角 FR2 不用）。
+const FR2_FIN_KEYS=['fr2_rear_tech','fr2_rear_gap','fr2_rear_fin_t','fr2_rear_draft','fr2_front_tech','fr2_front_gap','fr2_front_fin_t','fr2_front_draft'];
+const FR2_GLOBAL_KEYS=['fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_stack','fr2_flat_face','fr2_dg_x','fr2_dg_z',
+  'fr2_dg_side','fr2_ov','fr2_dg_gap','fr2_dg_align','fr2_pw_mode','fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off','fr2_pw_x','fr2_pw_z','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink',
   'fr2_b2b','fr2_cav_f','fr2_fc_t','fr2_cav_r','fr2_ant_L','fr2_ant_W','fr2_ant_dx','fr2_ant_dz','fr2_scan_az','fr2_scan_el','fr2_scan_mg',
-  'fr2_rad_gap','fr2_rad_t','fr2_rad_density','fr2_hp_n','fr2_hp_qmax'];
-const FR2_SELECT_KEYS=['fr2_dg_side','fr2_pw_side','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink'];
+  'fr2_rad_gap','fr2_rad_t','fr2_rad_density','fr2_hp_n','fr2_hp_qmax'].concat(FR2_FIN_KEYS);
+const FR2_SELECT_KEYS=['fr2_stack','fr2_flat_face','fr2_dg_side','fr2_dg_align','fr2_pw_mode','fr2_pw_by','fr2_pw_edge','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink','fr2_rear_tech','fr2_front_tech'];
+// 「快速擺法」的設定（只在按「套用」時用，不影響計算）＋目前擺法用不到的參數 → 不列入出廠預設提示、不檢查
+const FR2_PRESET_KEYS=['fr2_dg_side','fr2_ov','fr2_dg_gap','fr2_dg_align'];
+function fr2KeyIdle(k,p){
+  p=p||G;const st=Fr2Calc.stackOf(p),pm=Fr2Calc.pwMode(p);
+  if(FR2_PRESET_KEYS.includes(k))return true;
+  if(k==='fr2_flat_face')return st!=='flat';
+  if(['fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off'].includes(k))return pm!=='beside';
+  if(['fr2_pw_x','fr2_pw_z'].includes(k))return pm!=='free';
+  if(['fr2_pw_L','fr2_pw_W','fr2_pw_sink'].includes(k))return pm==='merged';
+  return false;
+}
+// FR1 專用、FR2 不用的參數（FR2 專案的預設值提示不列）：PCB 尺寸、屏蔽罩、濾波器＋單一散熱器的鰭片（FR2 兩面各自一組）
+const FR1_FIN_KEYS=['Gap','Fin_t','Draft_Angle','fin_tech_selector_v2'];
 const FR2_NUM_KEYS=FR2_GLOBAL_KEYS.filter(k=>!FR2_SELECT_KEYS.includes(k));
-const FR1_ONLY_KEYS=['L_pcb','W_pcb','H_shield','H_filter','filter_density','shielding_density'];
+const FR1_ONLY_KEYS=['L_pcb','W_pcb','H_shield','H_filter','filter_density','shielding_density'].concat(FR1_FIN_KEYS);
 function bandGlobalKeys(){return isFr2()?PROJECT_GLOBAL_KEYS.concat(FR2_GLOBAL_KEYS):PROJECT_GLOBAL_KEYS;}
 const FR2_SINK_SHORT={rear:'後殼',front:'前蓋'};
 const FR2_SINK_FULL={rear:'後殼（下方 heatsink）',front:'前蓋（上蓋）'};
@@ -3297,19 +3409,22 @@ const FR2_WALL=3;   // 外框牆厚（mm，重量估算；同 FR1 3D 的殼體�
 /* 熱往哪一面（使用者定義 2026-12：鰭片長哪一側由板子熱源往哪散決定，不寫死）：
    板子層＝參數控制台「熱往哪一面」（fr2_rf_sink／fr2_dg_sink／fr2_pw_sink，Fr2Calc.boardSink；預設 RF → 後殼、Digital＋PWR → 前蓋）；
    元件層＝元件設定的「走哪一面」覆寫（layout3d_fr2.sink[_cid]，只存在 5G-RRU 的 FR2 專案資料，不寫進 AI-Thermal 的元件規格）。 */
-function fr2BoardSinks(p){p=p||G;return {rf:Fr2Calc.boardSink(p,'rf'),dg:Fr2Calc.boardSink(p,'dg'),pw:Fr2Calc.boardSink(p,'pw')};}
+function fr2BoardSinks(p){p=p||G;const dg=Fr2Calc.boardSink(p,'dg');return {rf:Fr2Calc.boardSink(p,'rf'),dg,pw:fr2Merged(p)?dg:Fr2Calc.boardSink(p,'pw')};}
+function fr2Merged(p){return Fr2Calc.pwMode(p||G)==='merged';}
+function fr2Boards(p){return fr2Merged(p)?['rf','dg']:['rf','dg','pw'];}   // 實際存在的板子（合板＝沒有 PWR 板）
+function fr2BoardName(b,p){return b==='dg'&&fr2Merged(p)?'Digital（含 PWR）':FR2_BOARD_NAME[b];}
 function fr2CompKey(c){return (c&&(c._cid||String(c.Component||'')))||'';}
 function fr2SinkOvr(c){const S=layout3dFr2&&layout3dFr2.sink,k=fr2CompKey(c),v=S&&k?S[k]:null;return Fr2Calc.SINKS.includes(v)?v:null;}
-function fr2SinkOfComp(c,cat,p){return fr2SinkOvr(c)||Fr2Calc.boardSink(p||G,Fr2Calc.boardOfCat(cat));}
+function fr2SinkOfComp(c,cat,p){p=p||G;return fr2SinkOvr(c)||Fr2Calc.boardSink(p,Fr2Calc.boardOfCat(cat,p));}
 /* 一面散熱器的名稱＋哪幾片板子的熱往這裡（例：「後殼（RF）」） */
-function fr2SinkLabel(k,p){const s=fr2BoardSinks(p),b=['rf','dg','pw'].filter(x=>s[x]===k).map(x=>FR2_BOARD_NAME[x]);return FR2_SINK_SHORT[k]+'（'+(b.length?b.join('＋'):'沒有板子的熱往這裡')+'）';}
+function fr2SinkLabel(k,p){const s=fr2BoardSinks(p),b=fr2Boards(p).filter(x=>s[x]===k).map(x=>FR2_BOARD_NAME[x]);return FR2_SINK_SHORT[k]+'（'+(b.length?b.join('＋'):'沒有板子的熱往這裡')+'）';}
 const FR2_SINK_TIP='這顆元件的熱走哪一面散熱器。「跟著板子」＝參數控制台「熱往哪一面」的設定；同一片板子上有元件實際走另一面時在這裡改（改過的列會上色）。'+
   '只存在 5G-RRU 這個專案（不寫進 AI-Thermal 的元件規格）；按「儲存專案」才寫進資料庫。導熱方式照舊：IC top／Metal Face／None 在朝這一面的板面，Thermal Via／Copper Coin 在另一面、熱穿過板子';
 function fr2SinkCellHtml(row,cat,i){
-  const ovr=fr2SinkOvr(row),b=Fr2Calc.boardOfCat(cat),bs=Fr2Calc.boardSink(G,b),dis=row._excluded?' disabled':'';
+  const ovr=fr2SinkOvr(row),b=Fr2Calc.boardOfCat(cat,G),bs=Fr2Calc.boardSink(G,b),dis=row._excluded?' disabled':'';
   const opt=(v,t)=>'<option value="'+v+'"'+((ovr||'')===v?' selected':'')+'>'+t+'</option>';
-  const tip=ovr?'這顆改走'+FR2_SINK_FULL[ovr]+'（'+FR2_BOARD_NAME[b]+' 板是'+FR2_SINK_FULL[bs]+'）；選「跟著板子」改回去'
-              :'跟著 '+FR2_BOARD_NAME[b]+' 板：熱往'+FR2_SINK_FULL[bs]+'（參數控制台「熱往哪一面」）';
+  const tip=ovr?'這顆改走'+FR2_SINK_FULL[ovr]+'（'+fr2BoardName(b)+' 板是'+FR2_SINK_FULL[bs]+'）；選「跟著板子」改回去'
+              :'跟著 '+fr2BoardName(b)+' 板：熱往'+FR2_SINK_FULL[bs]+'（參數控制台「熱往哪一面」）';
   return '<td data-col="Fr2Sink" class="fr2-sink-cell'+(ovr?' is-ovr':'')+'" title="'+_vEsc(tip)+'"><select aria-label="'+_vEsc(String(row.Component||'')+' 走哪一面散熱器')+'"'+dis+
     ' onchange="fr2SinkSet(\''+cat+'\','+i+',this.value)">'+opt('','跟著板子（'+FR2_SINK_SHORT[bs]+'）')+opt('front','前蓋（上蓋）')+opt('rear','後殼（下方）')+'</select>'+
     (ovr?'<div class="fr2-sink-note">改走'+FR2_SINK_SHORT[ovr]+(ovr===bs?'（跟板子一樣）':'')+'</div>':'')+'</td>';
@@ -3323,7 +3438,7 @@ function fr2SinkSet(cat,i,v){
 }
 /* 熱的去向一句話：「RF → 後殼、Digital＋PWR → 前蓋」（＋改走另一面的元件數） */
 function fr2RouteTxt(p,rows){
-  const s=fr2BoardSinks(p),t=['rear','front'].map(k=>{const b=['rf','dg','pw'].filter(x=>s[x]===k).map(x=>FR2_BOARD_NAME[x]);return b.length?b.join('＋')+' → '+FR2_SINK_SHORT[k]:'';}).filter(Boolean).join('、');
+  const s=fr2BoardSinks(p),t=['rear','front'].map(k=>{const b=fr2Boards(p).filter(x=>s[x]===k).map(x=>fr2BoardName(x,p));return b.length?b.join('＋')+' → '+FR2_SINK_SHORT[k]:'';}).filter(Boolean).join('、');
   const n=(rows||[]).filter(r=>r.SinkOvr).length;
   return t+(n?'（另有 '+n+' 種元件在元件設定改走另一面）':'');
 }
@@ -3333,16 +3448,30 @@ function fr2Thick(p){
   return {rf:f('RF'),dg:f('Digital'),pw:f('PWR'),rfSrc:ViaCalc.pcbOf(projPcbThickness,'RF')>0?'ai':'t_PCB',dgSrc:ViaCalc.pcbOf(projPcbThickness,'Digital')>0?'ai':'t_PCB'};
 }
 function fr2Layout(p){return Fr2Calc.layout(p,fr2Thick(p));}
+/* 一面散熱器的鰭片參數（後殼 rear／前蓋 front 各自一組）→ 換成 FR1 的參數名稱給 fr2SolveSink、finEffective、DRC 用（同一套公式） */
+const FR2_SINK_FIN={rear:{tech:'fr2_rear_tech',gap:'fr2_rear_gap',t:'fr2_rear_fin_t',draft:'fr2_rear_draft'},front:{tech:'fr2_front_tech',gap:'fr2_front_gap',t:'fr2_front_fin_t',draft:'fr2_front_draft'}};
+/* 一面的鰭片規格（畫面、3D、rru_result 共用）：製程名稱、係數、air gap、厚度、拔模角、fin pitch */
+function fr2FinOf(p,k){
+  const q=fr2SinkP(p,k),fe=finEffective(q);
+  return {k,tech:finTechName(q),isDC:fe.isDC,fe,gap:q.Gap,fin_t:q.Fin_t,draft:q.Draft_Angle,pitch:q.Gap+q.Fin_t,coef:finCoefTxt(q)};
+}
+function fr2SinkP(p,k){
+  const K=FR2_SINK_FIN[k],d=_num(p[K.draft]);
+  return {...p,Gap:_num(p[K.gap]),Fin_t:_num(p[K.t]),fin_tech_selector_v2:String(p[K.tech]||'Embedded Fin (0.95)'),Draft_Angle:d>=0.1?d:1.25};
+}
 
 /* FR2 的參數檢查（擋計算；同 FR1 的 listBadGlobals：清空的欄位不當 0 算） */
-const FR2_REQ_POS=['Margin','t_base','Gap','Fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_f','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_rad_t','fr2_rad_density'];
-const FR2_REQ_NONNEG=['fr2_ov','fr2_b2b','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_gap','fr2_hp_n'];
+const FR2_REQ_POS=['Margin','t_base','fr2_rear_gap','fr2_rear_fin_t','fr2_front_gap','fr2_front_fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_f','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_rad_t','fr2_rad_density'];
+const FR2_REQ_NONNEG=['fr2_b2b','fr2_pw_gap','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_gap','fr2_hp_n'];
+const FR2_REQ_FIN=['fr2_dg_x','fr2_dg_z','fr2_pw_x','fr2_pw_z','fr2_pw_off'];   // 板子位置、偏移：可以是負的，但要填（目前擺法用不到的不檢查：fr2KeyIdle）
 function listBadGlobalsFr2(p,comps){
   const bad=[],pos=k=>parseFloat(p[k])>0,empty=new Set(p._emptyIds||[]),has=k=>bad.some(b=>b.key===k);
   const hot=bt=>['rf','digital','pwr'].some(cat=>((comps&&comps[cat])||[]).some(c=>c&&!c._excluded&&c.Board_Type===bt&&_num(c.Qty)*_num(c['Power(W)'])>0));
   if(empty.has('T_amb')||!isFinite(parseFloat(p.T_amb)))bad.push({key:'T_amb',why:'未填'});
-  FR2_REQ_POS.forEach(k=>{if(empty.has(k))bad.push({key:k,why:'未填'});else if(!pos(k))bad.push({key:k,why:'須大於 0'});});
-  FR2_REQ_NONNEG.forEach(k=>{if(empty.has(k))bad.push({key:k,why:'未填'});else if(!(parseFloat(p[k])>=0))bad.push({key:k,why:'須 ≥ 0'});});
+  const use=k=>!fr2KeyIdle(k,p);
+  FR2_REQ_POS.filter(use).forEach(k=>{if(empty.has(k))bad.push({key:k,why:'未填'});else if(!pos(k))bad.push({key:k,why:'須大於 0'});});
+  FR2_REQ_NONNEG.filter(use).forEach(k=>{if(empty.has(k))bad.push({key:k,why:'未填'});else if(!(parseFloat(p[k])>=0))bad.push({key:k,why:'須 ≥ 0'});});
+  FR2_REQ_FIN.filter(use).forEach(k=>{if(empty.has(k)||!isFinite(parseFloat(p[k])))bad.push({key:k,why:'未填（可以是負的）'});});
   if(parseFloat(p.fr2_hp_n)>0&&!pos('fr2_hp_qmax'))bad.push({key:'fr2_hp_qmax',why:'有熱管時須大於 0'});
   const th=fr2Thick(p);
   if((!(th.rf>0)||!(th.dg>0))&&!pos('t_PCB'))bad.push({key:'t_PCB',why:'須大於 0（AI-Thermal 沒設定 RF／Digital 板厚時用這一格）'});
@@ -3355,7 +3484,7 @@ function listBadGlobalsFr2(p,comps){
 /* 一顆散熱器（後殼或前蓋）：熱負載 × 安全係數 ＝ h × η × A(FH) × 允許溫升，反推鰭片高 FH。
    h、η 跟 FR1 同一組（calcHValue、calcEtaFin、finEffective、Die-casting 的根部厚度），面積函式各自：
    後殼 A ＝ L×W ＋ 2 × 片數 × L × FH（同 FR1）；前蓋 A ＝ (L×W − 塑膠窗) ＋ 2 × Σ min(FH, 斜切上限)。 */
-function fr2SolveSink(kind,Q,MDA,p,lay){
+function fr2SolveSink(kind,Q,MDA,p,lay){   // p＝fr2SinkP(…, kind)：這一面自己的 Gap／Fin_t／製程／拔模角
   const fe=finEffective(p),isDC=fe.isDC,alphaDeg=isDC?(p.Draft_Angle||1.25):0,alpha=alphaDeg*Math.PI/180;
   const L=lay.L,W=lay.W,base=kind==='front'?L*W-lay.A_win:L*W;
   let nf=calcFinCount(W,p.Gap,p.Fin_t),T_root=p.Fin_t,G_root=p.Gap;
@@ -3415,25 +3544,25 @@ function computeAllFr2(params,comps){
   ['rf','digital','pwr'].forEach(cat=>(comps[cat]||[]).forEach(c=>{if(!c._excluded)all.push({...c,_src:cat.toUpperCase()});}));
   if(!all.length)return Object.assign(emptyCalcResult(),{band:'FR2'});
   // 每顆的熱算進它實際走的那一面：元件設定的覆寫 → 板子的熱源朝向（參數控制台）
-  const rows=all.map(c=>{const tr=calcThermalResistance(c,p),ovr=fr2SinkOvr(c);return {...c,...tr,Sink:ovr||Fr2Calc.boardSink(p,Fr2Calc.boardOfCat(c._src)),SinkOvr:!!ovr};});
-  const lay=fr2Layout(p),th=fr2Thick(p),fe=finEffective(p);
+  const rows=all.map(c=>{const tr=calcThermalResistance(c,p),ovr=fr2SinkOvr(c),bd=Fr2Calc.boardOfCat(c._src,p);return {...c,...tr,Board:bd,Sink:ovr||Fr2Calc.boardSink(p,bd),SinkOvr:!!ovr};});
+  const lay=fr2Layout(p),th=fr2Thick(p),fe=finEffective(fr2SinkP(p,'rear'));
   const sinks={};
   ['rear','front'].forEach(k=>{
     const hot=rows.filter(r=>r.Sink===k&&r.Total_W>0).sort((a,b)=>a.Allowed_dT-b.Allowed_dT);
     const Q=hot.reduce((s,r)=>s+r.Total_W,0),bn=hot[0]||null,MDA=bn?Math.max(bn.Allowed_dT,0):0;
-    const sk=fr2SolveSink(k,Q,MDA,p,lay);
+    const sk=fr2SolveSink(k,Q,MDA,fr2SinkP(p,k),lay);
     sk.bn=bn;sk.next=hot[1]||null;sk.hot=hot.length;sk.minAllowed=bn?bn.Allowed_dT:Infinity;
     sinks[k]=sk;
   });
   rows.forEach(r=>{const sk=sinks[r.Sink];r.T_sink=sk.THB;rowTemps(r,sk.THB,p);});
   const R=sinks.rear,F=sinks.front;
   const FHr=isFinite(R.FH)?R.FH:0,FHf=isFinite(F.FH)?F.FH:0;
-  // 高度：後鰭片 ＋ 後殼基板 ＋ 後腔 ＋ RF 板 ＋ max(前腔 ＋ 前蓋 ＋ 前鰭片, 天線罩)
+  // 高度：後鰭片 ＋ 後殼基板 ＋ 後腔 ＋ RF 板 ＋ max(前腔 ＋ 前蓋 ＋ 前鰭片, 天線罩)（平對接也一樣：前腔、後腔都從 RF 板量）
   const front=Math.max(lay.h0+FHf,lay.radGap+lay.radT);
   const H=FHr+_num(p.t_base)+_num(p.fr2_cav_r)+th.rf+front;
   const L=lay.L,W=lay.W,VL=L*W*H/1e6;
   // 重量（kg）：鋁＝後殼（基板＋鰭片）＋前蓋（扣掉塑膠窗＋鰭片）＋外框牆；塑膠窗；PCB 三片
-  const al=_num(p.al_density)/1e6,avgT=sk=>sk.isDC?(p.Fin_t+sk.T_root)/2:p.Fin_t;
+  const al=_num(p.al_density)/1e6,avgT=sk=>{const t=fr2SinkP(p,sk.kind).Fin_t;return sk.isDC?(t+sk.T_root)/2:t;};
   const wRear=(L*W*_num(p.t_base)+avgT(R)*R.finSide_mm2)*al;
   const wFront=((L*W-lay.A_win)*_num(p.fr2_fc_t)+avgT(F)*F.finSide_mm2)*al;
   const wHi=_num(p.fr2_cav_r)+th.rf+_num(p.fr2_cav_f),ww=Math.min(FR2_WALL,L/2,W/2);
@@ -3445,16 +3574,18 @@ function computeAllFr2(params,comps){
   // 提醒：排列（塑膠窗超出外殼、熱往前蓋的板子在掃描範圍裡）＋熱管
   const warn=lay.warn.slice();
   // 熱管：熱從「熱往後殼的板子」底下進來，板子範圍外的後殼要靠熱管送過去（板子＝這一面有發熱元件的板子）
-  const rearB=['rf','dg','pw'].filter(b=>rows.some(r=>r.Sink==='rear'&&r.Total_W>0&&Fr2Calc.boardOfCat(r._src)===b));
+  const rearB=fr2Boards(p).filter(b=>rows.some(r=>r.Sink==='rear'&&r.Total_W>0&&r.Board===b));
   let srcA=rearB.reduce((a,b)=>a+Fr2Calc.area(lay[b]),0);
-  if(rearB.includes('rf')&&rearB.includes('dg')){const o=Fr2Calc.inter(lay.rf,lay.dg);if(o)srcA-=Fr2Calc.area(o);}
-  const srcName=rearB.map(b=>FR2_BOARD_NAME[b]).join('＋')||'—';
+  if(rearB.includes('rf')&&rearB.includes('dg')){const o=Fr2Calc.inter(lay.rf,lay.dg);if(o)srcA-=Fr2Calc.area(o);}   // 疊板重疊的那一段只算一次
+  const srcName=rearB.map(b=>fr2BoardName(b,p)).join('＋')||'—';
   const fRest=Math.max(0,1-srcA/(L*W)),hpN=_num(p.fr2_hp_n);
   const hp={n:hpN,qmax:_num(p.fr2_hp_qmax),share:fRest,perPipe:hpN>0?R.Q*p.Margin*fRest/hpN:NaN,src:rearB};
   if(R.Q>0){
     if(!(hpN>0))warn.push('後殼沒有熱管：模型把後殼當均溫（熱管把熱攤到整個後殼），沒有熱管時 '+srcName+' 板範圍外的鰭片幫不太上忙 → 後殼的結果偏樂觀');
     else if(hp.perPipe>hp.qmax)warn.push('熱管可能不夠：後殼有 '+(fRest*100).toFixed(0)+'% 的面積在熱源（'+srcName+' 板）範圍外，後殼熱負載 '+(R.Q*p.Margin).toFixed(1)+' W'+(p.Margin!==1?'（× 安全係數 '+fmtSF(p.Margin)+'）':'')+' 的這一部分要靠熱管送過去 ＝ 每支 '+hp.perPipe.toFixed(1)+' W，超過每支 Qmax '+vrN(hp.qmax)+' W');
-    if(p.fr2_dg_side==='bottom'&&hpN>0&&rearB.includes('rf')&&!rearB.includes('dg'))warn.push('Digital 板在 RF 板下方（I/O 端）：熱管要把 RF 的熱往下送（反重力），Qmax 請用反重力方向的規格');
+    // 熱源板子的下緣離外殼底部（I/O 端）還有一大段 → 熱管要把熱往下送（反重力）
+    const srcX0=rearB.length?Math.min(...rearB.map(b=>lay[b].x0)):0,below=srcX0-_num(p.Btm);
+    if(hpN>0&&rearB.length&&below>0.25*L)warn.push(srcName+' 板（熱往後殼）的下緣離外殼底部還有 '+below.toFixed(0)+' mm：熱管要把熱往下（I/O 端）送＝反重力，Qmax 請用反重力方向的規格');
   }
   // 整體（與 FR1 的欄位相容）：瓶頸＝允許溫升最小的那顆（屬於它自己那一面）
   const hotSinks=[R,F].filter(sk=>sk.Q>0);
@@ -3469,16 +3600,23 @@ function computeAllFr2(params,comps){
     hs_weight_kg:wRear+wFront,shield_weight_kg:wWall,filter_weight_kg:0,shielding_weight_kg:0,pcb_weight_kg:wPcb,eff:R.eff,eta_fin:R.eta_fin,
     T_hsk_base:R.THB,T_root:R.T_root,G_root:R.G_root,band:'FR2',
     fr2:{lay,th,rear:R,front:F,warn,hp,sinks:fr2BoardSinks(p),ovr:rows.filter(r=>r.SinkOvr).length,heights:{finR:FHr,base:_num(p.t_base),cavR:_num(p.fr2_cav_r),rf:th.rf,cavF:_num(p.fr2_cav_f),fc:_num(p.fr2_fc_t),finF:FHf,rad:lay.radGap+lay.radT,front},
-         weights:{rear:wRear,front:wFront,wall:wWall,radome:wRad,pcb:wPcb},fe}};
+         weights:{rear:wRear,front:wFront,wall:wWall,radome:wRad,pcb:wPcb},fe,fin:{rear:fr2FinOf(p,'rear'),front:fr2FinOf(p,'front')}}};
 }
 
-/* 參數控制台：FR2 的整機尺寸與塑膠窗（推導值）＋兩面散熱的結果（每次 recalc） */
+/* 參數控制台：排列的擺法（class）、銅塊／錫片、兩面鰭片、FR2 的整機尺寸與塑膠窗（推導值）＋兩面散熱的結果（每次 recalc） */
 function renderFr2Side(){
   const dv=document.getElementById('fr2-derive'),rs=document.getElementById('fr2-res');
   if(!dv||!rs)return;
   if(!isFr2()){dv.innerHTML='';rs.innerHTML='';return;}
+  const bd=document.body,st=Fr2Calc.stackOf(G),pm=Fr2Calc.pwMode(G);
+  bd.classList.toggle('fr2-flat',st==='flat');['beside','free','merged'].forEach(m=>bd.classList.toggle('fr2-pw-'+m,pm===m));
+  bd.classList.toggle('fr2-coin-on',fr2HasCoin());
+  const od=document.getElementById('fr2-order');if(od)od.innerHTML=fr2OrderHtml(G);
+  renderBandBanner();
+  fr2PlanWire();
   const lay=fr2Layout(G),f0=v=>isFinite(v)?(+v).toFixed(0):'—',f1=v=>isFinite(v)?(+v).toFixed(1):'—';
-  const pl=document.getElementById('fr2-plan');if(pl)pl.innerHTML=fr2PlanHtml(lay);
+  const pl=document.getElementById('fr2-plan');if(pl&&!fr2Drag)pl.innerHTML=fr2PlanHtml(lay,G);
+  fr2FinUI();
   if(lay.err.length||!lay.housing){dv.innerHTML='<div class="dd-row"><span>整機長 × 寬</span><b>—</b></div><div class="dd-sum">'+_vEsc((lay.err[0]||{why:'參數還沒填完'}).why)+'</div>';}
   else{
     dv.innerHTML='<div class="dd-row"><span>整機長 L</span><b>'+f0(lay.L)+' mm</b></div><div class="dd-sum">板子 '+f0(lay.Lb)+' ＋ T/B '+vrN(G.Top)+'/'+vrN(G.Btm)+'</div>'+
@@ -3502,25 +3640,174 @@ function renderFr2Side(){
   };
   rs.innerHTML=one(R.fr2.rear)+one(R.fr2.front)+(R.fr2.warn.length?'<div class="fr2-res-msg is-warn">⚠ '+R.fr2.warn.length+' 項提醒（見視覺化報告）</div>':'');
 }
-
-/* 參數控制台「排列」底下的平面排列小圖（使用者回報 2026-12：看不出來要如何設定誰在上誰在下）：
-   從天線面看、I/O 端朝下（跟「往哪邊伸出」的左／右／上方／下方同一個看法）；RF 疊在 Digital、PWR 上面（實際疊構）→ RF 畫在最上層、半透明。
-   只有圖形、沒有 SVG 文字（字都在下面的 HTML 裡：側欄的對比契約只認 HTML 文字）；顏色＝3D 上三片板子的顏色 */
-function fr2PlanHtml(lay){
-  if(!lay||!lay.housing)return '';
-  const L=lay.L,W=lay.W,pad=Math.max(L,W)*0.04,sw=Math.max(L,W)/180,f=v=>(+v).toFixed(2);
-  const R=(q,fill,stroke,ex)=>q?'<rect x="'+f(pad+q.z0)+'" y="'+f(pad+L-q.x1)+'" width="'+f(q.z1-q.z0)+'" height="'+f(q.x1-q.x0)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+f(sw)+'"'+(ex||'')+'/>':'';
-  let s='<svg viewBox="0 0 '+f(W+2*pad)+' '+f(L+2*pad)+'" role="img" aria-label="平面排列：從天線面看、I/O 端朝下">';
-  s+=R({x0:0,x1:L,z0:0,z1:W},'#18324d','#5f7d99',' rx="'+f(sw*3)+'"');
-  s+=R(lay.pw,'#6a2c22','#c46a52')+R(lay.dg,'#1d4a72','#4b8fd6')+R(lay.rf,'#1d5c3c','#3fae74',' fill-opacity="0.9"')+R(lay.arr,'none','#d2ad52');
-  const ov=Fr2Calc.inter(lay.rf,lay.dg);if(ov)s+=R(ov,'none','#e6eef6',' stroke-dasharray="'+f(sw*3)+' '+f(sw*2)+'"');
-  if(lay.win)s+=R(lay.win,'none','#d2ad52',' stroke-dasharray="'+f(sw*4)+' '+f(sw*3)+'"');
-  // I/O 端：下緣一條粗線
-  s+='<rect x="'+f(pad)+'" y="'+f(pad+L-sw*2)+'" width="'+f(W)+'" height="'+f(sw*4)+'" fill="#e6eef6"/>';
-  s+='</svg>';
-  return s+'<div class="cap"><span>上方＝遠離 I/O 端</span><span>下方＝I/O 端（白線）</span></div>'+
-    '<div class="lg"><span><i class="sw rf"></i>RF（最上層）</span><span><i class="sw dg"></i>Digital（RF 底下）</span><span><i class="sw pw"></i>PWR（同 Digital 一層）</span><span><i class="sw ant"></i>天線陣列／塑膠窗</span></div>';
+/* 疊的順序一行（隨擺法變） */
+function fr2OrderHtml(p){
+  const dg=fr2Merged(p)?'Digital（含 PWR）':'Digital＋PWR';
+  if(Fr2Calc.stackOf(p)==='flat')return '平對接：<b>RF</b> 跟 <b>'+dg+'</b> 在同一層並排（'+(Fr2Calc.flatFace(p)==='front'?'天線面':'背面')+'對齊），前蓋（上蓋）在上、後殼（下方 heatsink）在下';
+  return '疊的順序（上 → 下）：前蓋（上蓋）→ <b>RF</b> → <b>'+dg+'</b>'+(fr2Merged(p)?' ':'（同一水平）')+'→ 後殼（下方 heatsink）';
 }
+/* FR2 有沒有用到銅塊／錫片（有導熱方式＝Copper Coin 的元件，或舊資料的 TIM 類型 Solder）→ 沒有就把那兩組參數藏起來 */
+function fr2HasCoin(){
+  return ['rf','digital','pwr'].some(cat=>(components[cat]||[]).some(c=>c&&!c._excluded&&(c.Board_Type==='Copper Coin'||c.TIM_Type==='Solder')));
+}
+/* FR2：後殼基板厚（t_base）放到「疊構」那一組（使用者：跟前腔、前蓋、後腔是同一類）；FR1 放回「2. PCB 與機構尺寸」。同一個輸入框搬位置（同一個 key） */
+function fr2MoveTBase(){
+  const row=document.getElementById('t_base_row'),slot=document.getElementById(isFr2()?'fr2-tbase-slot':'t_base_home'),lab=document.getElementById('t_base_lab');
+  if(!row||!slot)return;
+  if(row.nextElementSibling!==slot)slot.parentNode.insertBefore(row,slot);
+  if(lab){lab.textContent=isFr2()?'後殼基板厚 (mm)':'散熱器基板厚 (mm)';lab.title=isFr2()?'t_base：後殼（下方 heatsink）的基板厚度；後殼鰭片從這一面往下長、熱管埋在裡面':'t_base：散熱器基板厚度';}
+}
+
+/* 參數控制台「排列」底下的平面排列小圖＋讀值（使用者回報 2026-12：看不出怎麼擺；排列要通吃）：
+   從天線面看、I/O 端朝下（白線）。疊板＝RF 畫在最上層、半透明；平對接＝三片同一層。
+   Digital 板可以直接拖（PWR 自由位置時也可以；放開才重算，0.5 mm 一格、靠近別片板子的邊會吸過去）；PWR 貼著 Digital 時跟著動。
+   有錯誤（例：PWR 跟 Digital 重疊）也畫得出來（Fr2Calc.layout 的 raw），重疊的地方畫紅色。
+   只有圖形、沒有 SVG 文字（字都在下面的 HTML 讀值裡；側欄的對比契約只認 HTML 文字）；顏色＝3D 上三片板子的顏色 */
+const FR2_SNAP_PX=7;
+function fr2RectGap(a,b){const dx=Math.max(0,a.x0-b.x1,b.x0-a.x1),dz=Math.max(0,a.z0-b.z1,b.z0-a.z1);return dx>0&&dz>0?Math.hypot(dx,dz):Math.max(dx,dz);}
+function fr2AlignTxt(a,b){
+  const e=(u,v)=>Math.abs(u-v)<0.05,t=[];
+  if(e(a.x0,b.x0))t.push('下緣');if(e(a.x1,b.x1))t.push('上緣');if(e(a.z0,b.z0))t.push('左緣');if(e(a.z1,b.z1))t.push('右緣');
+  return t.length?t.join('、')+'對齊':'沒有邊對齊';
+}
+function fr2PlanHtml(lay,p){
+  const raw=lay&&lay.raw;if(!raw)return '';
+  const flat=lay.stack==='flat',pm=lay.pwMode,bs=[raw.rf,raw.dg].concat(raw.pw?[raw.pw]:[]);
+  const top=_num(p.Top)||0,btm=_num(p.Btm)||0,left=_num(p.Left)||0,right=_num(p.Right)||0;
+  const bx0=Math.min(...bs.map(r=>r.x0))-btm,bx1=Math.max(...bs.map(r=>r.x1))+top,bz0=Math.min(...bs.map(r=>r.z0))-left,bz1=Math.max(...bs.map(r=>r.z1))+right;
+  const L=bx1-bx0,W=bz1-bz0,pad=Math.max(L,W)*0.04,sw=Math.max(L,W)/180,f=v=>(+v).toFixed(2),f1=v=>(Math.round(v*10)/10).toString();
+  const R=(q,fill,stroke,ex)=>q?'<rect x="'+f(pad+q.z0-bz0)+'" y="'+f(pad+bx1-q.x1)+'" width="'+f(q.z1-q.z0)+'" height="'+f(q.x1-q.x0)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+f(sw)+'"'+(ex||'')+'/>':'';
+  const H=q=>q&&lay.housing?{x0:q.x0+bx0,x1:q.x1+bx0,z0:q.z0+bz0,z1:q.z1+bz0}:null;   // 外殼座標 → 相對 RF 板
+  // 拖曳：Digital（PWR 貼著 Digital 時一起動）；PWR 自由位置時也可以拖。data-snap＝吸附用的候選位置（相對 RF 板的左下角）
+  const snapOf=b=>{const me=raw[b],Lb=me.x1-me.x0,Wb=me.z1-me.z0,oth=bs.filter(r=>r!==me);
+    return JSON.stringify({xs:oth.flatMap(o=>[o.x0,o.x1,o.x0-Lb,o.x1-Lb]),zs:oth.flatMap(o=>[o.z0,o.z1,o.z0-Wb,o.z1-Wb])});};
+  const dgMove=' data-move="dg"',pwMove=pm==='beside'?' data-move="dg"':pm==='free'?' data-move="pw"':'';
+  const dgDrag=' class="drag" data-b="dg" data-snap=\''+snapOf('dg')+'\''+dgMove,pwDrag=pm==='free'?' class="drag" data-b="pw" data-snap=\''+snapOf('pw')+'\''+pwMove:pwMove;
+  let s='<svg viewBox="0 0 '+f(W+2*pad)+' '+f(L+2*pad)+'" role="img" aria-label="平面排列：從天線面看、I/O 端朝下；Digital 板可以拖">';
+  s+=R({x0:bx0,x1:bx1,z0:bz0,z1:bz1},'#18324d','#5f7d99',' rx="'+f(sw*3)+'"');
+  const pwR=R(raw.pw,'#6a2c22','#c46a52',pwDrag),dgR=R(raw.dg,'#1d4a72','#4b8fd6',dgDrag),rfR=R(raw.rf,'#1d5c3c','#3fae74',flat?'':' fill-opacity="0.9"');
+  s+=flat?rfR+dgR+pwR:pwR+dgR+rfR;
+  s+=R(raw.arr,'none','#d2ad52');
+  const rd=Fr2Calc.inter(raw.rf,raw.dg),dp=raw.pw&&Fr2Calc.inter(raw.dg,raw.pw),rp=raw.pw&&Fr2Calc.inter(raw.rf,raw.pw);
+  const bad=q=>R(q,'rgba(255,107,107,.55)','#ff6b6b');
+  if(!flat&&rd)s+=R(rd,'none','#e6eef6',' stroke-dasharray="'+f(sw*3)+' '+f(sw*2)+'"');
+  if(flat&&rd)s+=bad(rd);
+  if(dp)s+=bad(dp);
+  if(flat&&rp)s+=bad(rp);
+  const cn=H(lay.conn);if(cn)s+=R(cn,'#0b0d10','#e6eef6');
+  const win=H(lay.win);if(win)s+=R(win,'none','#d2ad52',' stroke-dasharray="'+f(sw*4)+' '+f(sw*3)+'"');
+  s+='<rect x="'+f(pad)+'" y="'+f(pad+L-sw*2)+'" width="'+f(W)+'" height="'+f(sw*4)+'" fill="#e6eef6"/>';   // I/O 端：下緣一條白線
+  s+='</svg>';
+  // 讀值（HTML）
+  const li=(t,cls)=>'<li'+(cls?' class="'+cls+'"':'')+'>'+t+'</li>',B=v=>'<b>'+f1(v)+'</b>',E={left:'左邊',right:'右邊',top:'上邊',bottom:'下邊','':''};
+  const c=lay.conn,cTxt=c?'連接器在 RF '+E[c.edge]+(c.onMid?'、RF 中線上':'（中線不在範圍裡 → 夾進來）'):'';
+  let r='';
+  if(!flat)r+=rd?li('RF ↔ Digital 重疊 '+B(rd.x1-rd.x0)+' × '+B(rd.z1-rd.z0)+' mm'+(cTxt?' · '+cTxt:'')):li('RF ↔ Digital 沒有重疊：放不下板對板連接器（並排請改成平對接）','is-warn');
+  else r+=rd?li('RF ↔ Digital 重疊 '+B(rd.x1-rd.x0)+' × '+B(rd.z1-rd.z0)+' mm：平對接不可以重疊','is-bad')
+            :c?li('RF ↔ Digital 間隔 '+B(c.gap)+' mm · '+cTxt.replace('連接器在','連接器跨在')):li('RF ↔ Digital 沒有相對的板邊：連接器接不起來','is-warn');
+  if(pm==='merged')r+=li('PWR 跟 Digital 合板（PWR 的元件在 Digital 板上）');
+  else if(raw.pw){
+    r+=dp?li('PWR ↔ Digital 重疊 '+B(dp.x1-dp.x0)+' × '+B(dp.z1-dp.z0)+' mm：同一水平、不可以重疊','is-bad')
+         :li('PWR ↔ Digital 間隔 '+B(fr2RectGap(raw.dg,raw.pw))+' mm（'+fr2AlignTxt(raw.dg,raw.pw)+'）');
+    if(rp)r+=flat?li('PWR ↔ RF 重疊 '+B(rp.x1-rp.x0)+' × '+B(rp.z1-rp.z0)+' mm：平對接不可以重疊','is-bad'):li('PWR 有 '+B(rp.x1-rp.x0)+' × '+B(rp.z1-rp.z0)+' mm 在 RF 板底下','is-warn');
+  }
+  return s+'<div class="cap"><span>上方＝遠離 I/O 端</span><span>下方＝I/O 端（白線）</span></div>'+
+    '<div class="lg"><span><i class="sw rf"></i>RF'+(flat?'':'（最上層）')+'</span><span><i class="sw dg"></i>'+(pm==='merged'?'Digital（含 PWR）':'Digital')+'</span>'+(raw.pw?'<span><i class="sw pw"></i>PWR</span>':'')+
+    '<span><i class="sw ant"></i>天線陣列／塑膠窗</span><span><i class="sw cn"></i>連接器</span></div>'+
+    '<ul class="rd" id="fr2-plan-rd">'+r+'</ul><div class="drag-tip" id="fr2-plan-tip">拖 Digital 板'+(pm==='free'?'或 PWR 板':'')+'可以移動（放開才重算）</div>';
+}
+var fr2Drag=null,fr2PlanWired=false;
+function fr2PlanWire(){
+  if(fr2PlanWired)return;const pl=document.getElementById('fr2-plan');if(!pl)return;fr2PlanWired=true;
+  pl.addEventListener('pointerdown',fr2PlanDown);pl.addEventListener('pointermove',fr2PlanMove);
+  pl.addEventListener('pointerup',fr2PlanUp);pl.addEventListener('pointercancel',fr2PlanUp);
+}
+function fr2PlanDown(ev){
+  const t=ev.target&&ev.target.closest&&ev.target.closest('[data-b]');if(!t||ev.button>0)return;
+  const svg=t.ownerSVGElement,m=svg&&svg.getScreenCTM();if(!m||!m.a)return;
+  const b=t.getAttribute('data-b');
+  ev.preventDefault();try{svg.setPointerCapture(ev.pointerId);}catch(e){}
+  svg.classList.add('dragging');
+  const els=[...svg.querySelectorAll('[data-move~="'+b+'"]')].map(el=>({el,x:+el.getAttribute('x'),y:+el.getAttribute('y')}));
+  const raw=fr2Layout(G).raw,me=raw&&raw[b];if(!me){svg.classList.remove('dragging');return;}
+  fr2Drag={b,svg,sx:ev.clientX,sy:ev.clientY,k:m.a,els,x0:me.x0,z0:me.z0,snap:JSON.parse(t.getAttribute('data-snap')||'{"xs":[],"zs":[]}'),x:me.x0,z:me.z0,moved:false};
+}
+function fr2Snap(v,cands,tol){let best=null;cands.forEach(c=>{if(Math.abs(c-v)<=tol&&(best===null||Math.abs(c-v)<Math.abs(best-v)))best=c;});return best!==null?best:Math.round(v*2)/2;}
+function fr2PlanMove(ev){
+  const d=fr2Drag;if(!d)return;
+  const tol=FR2_SNAP_PX/d.k,x=fr2Snap(d.x0-(ev.clientY-d.sy)/d.k,d.snap.xs,tol),z=fr2Snap(d.z0+(ev.clientX-d.sx)/d.k,d.snap.zs,tol);
+  d.x=+x.toFixed(2);d.z=+z.toFixed(2);d.moved=d.moved||Math.hypot(ev.clientX-d.sx,ev.clientY-d.sy)>3;
+  const dx=d.x-d.x0,dz=d.z-d.z0;
+  d.els.forEach(o=>{o.el.setAttribute('x',(o.x+dz).toFixed(2));o.el.setAttribute('y',(o.y-dx).toFixed(2));});
+  const tip=document.getElementById('fr2-plan-tip');if(tip)tip.textContent=(d.b==='dg'?'Digital':'PWR')+' 下緣 '+d.x+'、左緣 '+d.z+' mm（放開才重算）';
+}
+function fr2PlanUp(){
+  const d=fr2Drag;if(!d)return;fr2Drag=null;d.svg.classList.remove('dragging');
+  if(!d.moved){renderFr2Side();return;}
+  const ex=document.getElementById('fr2_'+d.b+'_x'),ez=document.getElementById('fr2_'+d.b+'_z');
+  if(ex)ex.value=d.x;if(ez)ez.value=d.z;
+  recalc();
+}
+/* 快速擺法（Digital）：照「哪一邊＋重疊（疊板）／間隔（平對接）＋對齊」算出 Digital 板的位置，按「套用」才寫進兩格（UX 慣例 4：click-to-apply） */
+function fr2PresetApply(){
+  readGlobals();
+  const r=Fr2Calc.dgPreset(G),msg=document.getElementById('fr2-preset-msg');
+  if(r.err){if(msg){msg.className='fr2-preset-msg is-bad';msg.textContent=r.err.why;}return;}
+  document.getElementById('fr2_dg_x').value=r.x;document.getElementById('fr2_dg_z').value=r.z;
+  recalc();
+  if(msg){msg.className='fr2-preset-msg is-ok';msg.textContent='已填入：Digital 下緣 '+r.x+'、左緣 '+r.z+' mm';}
+}
+
+/* ── FR2 兩面鰭片（使用者定義 2026-12：上蓋、下殼各自的製程、air gap、厚度、拔模角）：拔模角只在 Die-casting 出現；
+   流阻比卡片＋「找最低流阻比的 air gap」每一面各一個（同 FR1 的 arFindLowest：saGapData 掃這一面的 air gap、另一面不動）；
+   自訂係數的兩個框：兩面用到哪個製程就顯示哪個 */
+var fr2ArKey={rear:null,front:null};
+function fr2FinUI(){
+  const R=calcResults;
+  ['rear','front'].forEach(k=>{
+    const fn=fr2FinOf(G,k),dr=document.getElementById('fr2-'+k+'-draft-row');if(dr)dr.classList.toggle('is-off',!fn.isDC);
+    const box=document.getElementById('fr2-ar-'+k),val=document.getElementById('fr2-ar-'+k+'-val'),msg=document.getElementById('fr2-ar-'+k+'-msg');if(!box)return;
+    const sk=R&&R.fr2&&R.fr2[k];let st='',v='--',m='等待計算...';
+    if(!R||R.blocked)m='參數或元件還沒填完';
+    else if(sk&&!(sk.Q>0))m='沒有熱往這一面 → 不長鰭片';
+    else if(sk&&sk.drc){v='—';st='is-bad';m='⛔ '+String(sk.drc).replace(/^⛔\s*/,'');}
+    else if(sk&&sk.aspect_ratio>0){const ar=sk.aspect_ratio;v=ar.toFixed(1);
+      if(ar>12){st='is-bad';m='⛔ 過高 (High)';}else if(arGood(ar)){st='is-ok';m='✅ 良好 (Good)';}else{st='is-poor';m='⚠️ 不佳 (Poor)';}
+      m+=' · '+sk.nf+' 片 × '+sk.FH.toFixed(1)+' mm';}
+    else if(sk){v='0';m='不需要鰭片（基板就夠）';}
+    val.textContent=v;msg.textContent=m;['is-ok','is-poor','is-bad'].forEach(c=>box.classList.toggle(c,c===st));
+    const res=document.getElementById('fr2-ar-'+k+'-res');
+    if(res&&!res.hidden&&(fr2ArKey[k]===null||arFindStateKey()!==fr2ArKey[k])){res.hidden=true;res.innerHTML='';fr2ArKey[k]=null;}
+  });
+  if(isFr2()){
+    const r=fr2FinOf(G,'rear').isDC,f=fr2FinOf(G,'front').isDC;
+    const e=document.getElementById('fin-custom-emb'),d=document.getElementById('fin-custom-dc');
+    if(e)e.style.display=(!r||!f)?'':'none';if(d)d.style.display=(r||f)?'':'none';
+  }
+}
+function fr2ArFind(k,applied){
+  const box=document.getElementById('fr2-ar-'+k+'-res');if(!box)return;
+  const R=calcResults,sk=R&&R.fr2&&R.fr2[k],x=v=>_vEsc(String(v)),nm=FR2_SINK_SHORT[k];let h='';
+  if(!R||R.blocked)h='必填欄位或參數還沒填完，算不出來（元件設定頁頂端有清單）。';
+  else if(!sk||!(sk.Q>0))h='沒有熱往'+nm+' → 不長鰭片，不用選 air gap。';
+  else if(!(sk.minAllowed>0))h=nm+'的瓶頸元件允許溫升 ≤ 0：散熱器壓到環溫也不夠，換 air gap 也沒用。';
+  else if(!sk.drc&&!R.drc_failed&&!(sk.FH>0))h=nm+'目前不需要鰭片（基板面積就夠），不用選 air gap。';
+  else{
+    const d=saGapData(G,components,k),lo=d.lowAR,cur=d.cur,gk=FR2_SINK_FIN[k].gap;
+    if(!lo)h=nm+'的 air gap '+SA_GAP_RANGE[0]+'～'+SA_GAP_RANGE[1]+' mm 都做不出來（DRC 不通過）。';
+    else{
+      const isCur=cur&&cur.ok&&Math.abs(cur.x-lo.x)<1e-6;
+      h=(applied?'已套用。':'')+nm+'最低流阻比 <b>'+lo.AR.toFixed(2)+'</b>：air gap <b>'+x(lo.x)+' mm</b>（'+lo.n+' 片 × '+saF1(lo.FH)+' mm、整機 '+saF1(lo.V)+' L）'
+        +arFindTag(lo.AR);
+      if(isCur)h+='<span class="af-hint">目前的 air gap 就是最低的。</span>';
+      else h+='<span class="af-hint">目前 '+x(G[gk])+' mm'+(cur&&cur.ok?'：流阻比 '+cur.AR.toFixed(2)+'、'+saF1(cur.V)+' L':'：做不出來')+'</span>'
+        +'<button type="button" onclick="fr2ArApply(\''+k+'\','+lo.x+')">套用 '+x(lo.x)+' mm</button>';
+      if(!lo.good&&lo.AR>AR_GOOD[1])h+='<span class="af-hint">流阻比降不進建議範圍 → 敏感度分析頁有「機殼加寬」試算。</span>';
+    }
+  }
+  box.innerHTML=h;box.hidden=false;fr2ArKey[k]=arFindStateKey();
+}
+function fr2ArApply(k,gap){const el=document.getElementById(FR2_SINK_FIN[k].gap);if(!el)return;el.value=gap;recalc();fr2ArFind(k,true);}
 
 /* FR2 還沒支援的頁面（3D、敏感度分析、機構圖定位）：一段說明 */
 function fr2NotYetHtml(what){
@@ -4771,12 +5058,12 @@ function fr2CompData(R){
   return {height, hTotal:R.RRU_Height, weight, wTotal:R.total_weight_kg};
 }
 function fr2SinkStepsHtml(sk,R,g){
-  const f1=v=>isFinite(v)?(+v).toFixed(1):'—',sf=_num(g.Margin),sfOn=isFinite(sf)&&sf!==1,lay=R.fr2.lay,fe=R.fr2.fe;
+  const f1=v=>isFinite(v)?(+v).toFixed(1):'—',sf=_num(g.Margin),sfOn=isFinite(sf)&&sf!==1,lay=R.fr2.lay,fn=(R.fr2.fin&&R.fr2.fin[sk.kind])||fr2FinOf(g,sk.kind),fe=fn.fe;
   let h='<div><div class="vr-fr2-sink-t">'+fr2SinkLabel(sk.kind,g)+'<span>'+(sk.kind==='rear'?'下方 heatsink；熱管把熱攤到整個後殼（視為均溫）':'上蓋；天線前方是塑膠窗，窗旁的鰭片照掃描角斜切')+'</span></div>';
   if(!(sk.Q>0))return h+'<div class="vr-step"><div class="sn">沒有熱往這一面 → 不長鰭片（'+(sk.kind==='front'?'前蓋只是平板':'後殼只有基板')+'）。</div></div></div>';
   const step=(no,label,v,u,note,fx,tip)=>'<div class="vr-step"'+(tip?' title="'+_vEsc(tip)+'"':'')+'><div><span class="no">'+no+'</span><span class="sl">'+label+'</span></div>'+
     '<div class="sv">'+v+'<small>'+u+'</small></div><div class="sn">'+_vEsc(note)+'</div>'+(fx?'<div class="sf">'+_vEsc(fx)+'</div>':'')+'</div>';
-  const bn=sk.bn,pitch=_num(g.Gap)+_num(g.Fin_t);
+  const bn=sk.bn,pitch=fn.pitch;
   h+='<div class="vr-steps">';
   h+=step(1,'熱負載',f1(sk.Q),'W',sk.hot+' 顆發熱元件合計',sfOn?'依 ×'+fmtSF(sf)+' ＝ '+f1(sk.Q*sf)+' W 設計':'安全係數 1.0：沒有預留餘裕');
   h+=step(2,'允許溫升',f1(sk.minAllowed),'°C','由 '+(bn?bn.Component:'—')+' 決定',bn?'限溫 '+vrN(bn['Limit(C)'])+' − 局部環溫 '+f1(bn.Loc_Amb)+' − 內部溫降 '+f1(bn.Drop):'');
@@ -4785,7 +5072,7 @@ function fr2SinkStepsHtml(sk,R,g){
   }else{
     h+=step(3,'所需散熱面積',(+sk.Area_req).toFixed(3),'m²','h '+sk.h_value.toFixed(2)+' W/m²K · η '+sk.eff.toFixed(2),'＝ 熱負載'+(sfOn?' × '+fmtSF(sf):'')+' ÷ (h × η × 允許溫升)',
       'h＝對流 '+sk.h_conv.toFixed(2)+' ＋ 輻射 '+sk.h_rad.toFixed(2)+' W/m²K；η＝鰭片效率 '+sk.eta_fin.toFixed(3)+' × 製程係數 '+fe.eta_process);
-    h+=step(4,'鰭片高',f1(sk.FH),'mm',sk.nf+' 片 · fin pitch '+vrN(pitch)+' mm'+(sk.kind==='front'&&sk.capShare>0?' · '+(sk.capShare*100).toFixed(0)+'% 斜切':''),
+    h+=step(4,'鰭片高',f1(sk.FH),'mm',fn.tech+' · '+sk.nf+' 片 · air gap '+vrN(fn.gap)+' · fin pitch '+vrN(+pitch.toFixed(3))+' mm'+(sk.kind==='front'&&sk.capShare>0?' · '+(sk.capShare*100).toFixed(0)+'% 斜切':''),
       sk.FH>0?(sk.kind==='front'?'面積 ＝ (L×W − 塑膠窗) ＋ 2 × 每片鰭片側面（窗旁照掃描角斜切）':'面積 ＝ 底面 L×W ＋ 2 × 片數 × L × 鰭片高'):'底面積已足夠，不需要鰭片',
       sk.kind==='front'?'塑膠窗 '+(lay.win?(lay.win.x1-lay.win.x0).toFixed(0)+' × '+(lay.win.z1-lay.win.z0).toFixed(0)+' mm':'—')+'（天線陣列四周各外擴 前蓋外表面高 '+vrN(lay.h0)+' mm × tan(掃描角＋餘裕)）；窗旁的鰭片高度上限＝離陣列的距離 ÷ tan(掃描角＋餘裕) − '+vrN(lay.h0)+' mm':'');
   }
@@ -5027,7 +5314,7 @@ function fr2v3dLoad(){
   return fr2v3dLoadP;
 }
 function build3dDataFr2(){
-  const R=calcResults,f=R.fr2,g=G,fin=v=>isFinite(v)?v:0,fe=f.fe||finEffective(g),fs=document.getElementById('fin_tech_selector_v2');
+  const R=calcResults,f=R.fr2,g=G,fin=v=>isFinite(v)?v:0;
   // 每列：跟 FR1 的 build3dData 同一組欄位（3D 的熱分佈、游標提示、TIM 都用它）＋ FR2 的 bfic、sink
   const rows=R.rows.map(x=>{
     const s=(projThermalSpecs||{})[specKey3d(x.Component)];
@@ -5036,15 +5323,15 @@ function build3dDataFr2(){
       baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Rtim:x.R_TIM,Rint:x.R_int,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),
       sink:x.Sink,sinkOvr:!!x.SinkOvr,bfic:Fr2Calc.isBfic(x),spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight,boss:s.bossSize,epad:s.epadSize,gap:s.icToHSK,dir:s.heatDirection}:null};
   });
-  // 兩面散熱器：鰭片、基板溫度 THB（均溫）、h、η、K_FIN（3D 的鰭片溫度用 1D 鰭片方程式，跟計算同一組值）
-  const sk=k=>{const q=f[k];return {nf:q.nf,FH:fin(q.FH),T_root:q.T_root,isDC:q.isDC,Q:q.Q,THB:q.THB,drc:q.drc||'',capShare:q.capShare||0,
-    h:q.h_value,eta:q.eta_fin,k_fin:fe.k_fin,MDA:q.MDA,bn:q.bn?String(q.bn.Component||''):''};};
+  // 兩面散熱器：鰭片（各自的製程、air gap、厚度、拔模角）、基板溫度 THB（均溫）、h、η、K_FIN（3D 的鰭片溫度用 1D 鰭片方程式，跟計算同一組值）
+  const sk=k=>{const q=f[k],fn=(f.fin&&f.fin[k])||fr2FinOf(g,k);return {nf:q.nf,FH:fin(q.FH),T_root:q.T_root,isDC:q.isDC,Q:q.Q,THB:q.THB,drc:q.drc||'',capShare:q.capShare||0,
+    h:q.h_value,eta:q.eta_fin,k_fin:fn.fe.k_fin,MDA:q.MDA,bn:q.bn?String(q.bn.Component||''):'',
+    gap:fn.gap,fin_t:fn.fin_t,tech:fn.tech,draft:fn.draft,ar:q.aspect_ratio};};
   const bp=bfPlanNow;
   return {
     key:currentProjectId||'__new__',name:projectNameGet()||'（未命名）',
-    g:{Fin_t:g.Fin_t,Gap:g.Gap,Btm:g.Btm,Top:g.Top,Left:g.Left,Right:g.Right,Margin:g.Margin,T_amb:g.T_amb,Slope:g.Slope,wall:FR2_WALL,
-       Coin_L:g.Coin_L_Setting,Coin_W:g.Coin_W_Setting,Coin_T:g.Coin_T_Setting,Draft:g.Draft_Angle,
-       tech:finTechName({fin_tech_selector_v2:fs?fs.value:g.fin_tech_selector_v2}),dgSide:g.fr2_dg_side,pwSide:g.fr2_pw_side,ov:_num(g.fr2_ov)},
+    g:{Btm:g.Btm,Top:g.Top,Left:g.Left,Right:g.Right,Margin:g.Margin,T_amb:g.T_amb,Slope:g.Slope,wall:FR2_WALL,
+       Coin_L:g.Coin_L_Setting,Coin_W:g.Coin_W_Setting,Coin_T:g.Coin_T_Setting},
     lay:f.lay,th:f.th,sinks:f.sinks||fr2BoardSinks(g),stack:{tBase:_num(g.t_base),cavR:_num(g.fr2_cav_r),cavF:_num(g.fr2_cav_f),fcT:_num(g.fr2_fc_t)},
     rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,bn:R.Bottleneck_Name,
     rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
@@ -5300,6 +5587,8 @@ async function kcpPersist(docId){
    每一點重新設計，DRC 不通過的點不算）。結果只是建議：按「套用」才寫回 Air Gap（UX 慣例 4：click-to-apply）。
    參數或元件一改，結果就過時 → arFindStale 收起來（recalc → updateHDisplay 呼叫）。 */
 var arFindKey=null;   // var：init 之前 updateHDisplay 就可能被呼叫
+/* 最低流阻比落在哪：建議範圍內／高於上限／低於下限（鰭片很矮；原本一律寫「仍高於建議」） */
+function arFindTag(ar){return arGood(ar)?' <span class="af-good">在建議範圍內</span>':ar<AR_GOOD[0]?' <span class="af-off">低於建議 '+AR_GOOD[0]+'（鰭片很矮）</span>':' <span class="af-off">仍高於建議 '+AR_GOOD[1]+'</span>';}
 function arFindStateKey(){try{return JSON.stringify([G,components]);}catch(e){return null;}}
 function arFindStale(){const box=document.getElementById('ar-find-res');if(!box||box.hidden)return;if(arFindKey===null||arFindStateKey()!==arFindKey){box.hidden=true;box.innerHTML='';arFindKey=null;}}
 function arFindLowest(applied){
@@ -5314,7 +5603,7 @@ function arFindLowest(applied){
     else{
       const isCur=cur&&cur.ok&&Math.abs(cur.x-lo.x)<1e-6;
       h=(applied?'已套用。':'')+'最低流阻比 <b>'+lo.AR.toFixed(2)+'</b>：air gap <b>'+x(lo.x)+' mm</b>（'+lo.n+' 片 × '+saF1(lo.FH)+' mm、'+saF1(lo.V)+' L）'
-        +(lo.good?' <span class="af-good">在建議範圍內</span>':' <span class="af-off">仍高於建議 '+AR_GOOD[1]+'</span>');
+        +arFindTag(lo.AR);
       if(isCur)h+='<span class="af-hint">目前的 air gap 就是最低的。</span>';
       else h+='<span class="af-hint">目前 '+x(G.Gap)+' mm'+(cur&&cur.ok?'：流阻比 '+cur.AR.toFixed(2)+'、'+saF1(cur.V)+' L':'：做不出來')+'</span>'
         +'<button type="button" onclick="arFindApply('+lo.x+')">套用 '+x(lo.x)+' mm</button>';
@@ -5386,6 +5675,16 @@ function saHeadroom(g, comps, fx){
           d10:{hsk, self:(b.min.margin - m11) - hsk, total:b.min.margin - m11}};   // 熱耗 +10%：散熱器升溫＋瓶頸自己的 P×R
 }
 const saOk = r => !r.blocked && !r.drc_failed && r.Fin_Height > 0;
+/* FR2 一面：整機做得出來（兩面都過 DRC）＋這一面有長鰭片 */
+const saOkFr2 = (r, k) => !r.blocked && !r.drc_failed && !!r.fr2 && r.fr2[k].Q > 0 && isFinite(r.fr2[k].FH) && r.fr2[k].FH > 0;
+function saWhyFr2(r, k){
+  if (r.blocked || !r.fr2) return '參數或元件還沒填完';
+  const sk = r.fr2[k], o = r.fr2[k === 'rear' ? 'front' : 'rear'];
+  if (sk.drc) return String(sk.drc).replace(/^⛔\s*/, '');
+  if (o.drc) return '另一面（' + FR2_SINK_SHORT[o.kind] + '）做不出來：' + String(o.drc).replace(/^⛔\s*/, '');
+  if (!(sk.MDA > 0)) return '允許溫升 ≤ 0：散熱器壓到環溫也不夠';
+  return sk.FH > 0 ? '' : '不需要鰭片（基板就夠）';
+}
 function saWhy(r){
   if (r.drc_failed) return String(r.drc_msg || '').replace(/^⛔\s*/, '');
   if (!(r.Min_dT_Allowed > 0)) return '允許溫升 ≤ 0：散熱器壓到環溫也不夠';
@@ -5410,15 +5709,17 @@ function saRunTxt(q, pts, ends){
   if (last && !first) return q.x0 + ' mm 以上';
   return q.x0 === q.x1 ? q.x0 + ' mm' : q.x0 + '～' + q.x1 + ' mm';
 }
-/* ① air gap：每一點都照那個 air gap 重新設計（computeAll 原封不動） */
-function saGapData(g, comps){
-  const [a, b, st] = SA_GAP_RANGE, xs = [];
+/* ① air gap：每一點都照那個 air gap 重新設計（computeAll 原封不動）。
+   sink（FR2）＝'rear'／'front'：只掃那一面的 air gap（fr2_rear_gap／fr2_front_gap），另一面不動；鰭片高、片數、流阻比讀那一面的 */
+function saGapData(g, comps, sink){
+  const [a, b, st] = SA_GAP_RANGE, xs = [], key = sink ? FR2_SINK_FIN[sink].gap : 'Gap';
   for (let x = a; x <= b + 1e-9; x += st) xs.push(+x.toFixed(2));
-  const g0 = _num(g.Gap);
+  const g0 = _num(g[key]);
   if (isFinite(g0) && !xs.some(x => Math.abs(x - g0) < 1e-6)) xs.push(g0);
   xs.sort((p, q) => p - q);
-  const pts = xs.map(x => { const r = computeAll({...g, Gap:x}, comps), ok = saOk(r);
-    return {x, V:r.Volume_L, W:r.total_weight_kg, FH:r.Fin_Height, n:r.Fin_Count, AR:r.aspect_ratio, ok, why:ok ? '' : saWhy(r), good:ok && arGood(r.aspect_ratio), cur:Math.abs(x - g0) < 1e-6}; });
+  const pts = xs.map(x => { const r = computeAll({...g, [key]:x}, comps), q = sink && r.fr2 ? r.fr2[sink] : null, ok = sink ? saOkFr2(r, sink) : saOk(r);
+    const FH = q ? q.FH : r.Fin_Height, n = q ? q.nf : r.Fin_Count, AR = q ? q.aspect_ratio : r.aspect_ratio;
+    return {x, V:r.Volume_L, W:r.total_weight_kg, FH, n, AR, ok, why:ok ? '' : (sink ? saWhyFr2(r, sink) : saWhy(r)), good:ok && arGood(AR), cur:Math.abs(x - g0) < 1e-6}; });
   const ok = pts.filter(p => p.ok), good = pts.filter(p => p.good);
   return {pts, cur:pts.find(p => p.cur) || null,
     best:good.reduce((m, p) => (!m || p.V < m.V ? p : m), null),      // 流阻比在建議範圍內、體積最小
@@ -5433,36 +5734,37 @@ function saGapData(g, comps){
 const SA_WIDEN = {max:100, step:10, fine:2, after:40};   // after：第一個進範圍之後再往外掃多少（看體積趨勢）
 function saWidenNeed(gap){ return !!gap && !gap.best && (!gap.lowAR || gap.lowAR.AR > AR_GOOD[1]); }
 function saWidenG(g, dw){ return {...g, Left:_num(g.Left) + dw / 2, Right:_num(g.Right) + dw / 2}; }
-function saWidenPt(g, comps, dw, gap){
-  const g2 = saWidenG(g, dw), d = gap || saGapData(g2, comps);
-  return {dw, W:rruFootprint(g2).W, best:d.best, lo:d.lowAR, pick:d.best || d.lowAR, good:!!d.best};
+function saHousingW(g){ return isFr2() ? fr2Layout(g).W : rruFootprint(g).W; }   // 整機寬：FR2 由三片板子的排列決定
+function saWidenPt(g, comps, dw, gap, sink){
+  const g2 = saWidenG(g, dw), d = gap || saGapData(g2, comps, sink);
+  return {dw, W:saHousingW(g2), best:d.best, lo:d.lowAR, pick:d.best || d.lowAR, good:!!d.best};
 }
-function saWidenData(g, comps, gap){
+function saWidenData(g, comps, gap, sink){
   if (!saWidenNeed(gap)) return null;
-  const pts = [saWidenPt(g, comps, 0, gap)];
+  const pts = [saWidenPt(g, comps, 0, gap, sink)];
   let first = null;
   for (let dw = SA_WIDEN.step; dw <= SA_WIDEN.max + 1e-9; dw += SA_WIDEN.step) {
-    const p = saWidenPt(g, comps, dw); pts.push(p);
+    const p = saWidenPt(g, comps, dw, null, sink); pts.push(p);
     if (p.good && !first) first = p;
     if (first && dw >= first.dw + SA_WIDEN.after) break;
   }
   let min = first;   // 最少加寬：片數是整數 → 不保證單調，照實找第一個進範圍的
   if (first) for (let dw = first.dw - SA_WIDEN.step + SA_WIDEN.fine; dw < first.dw - 1e-9; dw += SA_WIDEN.fine) {
-    const p = saWidenPt(g, comps, dw); if (p.good) { min = p; break; }
+    const p = saWidenPt(g, comps, dw, null, sink); if (p.good) { min = p; break; }
   }
   if (min && pts.indexOf(min) < 0) { pts.push(min); pts.sort((a, b) => a.dw - b.dw); }
   const small = pts.filter(p => p.good).reduce((m, p) => (!m || p.best.V < m.best.V - 1e-9 ? p : m), null);   // 建議範圍內體積最小
   return {pts, min, small, W0:pts[0].W, last:pts[pts.length - 1]};
 }
 /* 「套用」：加寬量平均加到左右邊距＋那個 air gap 寫回參數控制台（PCB 不動）。只改畫面，要按「儲存專案」才寫進資料庫 */
-function saWidenApply(dw, gap){
-  const L = document.getElementById('Left'), Rt = document.getElementById('Right'), Gp = document.getElementById('Gap');
+function saWidenApply(dw, gap, sink){
+  const L = document.getElementById('Left'), Rt = document.getElementById('Right'), Gp = document.getElementById(sink ? FR2_SINK_FIN[sink].gap : 'Gap');
   if (!L || !Rt || !Gp) return;
   const l0 = _num(L.value), r0 = _num(Rt.value), g0 = _num(Gp.value), l1 = +(l0 + dw / 2).toFixed(2), r1 = +(r0 + dw / 2).toFixed(2);
   if (!confirm('套用到參數控制台（PCB 大小不變，加寬的是機殼）：\n'
     + '・左邊距 Left　' + vrN(l0) + ' → ' + vrN(l1) + ' mm\n'
     + '・右邊距 Right　' + vrN(r0) + ' → ' + vrN(r1) + ' mm\n'
-    + '・鰭片 Air Gap　' + vrN(g0) + ' → ' + vrN(gap) + ' mm\n\n'
+    + '・' + (sink ? FR2_SINK_SHORT[sink] + '鰭片' : '鰭片') + ' Air Gap　' + vrN(g0) + ' → ' + vrN(gap) + ' mm\n\n'
     + '套用後要按「💾 儲存專案」才會寫進資料庫。')) return;
   L.value = l1; Rt.value = r1; Gp.value = gap; recalc();
   if (tab4Active()) renderTab4(true);
@@ -5679,12 +5981,14 @@ function saGapAns(d){
   if (G2.bad.length) out.push({k:'bad', runs:[saT('做不出來：' + G2.bad.map(q => saRunTxt(q, P, true) + ' ' + q.k).join('；'))]});
   return out;
 }
+const saSfx = d => d.sink ? '-' + d.sink : '';   // FR2：兩面各一組 ①（id 加 -rear／-front）
 function saGapHtml(d){
   const cls = {cur:'', good:'', nogood:'sa-off', bad:'sa-na'};
-  return '<section class="vr-panel" id="sa-gap-sec"><div class="vr-head"><span class="vr-title">① 鰭片 air gap：選多少？</span><span class="vr-hsub">每一點都照那個 air gap 重新設計散熱器（片數、鰭片高跟著變）· '
+  return '<section class="vr-panel" id="sa-gap-sec' + saSfx(d) + '"><div class="vr-head"><span class="vr-title">① ' + (d.sink ? FR2_SINK_FULL[d.sink] + '的鰭片 air gap：選多少？' : '鰭片 air gap：選多少？')
+    + '</span><span class="vr-hsub">每一點都照那個 air gap 重新設計' + (d.sink ? '這一面（另一面不動；體積是整機）' : '散熱器') + '（片數、鰭片高跟著變）· '
     + SA_GAP_RANGE[0] + '～' + SA_GAP_RANGE[1] + ' mm、每 ' + SA_GAP_RANGE[2] + ' mm</span></div><div class="sa-pad">'
     + '<div class="sa-ans">' + saGapAns(d).map(a => '<span class="' + (cls[a.k] || '') + '">' + saRunsHtml(a.runs) + '</span>').join('') + '</div>'
-    + '<div id="sa-gap" class="sa-plot tall"></div>'
+    + '<div id="sa-gap' + saSfx(d) + '" class="sa-plot tall"></div>'
     + '<div class="sa-leg"><span><i style="border-color:' + SA_COL.line + '"></i>需要的體積</span>'
     + '<span><span style="color:' + SA_COL.line + '">●</span>流阻比在建議範圍</span><span><span style="color:' + SA_COL.line + '">○</span>不在建議範圍</span>'
     + '<span><span style="color:' + SA_COL.cur + ';font-size:1rem">●</span>目前</span>' + (d.gap.best && d.gap.best !== d.gap.cur ? '<span><span style="color:' + SA_COL.best + '">◆</span>建議範圍內體積最小</span>' : '')
@@ -5720,10 +6024,10 @@ function saWidenRows(d){
 function saWidenHtml(d){
   const w = d.widen; if (!w) return '';
   const cls = {nogood:'sa-off'};
-  return '<section class="vr-panel" id="sa-widen-sec"><div class="vr-head"><span class="vr-title">① 延伸：機殼加寬（PCB 不動）</span><span class="vr-hsub">① 找不到流阻比在建議範圍的 air gap → 自動試加寬：加寬量平均加到左右防水邊距，每個寬度都重跑一次 ① · +0～+'
+  return '<section class="vr-panel" id="sa-widen-sec' + saSfx(d) + '"><div class="vr-head"><span class="vr-title">① 延伸：機殼加寬（' + (d.sink ? '板子不動；' + FR2_SINK_SHORT[d.sink] + '的流阻比' : 'PCB 不動') + '）</span><span class="vr-hsub">① 找不到流阻比在建議範圍的 air gap → 自動試加寬：加寬量平均加到左右防水邊距，每個寬度都重跑一次 ① · +0～+'
     + w.last.dw + ' mm</span></div><div class="sa-pad">'
     + '<div class="sa-ans">' + saWidenAns(d).map(a => '<span class="' + (cls[a.k] || '') + '">' + saRunsHtml(a.runs) + '</span>').join('') + '</div>'
-    + '<div id="sa-widen" class="sa-plot tall"></div>'
+    + '<div id="sa-widen' + saSfx(d) + '" class="sa-plot tall"></div>'
     + '<div class="sa-leg"><span><i style="border-color:' + SA_COL.line + '"></i>需要的體積</span>'
     + '<span><span style="color:' + SA_COL.line + '">●</span>流阻比在建議範圍</span><span><span style="color:' + SA_COL.line + '">○</span>還進不了建議範圍</span>'
     + (d.V0 ? '<span><i style="border-color:' + SA_COL.cur + ';border-top-style:dashed;border-top-width:2px"></i>目前的體積</span>' : '')
@@ -5732,7 +6036,7 @@ function saWidenHtml(d){
     + '<table class="sa-tbl sa-widen-tbl" id="sa-widen-tbl"><thead><tr><th>方案</th><th>加寬</th><th>整機寬</th><th>Air gap</th><th>片數 × 鰭片高</th><th>流阻比</th><th>體積</th><th>重量</th><th></th></tr></thead><tbody>'
     + saWidenRows(d).map(r => '<tr><td>' + r.lbl + '</td><td>+' + r.p.dw + ' mm</td><td>' + vrN(r.p.W) + ' mm</td><td>' + r.q.x + ' mm</td><td>' + r.q.n + ' × ' + saF1(r.q.FH) + ' mm</td>'
       + '<td' + (r.p.good ? '' : ' class="sa-off"') + '>' + r.q.AR.toFixed(2) + '</td><td>' + saF1(r.q.V) + ' L' + (d.V0 ? '<br><small>' + saPct((r.q.V / d.V0 - 1) * 100) + '</small>' : '') + '</td><td>' + saF1(r.q.W) + ' kg</td>'
-      + '<td>' + (r.apply ? '<button type="button" class="sa-apply" onclick="saWidenApply(' + r.p.dw + ',' + r.q.x + ')" title="左右邊距各 +' + vrN(r.p.dw / 2) + ' mm、air gap ' + r.q.x + ' mm 寫回參數控制台">套用</button>' : '') + '</td></tr>').join('')
+      + '<td>' + (r.apply ? '<button type="button" class="sa-apply" onclick="saWidenApply(' + r.p.dw + ',' + r.q.x + (d.sink ? ',\'' + d.sink + '\'' : '') + ')" title="左右邊距各 +' + vrN(r.p.dw / 2) + ' mm、air gap ' + r.q.x + ' mm 寫回參數控制台">套用</button>' : '') + '</td></tr>').join('')
     + '</tbody></table>'
     + '<div class="sa-read"><span class="t">怎麼看</span><ol>' + SA_READ.widen.map(t => '<li>' + _vEsc(saReadTxt(t)) + '</li>').join('') + '</ol></div>'
     + '</div></section>';
@@ -5787,6 +6091,44 @@ function saHtml(d, R, g){
     + '。這顆散熱器做不出來 —— 下面先用 ① 找一個做得出來的 air gap；② ③ 要等設計做得出來才有意義。</div></section>' + saGapHtml(d) + saWidenHtml(d);
   return h + saSumHtml(d, R, g) + saGapHtml(d) + saWidenHtml(d) + saPwHtml(d) + saAmbHtml(d, g);
 }
+/* FR2 的敏感度分析（使用者定義 2026-12：FR1 的鰭片最佳化全部搬進 FR2）：兩面散熱器各自一組 ① air gap（另一面不動、體積是整機）＋
+   ① 延伸（機殼加寬）；② 熱耗、③ 環溫的「固定這顆散熱器」模型是單一散熱器 → FR2 還不支援（寫出來）。 */
+function saDataFr2(R, g, comps){
+  const st = vrState(R);
+  if (st === 'blocked' || st === 'nohot' || !R.fr2) return {st, sinks:[]};
+  const sinks = ['rear', 'front'].map(k => {
+    const sk = R.fr2[k], base = {sink:k, Q:sk.Q, V0:R.Volume_L, Wt0:R.total_weight_kg};
+    if (!(sk.Q > 0)) return Object.assign(base, {st:'nohot'});
+    if (!(sk.minAllowed > 0)) return Object.assign(base, {st:'nosol', bn:sk.bn});
+    const gap = saGapData(g, comps, k);
+    return Object.assign(base, {st:'ok', gap, widen:saWidenData(g, comps, gap, k)});
+  });
+  return {st, sinks};
+}
+function saHtmlFr2(d, R){
+  let h = '<p class="sa-intro">FR2 雙面散熱：後殼（下方 heatsink）、前蓋（上蓋）兩顆散熱器各自選 air gap（製程、鰭片厚度在參數控制台各自設定）。'
+    + '每一點只改那一面的 air gap、另一面不動，體積與重量是整機的。② 熱耗、③ 環溫的「固定這顆散熱器」評估是單一散熱器的模型，FR2 還不支援。</p>';
+  if (d.st === 'blocked') return h + calcGateHtml(R.missing, R.badGlobals);
+  if (d.st === 'nohot') return h + '<section class="vr-panel"><div class="vr-alert" style="border-top:0">沒有發熱元件，不需要散熱器。</div></section>';
+  if (R.drc_failed) h += '<section class="vr-panel"><div class="vr-alert fail" style="border-top:0">目前的設計 DRC 不通過：' + _vEsc(String(R.drc_msg || '').replace(/^⛔\s*/, '')) + '。下面先用 ① 找做得出來的 air gap。</div></section>';
+  d.sinks.forEach(x => {
+    if (x.st === 'nohot') h += '<section class="vr-panel" id="sa-gap-sec-' + x.sink + '"><div class="vr-head"><span class="vr-title">① ' + FR2_SINK_FULL[x.sink] + '</span></div><div class="vr-alert" style="border-top:0">沒有熱往這一面 → 不長鰭片，不用選 air gap。</div></section>';
+    else if (x.st === 'nosol') h += '<section class="vr-panel" id="sa-gap-sec-' + x.sink + '"><div class="vr-head"><span class="vr-title">① ' + FR2_SINK_FULL[x.sink] + '</span></div><div class="vr-alert fail" style="border-top:0">瓶頸元件'
+      + (x.bn ? '（' + _vEsc(x.bn.Component) + '）' : '') + '的允許溫升 ≤ 0：這一面的散熱器壓到環溫也不夠，換 air gap 也沒用。先處理瓶頸元件。</div></section>';
+    else h += saGapHtml(x) + saWidenHtml(x);
+  });
+  return h;
+}
+function saPlotFr2(d){
+  d.sinks.forEach(x => {
+    if (x.st !== 'ok') return;
+    const P = (id, fig) => { const el = document.getElementById(id); if (!el) return;
+      if (!(window.Plotly && Plotly.newPlot)) { el.innerHTML = '<div class="sa-noplot">圖表元件（Plotly）沒有載入，數字請看上面的文字。</div>'; return; }
+      Plotly.newPlot(el, fig.data, fig.layout, {responsive:true, displaylogo:false, displayModeBar:false}); };
+    P('sa-gap-' + x.sink, saGapFig(x));
+    if (x.widen) P('sa-widen-' + x.sink, saWidenFig(x));
+  });
+}
 function saPlot(d){
   const P = (id, fig) => { const el = document.getElementById(id); if (!el) return;
     if (!(window.Plotly && Plotly.newPlot)) { el.innerHTML = '<div class="sa-noplot">圖表元件（Plotly）沒有載入，數字請看上面的文字。</div>'; return; }
@@ -5801,7 +6143,7 @@ function renderTab4(force){
   const body = document.getElementById('sa-body'); if (!body || !calcResults) return;
   if (!force && !tab4Active()) { tab4Stale = true; return; }
   tab4Stale = false; clearTimeout(tab4Timer);
-  if (isFr2()) { body.innerHTML = fr2NotYetHtml('敏感度分析'); return; }
+  if (isFr2()) { const d2 = saDataFr2(calcResults, G, components); body.innerHTML = saHtmlFr2(d2, calcResults); saPlotFr2(d2); return; }
   const d = saData(calcResults, G, components);
   body.innerHTML = saHtml(d, calcResults, G);
   saPlot(d);
@@ -5843,12 +6185,31 @@ function loadGlobalsForProject(saved){
   const keys=PROJECT_GLOBAL_KEYS.concat(['fin_tech_selector_v2'],FR2_GLOBAL_KEYS);
   keys.forEach(k=>{if(has(def,k))G[k]=def[k];});     // 全部退回出廠預設
   for(const k in gp)G[k]=gp[k];                      // 套上專案存過的值（含本工具不認識的 key）
+  const mig=fr2MigrateGlobals(gp);                   // FR2 舊資料 → 新的參數（結果不變）
   syncGlobalsToInputs(keys);
   // 不列入提示：板厚兩個值由 migrateThickGlobals 依元件回推（有自己的橫幅）；
   // 自訂鰭片係數是開關，出廠預設＝「不使用自訂、沿用製程預設係數」，不是猜出來的值。
   // 頻段用不到的參數也不提示（FR1 專案不提 FR2 的疊板參數；FR2 專案不提 PCB 長寬、屏蔽罩、濾波器）—— setProjBand 要先跑
-  const quiet=k=>k==='t_PCB'||k==='Coin_T_Setting'||/^fin_(custom|eta|kfin)_/.test(k)||(isFr2()?FR1_ONLY_KEYS.includes(k):FR2_GLOBAL_KEYS.includes(k));
+  const quiet=k=>k==='t_PCB'||k==='Coin_T_Setting'||/^fin_(custom|eta|kfin)_/.test(k)||mig.includes(k)||(isFr2()?FR1_ONLY_KEYS.includes(k)||fr2KeyIdle(k):FR2_GLOBAL_KEYS.includes(k));
   return keys.filter(k=>!has(gp,k)&&has(def,k)&&!quiet(k)&&document.getElementById(k));
+}
+/* FR2 舊資料的轉換（載入時，只改畫面；按「儲存專案」才寫回）—— 結果跟原本一樣：
+   ① 平面排列：存過快速擺法（fr2_dg_side…）、沒有座標 → 照原本的擺法算出 Digital／PWR 板的座標（PWR＝自由位置；舊資料都是疊板）；
+   ② 鰭片：沒有存過兩面各自的鰭片（fr2_rear_gap…）→ 兩面都用原本那一組（Gap、Fin_t、製程、拔模角）。
+   回傳轉換過的 key（不列入出廠預設提示：它們不是預設值，是從專案原本的值換算的） */
+function fr2MigrateGlobals(gp){
+  const has=k=>Object.prototype.hasOwnProperty.call(gp,k),out=[];
+  if(has('fr2_dg_side')&&!has('fr2_dg_x')){
+    const pr=Fr2Calc.presetPos(Object.assign({},G,{fr2_pw_align:gp.fr2_pw_align}));
+    if(pr.dg&&pr.pw){Object.assign(G,{fr2_dg_x:pr.dg.x,fr2_dg_z:pr.dg.z,fr2_pw_mode:'free',fr2_pw_x:pr.pw.x,fr2_pw_z:pr.pw.z,fr2_stack:'stack'});
+      out.push('fr2_dg_x','fr2_dg_z','fr2_pw_mode','fr2_pw_x','fr2_pw_z','fr2_stack');}
+  }
+  if(!has('fr2_rear_gap')&&(has('Gap')||has('Fin_t')||has('fin_tech_selector_v2')||has('Draft_Angle'))){
+    ['rear','front'].forEach(k=>{const K=FR2_SINK_FIN[k];
+      if(has('Gap'))G[K.gap]=gp.Gap;if(has('Fin_t'))G[K.t]=gp.Fin_t;if(has('fin_tech_selector_v2'))G[K.tech]=gp.fin_tech_selector_v2;if(has('Draft_Angle')&&_num(gp.Draft_Angle)>=0.1)G[K.draft]=gp.Draft_Angle;
+      out.push(K.gap,K.t,K.tech,K.draft);});
+  }
+  return out;
 }
 function syncGlobalsToInputs(keys){
   keys.forEach(k=>{
@@ -6201,24 +6562,27 @@ function rruDesignResult(g,comps){
 /* FR2 的設計結果：兩顆散熱器（後殼 rear、前蓋 front）。熱網路工具 06 的鰭片連動只認得單一散熱器 →
    ok 一律 false（why 說明），免得它把後殼的鰭片當成整機的；兩面的結果放 rear／front，design_ok＝設計本身成不成立。 */
 function rruDesignResultFr2(g,comps){
-  const R=computeAll(g,comps),st=vrState(R),fe=finEffective(g),r3=x=>Math.round(x*1000)/1000;
+  const R=computeAll(g,comps),st=vrState(R),r3=x=>Math.round(x*1000)/1000;
   const out={at:new Date().toISOString(),version:window.APP_VERSION||'',band:'FR2',ok:false,
     why:'FR2 雙面散熱（前蓋＋後殼兩顆散熱器）：熱網路工具的鰭片連動還不支援',design_ok:st==='ok'};
   if(st!=='ok')out.design_why=RRU_RESULT_WHY[st]+(st==='drc'&&R.drc_msg?'：'+String(R.drc_msg).replace(/^⛔\s*/,''):'');
   if(st==='blocked'||st==='nohot'||!R.fr2)return out;
-  const sink=sk=>({heat_W:r3(sk.Q),allowed_dT:isFinite(sk.minAllowed)?r3(sk.minAllowed):null,bottleneck:sk.bn?sk.bn.Component:null,
+  // 兩面各自的鰭片規格（使用者定義 2026-12：上蓋、下殼可能用不同製程）：fin_tech、fin_t、gap、eta_process、k_fin、draft_deg 放在 rear／front 裡
+  const sink=sk=>{const fn=fr2FinOf(g,sk.kind);return {heat_W:r3(sk.Q),allowed_dT:isFinite(sk.minAllowed)?r3(sk.minAllowed):null,bottleneck:sk.bn?sk.bn.Component:null,
+    fin_tech:fn.isDC?'Die-casting':'Embedded',fin_t:r3(fn.fin_t),gap:r3(fn.gap),eta_process:fn.fe.eta_process,k_fin:fn.fe.k_fin,coef_custom:!!g['fin_custom_'+fn.fe.key],
+    draft_deg:fn.isDC?fn.draft:undefined,aspect_ratio:isFinite(sk.aspect_ratio)?r3(sk.aspect_ratio):undefined,
     fin_height:isFinite(sk.FH)?r3(sk.FH):null,fin_count:sk.nf,h:r3(sk.h_value),h_conv:r3(sk.h_conv),h_rad:r3(sk.h_rad),eta_fin:r3(sk.eta_fin),T_sink:r3(sk.THB),
-    T_root:sk.isDC?r3(sk.T_root):undefined,G_root:sk.isDC?r3(sk.G_root):undefined});
+    T_root:sk.isDC?r3(sk.T_root):undefined,G_root:sk.isDC?r3(sk.G_root):undefined};};
   const lay=R.fr2.lay;
   Object.assign(out,{
-    fin_tech:fe.isDC?'Die-casting':'Embedded',L_hsk:r3(R.L_hsk),W_hsk:r3(R.W_hsk),H_rru:r3(R.RRU_Height),t_base:r3(g.t_base),fc_t:r3(g.fr2_fc_t),
-    fin_t:r3(g.Fin_t),gap:r3(g.Gap),eta_process:fe.eta_process,k_fin:fe.k_fin,coef_custom:!!g['fin_custom_'+fe.key],
+    L_hsk:r3(R.L_hsk),W_hsk:r3(R.W_hsk),H_rru:r3(R.RRU_Height),t_base:r3(g.t_base),fc_t:r3(g.fr2_fc_t),
     heat_W:r3(vrHeatLoad(R)),margin:g.Margin,T_amb:g.T_amb,volume_L:r3(R.Volume_L),
     window_mm:lay&&lay.win?{L:r3(lay.win.x1-lay.win.x0),W:r3(lay.win.z1-lay.win.z0),area:r3(lay.A_win)}:null,
     rear:sink(R.fr2.rear),front:sink(R.fr2.front),
-    board_sink:R.fr2.sinks,sink_overrides:R.fr2.ovr   // 每片板子的熱往哪一面（front／rear）、元件設定改走另一面的元件數
+    board_sink:R.fr2.sinks,sink_overrides:R.fr2.ovr,   // 每片板子的熱往哪一面（front／rear）、元件設定改走另一面的元件數
+    layout_mm:lay&&lay.pos?{dg:lay.pos.dg,pw:lay.pos.pw}:null,   // Digital／PWR 板左下角離 RF 板左下角（往上 x、往右 z）
+    connector:lay&&lay.conn?{edge:lay.conn.edge,x0:r3(lay.conn.x0),x1:r3(lay.conn.x1),z0:r3(lay.conn.z0),z1:r3(lay.conn.z1),h:r3(lay.b2b)}:null
   });
-  if(fe.isDC)out.draft_deg=g.Draft_Angle;
   return JSON.parse(JSON.stringify(out));   // 拿掉 undefined
 }
 
