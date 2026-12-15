@@ -406,8 +406,11 @@
        - 每顆負責幾個天線單元＝sub（預設 4 × 8；使用者給的圖，會變 → 3D 側欄可以改），兩個方向都試。
        - 列 × 行：在 N 的因數組合裡挑「天線單元的上下、左右間距最接近正方形」的那組（天線單元是方格排列）；
          最後一列允許不滿（置中）但扣分；要分左右兩組時，分得了的組合優先。
-       - 左右兩組（使用者：中間那道間隙是 HSK 的分隔牆）：依「行」平均分兩半，兩組往兩側各推開牆厚的一半
-         （中間間隙＝一般的行間隙＋牆厚）。數量是奇數、行數是奇數或最後一列不滿 → 不分組、不畫牆（提醒）。
+       - 分兩組＝H／V 極化各一半（使用者：中間那道間隙是 HSK 的分隔牆；2026-12 加上「左右或上下」可以選）：
+           axis 'lr'（預設）左右各半＝依「行」平均分兩半；'tb' 上下各半＝依「列」平均分兩半。兩組往兩側各推開牆厚的一半
+           （中間間隙＝一般的行／列間隙＋牆厚）。pol 'HV'（預設）左／上那一組是 H、'VH' 反過來。
+           數量是奇數、要分的那個方向是奇數或最後一列不滿 → 不分組、不畫牆（說明）。
+         每顆帶 grp（0＝左／上、1＝右／下）與 pol（'H'／'V'；不分組＝null）。
        - 元件相對高度：最上面那一列（離 I/O 端最遠）→ 工具自動帶入（偏保守）。
      座標同 layout（外殼座標，mm）：x＝長度（0 在 I/O 端）、z＝寬度（從天線面看，0 在左）。 */
   var BF_SUB = [4, 8], BF_WALL = 3;
@@ -423,15 +426,27 @@
   function bfSub(v) {
     return (Array.isArray(v) && Math.round(v[0]) >= 1 && Math.round(v[1]) >= 1) ? [Math.round(v[0]), Math.round(v[1])] : BF_SUB.slice();
   }
-  /* N 顆 BF IC 排在天線陣列 arr 底下。o＝{ sub:[a,b], wall, split(預設 true), grid:[列, 行, 方向?]（手動指定，可省）, body:{l,w}（本體，可省） }
-     回傳 { ok, r, c, sx, sz（每顆負責的單元：沿長度 × 沿寬度）, px, pz（天線單元間距）, tileX, tileZ, empty, split, wall, wallRect,
-           bodyAlongZ（本體長邊沿寬度）, bx, bz, chips:[{x, z, row, col}]（由上往下、由左往右）, topX, elemRows, elemCols, cands, warn, note } */
+  /* N 顆 BF IC 排在天線陣列 arr 底下。o＝{ sub:[a,b], wall, split(預設 true), axis('lr' 預設／'tb'), pol('HV' 預設／'VH'),
+                                          grid:[列, 行, 方向?]（手動指定，可省）, body:{l,w}（本體，可省） }
+     回傳 { ok, r, c, sx, sz（每顆負責的單元：沿長度 × 沿寬度）, px, pz（天線單元間距）, tileX, tileZ, empty, split, axis, pol, groups, wall, wallRect,
+           bodyAlongZ（本體長邊沿寬度）, bx, bz, chips:[{x, z, row, col, grp, pol}]（由上往下、由左往右）, topX, elemRows, elemCols, cands, warn, note }
+     groups（分組時）＝[{ grp, pol, side（'左'／'右'／'上'／'下'）, n }]。 */
+  var BF_AXES = ['lr', 'tb'], BF_AXIS_LABEL = { lr: '左右各半', tb: '上下各半' };
+  function bfAxis(v) { return v === 'tb' ? 'tb' : 'lr'; }
+  function bfPol(v) { return v === 'VH' ? 'VH' : 'HV'; }
+  function bfSides(axis) { return axis === 'tb' ? ['上', '下'] : ['左', '右']; }
+  /* 元件名稱寫了哪一個極化（BFIC-H、BFIC_V、BF IC Hpol、BFIC (V)、水平／垂直）；兩個都有或都沒有 → null */
+  function bfPolOf(c) {
+    var n = String((c && c.Component) || '').replace(/beam[\s_-]?former/ig, ' ').replace(/bf[\s_-]?ic/ig, ' ');
+    var h = /(^|[^a-z])h([\s_-]?pol[a-z]*)?(?=$|[^a-z])/i.test(n) || /水平/.test(n), v = /(^|[^a-z])v([\s_-]?pol[a-z]*)?(?=$|[^a-z])/i.test(n) || /垂直/.test(n);
+    return h === v ? null : (h ? 'H' : 'V');
+  }
   function bfPlan(N, arr, o) {
     o = o || {};
     N = Math.floor(num(N));
-    var sub = bfSub(o.sub), wall = num(o.wall) >= 0 ? num(o.wall) : BF_WALL, wantSplit = o.split !== false;
+    var sub = bfSub(o.sub), wall = num(o.wall) >= 0 ? num(o.wall) : BF_WALL, wantSplit = o.split !== false, axis = bfAxis(o.axis), pol = bfPol(o.pol);
     var body = o.body && num(o.body.l) > 0 && num(o.body.w) > 0 ? { l: Math.max(num(o.body.l), num(o.body.w)), w: Math.min(num(o.body.l), num(o.body.w)) } : null;
-    var out = { ok: false, N: N, sub: sub, wall: wall, warn: [], note: [], chips: [], cands: [] };
+    var out = { ok: false, N: N, sub: sub, wall: wall, axis: axis, pol: pol, warn: [], note: [], chips: [], cands: [] };
     if (!(N > 0) || !arr) return out;
     var aL = arr.x1 - arr.x0, aW = arr.z1 - arr.z0;
     if (!(aL > 0 && aW > 0)) return out;
@@ -441,7 +456,7 @@
       for (k = 0; k < (sub[0] === sub[1] ? 1 : 2); k++) {
         var sx = k ? sub[1] : sub[0], sz = k ? sub[0] : sub[1], px = aL / (r * sx), pz = aW / (c * sz);
         cands.push({ r: r, c: c, o: k, sx: sx, sz: sz, px: px, pz: pz, empty: empty,
-                     split: N % 2 === 0 && c % 2 === 0 && empty === 0, sq: Math.abs(Math.log(px / pz)) });
+                     split: N % 2 === 0 && (axis === 'tb' ? r : c) % 2 === 0 && empty === 0, sq: Math.abs(Math.log(px / pz)) });
       }
     }
     var anySplit = wantSplit && cands.some(function (q) { return q.split; });
@@ -464,24 +479,31 @@
     out.bodyAlongZ = tileZ >= tileX;
     if (body) { out.bx = out.bodyAlongZ ? body.w : body.l; out.bz = out.bodyAlongZ ? body.l : body.w; }
     out.cands = cands.slice(0, 8).map(function (x) { return { r: x.r, c: x.c, o: x.o, sx: x.sx, sz: x.sz, px: x.px, pz: x.pz, empty: x.empty, split: x.split }; });
-    var zc = (arr.z0 + arr.z1) / 2;
+    var zc = (arr.z0 + arr.z1) / 2, xc = (arr.x0 + arr.x1) / 2, tb = axis === 'tb', P2 = [pol.charAt(0), pol.charAt(1)], sides = bfSides(axis);
     for (var i = 0; i < q.r; i++) {
       var last = i === q.r - 1, cnt = last ? q.c - q.empty : q.c, off = last ? q.empty / 2 : 0;
       for (var j = 0; j < cnt; j++) {
-        var z = arr.z0 + (j + 0.5 + off) * tileZ;
-        if (split) z += (j < q.c / 2 ? -1 : 1) * wall / 2;
-        out.chips.push({ x: arr.x1 - (i + 0.5) * tileX, z: z, row: i, col: j });
+        var z = arr.z0 + (j + 0.5 + off) * tileZ, x = arr.x1 - (i + 0.5) * tileX, grp = null;
+        if (split) {
+          grp = tb ? (i < q.r / 2 ? 0 : 1) : (j < q.c / 2 ? 0 : 1);
+          if (tb) x += (grp ? -1 : 1) * wall / 2;     // 上面那一組往上（x 大）、下面那一組往下
+          else z += (grp ? 1 : -1) * wall / 2;
+        }
+        out.chips.push({ x: x, z: z, row: i, col: j, grp: grp, pol: grp == null ? null : P2[grp] });
       }
     }
-    out.topX = arr.x1 - 0.5 * tileX;
-    out.wallRect = split ? rect(arr.x0, arr.x1, zc - wall / 2, zc + wall / 2) : null;
+    out.topX = out.chips.reduce(function (m, ch) { return Math.max(m, ch.x); }, -Infinity);
+    out.wallRect = !split ? null : tb ? rect(xc - wall / 2, xc + wall / 2, arr.z0, arr.z1) : rect(arr.x0, arr.x1, zc - wall / 2, zc + wall / 2);
+    out.groups = split ? [0, 1].map(function (g) { return { grp: g, pol: P2[g], side: sides[g], n: N / 2 }; }) : null;
     // 提醒與說明
     if (body && (out.bx + 1 > tileX || out.bz + 1 > tileZ))
       out.warn.push('BF IC 本體 ' + round(body.l, 1) + ' × ' + round(body.w, 1) + ' mm 比每顆負責的子陣列 ' + round(tileX, 1) + ' × ' + round(tileZ, 1) + ' mm 大（每邊至少留 0.5 mm）→ 會重疊：請確認每顆負責幾個天線單元、或天線陣列尺寸');
     if (wantSplit && !split) {
-      if (N % 2) out.note.push('BF IC ' + N + ' 顆是奇數，不能平均分左右兩組 → 不分組、不畫分隔牆');
-      else if (q.empty) out.note.push('最後一列不滿（' + (q.c - q.empty) + ' / ' + q.c + ' 顆）→ 不分組、不畫分隔牆');
-      else out.note.push('這個排法是 ' + q.c + ' 行（奇數），不能平均分左右兩組 → 不分組、不畫分隔牆');
+      var two = (tb ? '上下' : '左右') + '兩組（H／V 極化各一半）';
+      if (N % 2) out.note.push('BF IC ' + N + ' 顆是奇數，不能平均分成' + two + ' → 不分組、不畫分隔牆');
+      else if (q.empty) out.note.push('最後一列不滿（' + (q.c - q.empty) + ' / ' + q.c + ' 顆）→ 不能平均分成' + two + '：不分組、不畫分隔牆');
+      else if (tb) out.note.push('這個排法是 ' + q.r + ' 列（奇數），不能平均分成' + two + ' → 不分組、不畫分隔牆');
+      else out.note.push('這個排法是 ' + q.c + ' 行（奇數），不能平均分成' + two + ' → 不分組、不畫分隔牆');
     }
     if (q.sq > Math.log(1.25))
       out.note.push('天線單元的上下／左右間距差 ' + round(Math.exp(q.sq), 2) + ' 倍（' + round(q.px, 2) + ' × ' + round(q.pz, 2) + ' mm）：請確認天線陣列尺寸或每顆負責的單元數');
@@ -496,7 +518,7 @@
     ARCHS: ARCHS, archOf: archOf, coolOf: coolOf, frontMat: frontMat, STACKS: STACKS, FACES: FACES, FACE_LABEL: FACE_LABEL, stackOf: stackOf, flatFace: flatFace, PW_MODES: PW_MODES, EDGES: EDGES, pwMode: pwMode, besideRect: besideRect,
     CONN_LEN: CONN_LEN, CONN_WID: CONN_WID, CONN_BITE: CONN_BITE, CONN_GAP_WARN: CONN_GAP_WARN, connector: connector, connectorFlat: connectorFlat, layout: layout,
     finCenters: finCenters, capAt: capAt, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert,
-    BF_SUB: BF_SUB, BF_WALL: BF_WALL, isBfic: isBfic, bfSub: bfSub, bfPlan: bfPlan
+    BF_SUB: BF_SUB, BF_WALL: BF_WALL, BF_AXES: BF_AXES, BF_AXIS_LABEL: BF_AXIS_LABEL, isBfic: isBfic, bfSub: bfSub, bfAxis: bfAxis, bfPol: bfPol, bfSides: bfSides, bfPolOf: bfPolOf, bfPlan: bfPlan
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.Fr2Calc = api;

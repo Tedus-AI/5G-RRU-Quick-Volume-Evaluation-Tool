@@ -442,6 +442,9 @@ const F3D_CSS = `
 .f3d #f3d-bf .row .x{color:var(--ink3);}
 .f3d #f3d-bf .warn,.f3d #f3d-stk .warn,.f3d #f3d-fin .warn{font-size:0.75rem;color:var(--warn);line-height:1.45;margin-top:5px;}
 .f3d #f3d-bf .note,.f3d #f3d-stk .note,.f3d #f3d-fin .note{margin:5px 0 0;}
+.f3d .bf-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:0.74rem;color:var(--ink2);margin:0 0 4px;}
+.f3d .bf-leg span{display:inline-flex;align-items:center;gap:5px;}
+.f3d .bf-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;flex-shrink:0;}
 .f3d .tag.man{color:var(--warn);}
 .f3d .tag.auto{color:var(--t-param);}
 .f3d .mini{appearance:none;border:1px solid var(--line2);background:var(--chrome3);color:var(--ink2);font:600 0.74rem var(--ui);border-radius:6px;padding:3px 9px;cursor:pointer;}
@@ -1557,8 +1560,8 @@ function buildRear() {
     im.castShadow = true; im.receiveShadow = true; im.userData.kind = 'fin'; im.userData.mat = MAT.powderFin; im.userData.sec = 'alR'; im.userData.what = 'rfin';
     grp.add(im); reg('rfin', im); LAY.rearZs = zs;
   }
-  if (LAY.wallRect) {                                 // BF IC 左右兩組之間的 HSK 分隔牆（從後殼內面長到 RF 板背面前 0.3 mm）
-    const q = LAY.wallRect, geo = new RoundedBoxGeometry(q.x1 - q.x0, LAY.yRF0 - 0.3 - yCavR, q.z1 - q.z0, 2, Math.min(0.6, (q.z1 - q.z0) / 4));
+  if (LAY.wallRect) {                                 // BF IC 兩組（左右或上下各半）之間的 HSK 分隔牆（從後殼內面長到 RF 板背面前 0.3 mm）
+    const q = LAY.wallRect, geo = new RoundedBoxGeometry(q.x1 - q.x0, LAY.yRF0 - 0.3 - yCavR, q.z1 - q.z0, 2, Math.min(0.6, Math.min(q.x1 - q.x0, q.z1 - q.z0) / 4));
     geo.translate((q.x0 + q.x1) / 2, (yCavR + LAY.yRF0 - 0.3) / 2, (q.z0 + q.z1) / 2);
     const m = mesh(paintX(geo, 'rear'), MAT.alRaw, 'ped'); m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = 'wallbf'; grp.add(m); reg('wallbf', m);
   }
@@ -2598,7 +2601,44 @@ function wireComp() {
     }
   });
 }
-/* ── BF IC 排列（同 PR 2；工具算排法，這裡只交出設定） ── */
+/* ── BF IC 排列（同 PR 2；工具算排法，這裡只交出設定） ──
+   分組（使用者定義 2026-12）：H／V 極化各一半 → 左右各半（預設）或上下各半，兩組之間是後殼的 HSK 分隔牆；H 在哪一半可以對調。 */
+const BF_POL_COL = { H: '#5aa2ff', V: '#f5a524' };   // 深色底上兩組分得開（不用紅色：紅色留給錯誤）
+function bfGrpTxt(pl) {
+  if (!pl || !pl.split || !pl.groups) return '不分組';
+  return (pl.axis === 'tb' ? '上下各半' : '左右各半') + '：' + pl.groups.map(g => g.side + '＝' + g.pol + ' ' + g.n + ' 顆').join('、');
+}
+function bfWallTh(q) { return q ? (P && P.bf && P.bf.plan && P.bf.plan.axis === 'tb' ? q.x1 - q.x0 : q.z1 - q.z0) : 0; }
+function bfWallWhere() { return P && P.bf && P.bf.plan && P.bf.plan.axis === 'tb' ? '上下兩組之間' : '左右兩組之間'; }
+/* 分組小圖：天線陣列範圍（從天線面看、I/O 端朝下，跟「疊板」分頁同一個看法）、每顆 BF IC 依極化上色、分隔牆 */
+function bfMapSvg(pl) {
+  const A = P.lay && P.lay.arr; if (!A || !pl || !pl.chips || !pl.chips.length) return '';
+  const aL = A.x1 - A.x0, aW = A.z1 - A.z0, pad = Math.max(aL, aW) * 0.06, fs = Math.max(aL, aW) / 16, sw = Math.max(aL, aW) / 300;
+  const X = z => pad + (z - A.z0), Y = x => pad + (A.x1 - x);
+  const cw = pl.bz > 0 ? Math.min(pl.bz, pl.tileZ * 0.9) : pl.tileZ * 0.55, chh = pl.bx > 0 ? Math.min(pl.bx, pl.tileX * 0.9) : pl.tileX * 0.55;
+  let s = '<svg class="stk-svg bf-map" viewBox="0 0 ' + f2(aW + 2 * pad) + ' ' + f2(aL + 2 * pad + fs * 1.3) + '" role="img" aria-label="BF IC 分組（從天線面看、I/O 端朝下）">';
+  s += svgRect(X(A.z0), Y(A.x1), aW, aL, '#1a222c', '#d2ad52', ' stroke-width="' + f2(sw * 1.2) + '"');
+  const col = ch => ch.pol ? BF_POL_COL[ch.pol] : '#a3b3c4', ins = Math.min(pl.tileX, pl.tileZ) * 0.06;
+  pl.chips.forEach(ch => {                          // 每顆負責的子陣列（淡色）＋本體（實心）
+    const off = ch.row === pl.r - 1 && pl.empty ? pl.empty / 2 : 0, tz0 = A.z0 + (ch.col + off) * pl.tileZ, tx1 = A.x1 - ch.row * pl.tileX;
+    s += svgRect(X(tz0) + ins, Y(tx1) + ins, pl.tileZ - 2 * ins, pl.tileX - 2 * ins, col(ch), null, ' fill-opacity="0.2" rx="' + f2(sw * 2) + '"');
+    s += svgRect(X(ch.z) - cw / 2, Y(ch.x) - chh / 2, cw, chh, col(ch), null, ' rx="' + f2(sw * 1.5) + '"');
+  });
+  if (pl.wallRect) { const q = pl.wallRect; s += svgRect(X(q.z0), Y(q.x1), q.z1 - q.z0, q.x1 - q.x0, '#9aa9b8', null); }
+  if (pl.split && pl.groups) pl.groups.forEach(g => {
+    const cs = pl.chips.filter(ch => ch.grp === g.grp), zc = cs.reduce((a, ch) => a + ch.z, 0) / cs.length, xc = cs.reduce((a, ch) => a + ch.x, 0) / cs.length;
+    s += svgText(X(zc), Y(xc) + fs * 0.4, g.pol, fs * 1.25, '#ffffff', 'middle', ' font-weight="800" stroke="#0b1015" stroke-width="' + f2(fs * 0.22) + '" paint-order="stroke"');
+  });
+  s += svgText(X(A.z0 + aW / 2), Y(A.x0) + pad + fs * 0.9, '從天線面看 · ▼ I/O 端（下）', fs * 0.8, '#a3b3c4');   // 左右＝從天線面看（從 BF IC 那一面看左右相反）
+  return s + '</svg>';
+}
+function bfMapLegend(pl, b) {
+  if (!pl || !pl.split || !pl.groups) return '<div class="bf-leg"><span><i style="background:#a3b3c4"></i>BF IC（不分組）</span></div>';
+  const rowsOf = pol => (b.rows || []).filter(r => r.pol === pol).map(r => r.name);
+  return '<div class="bf-leg">' + pl.groups.map(g => { const rn = rowsOf(g.pol);
+    return '<span><i style="background:' + BF_POL_COL[g.pol] + '"></i>' + g.pol + ' 極化 · ' + g.side + '半 ' + g.n + ' 顆' + (rn.length && (b.rows || []).length > 1 ? '（' + esc(rn.join('、')) + '）' : '') + '</span>'; }).join('') +
+    (pl.wallRect ? '<span><i style="background:#9aa9b8"></i>HSK 分隔牆 ' + f1(pl.wall) + ' mm</span>' : '') + '</div>';
+}
 function renderBf() {
   const d = P, box = $('bf'), b = d.bf;
   if (!b) { box.innerHTML = '<div class="note">沒有 BF IC（RF 元件的類型是「BFIC」，或名稱含 BFIC／BF IC／Beamformer）。</div>'; return; }
@@ -2606,22 +2646,28 @@ function renderBf() {
   if (!pl || !pl.ok) { box.innerHTML = '<div class="warn">天線陣列的參數還沒填完，排不出 BF IC。</div>'; return; }
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // 輸入中不重畫（游標不跳）
   const o = b.opts || {}, sub = pl.sub, gridVal = pl.manual ? pl.r + ',' + pl.c + ',' + pl.o : 'auto';
-  const candTxt = q => q.r + ' 列 × ' + q.c + ' 行（每顆 ' + q.sx + ' × ' + q.sz + ' 單元，間距 ' + f2(q.px) + ' × ' + f2(q.pz) + '）' + (q.split ? '' : ' · 不分組');
+  const wantSplit = o.split !== false, axis = pl.axis || 'lr', sides = axis === 'tb' ? ['上', '下'] : ['左', '右'];
+  const candTxt = q => q.r + ' 列 × ' + q.c + ' 行（每顆 ' + q.sx + ' × ' + q.sz + ' 單元，間距 ' + f2(q.px) + ' × ' + f2(q.pz) + '）' + (q.split || !wantSplit ? '' : ' · 分不了兩組');
   let h = '<div class="note"><b>' + esc(b.rows.map(r => r.name + ' × ' + r.chips.length).join('、')) + '</b> → <b>' + pl.r + ' 列 × ' + pl.c + ' 行</b>' +
     (pl.manual ? ' <span class="tag man">手動</span>' : ' <span class="tag auto">自動</span>') + '</div>';
   h += '<div class="row"><span>排法</span><select id="f3d-bf-grid" aria-label="BF IC 排法"><option value="auto"' + (gridVal === 'auto' ? ' selected' : '') + '>自動</option>' +
     pl.cands.map(q => { const v = q.r + ',' + q.c + ',' + q.o; return '<option value="' + v + '"' + (gridVal === v ? ' selected' : '') + '>' + esc(candTxt(q)) + '</option>'; }).join('') + '</select></div>';
   h += '<div class="row"><span title="一顆 BF IC 負責的天線單元（列 × 行）：會照陣列方向自動擺">每顆負責的天線單元</span><input type="number" id="f3d-bf-sa" min="1" step="1" value="' + sub[0] + '" aria-label="每顆負責的天線單元（第一個數）"><span class="x">×</span><input type="number" id="f3d-bf-sb" min="1" step="1" value="' + sub[1] + '" aria-label="每顆負責的天線單元（第二個數）"></div>';
-  h += '<div class="row"><span>左右兩組（中間 HSK 分隔牆）</span><input type="checkbox" id="f3d-bf-split"' + (o.split === false ? '' : ' checked') + ' aria-label="左右兩組"></div>';
+  const gv = !wantSplit ? 'none' : axis;
+  h += '<div class="row"><span title="H／V 極化各一半：兩組之間是後殼的 HSK 分隔牆（中間間隙＝一般的間隙＋牆厚）。左右＝從天線面看、I/O 端朝下（從 BF IC 那一面看左右相反）">分組（H／V 各半）</span><select id="f3d-bf-axis" aria-label="BF IC 分組">' +
+    [['lr', '左右各半'], ['tb', '上下各半'], ['none', '不分組']].map(q => '<option value="' + q[0] + '"' + (gv === q[0] ? ' selected' : '') + '>' + q[1] + '</option>').join('') + '</select></div>';
+  if (wantSplit) h += '<div class="row"><span title="H 極化那一組在哪一半（另一半是 V）">H 極化在</span><select id="f3d-bf-pol" aria-label="H 極化在哪一半">' +
+    [['HV', sides[0] + '半（' + sides[1] + '半＝V）'], ['VH', sides[1] + '半（' + sides[0] + '半＝V）']].map(q => '<option value="' + q[0] + '"' + ((pl.pol || 'HV') === q[0] ? ' selected' : '') + '>' + q[1] + '</option>').join('') + '</select></div>';
   h += '<div class="row"><span>分隔牆厚</span><input type="number" id="f3d-bf-wall" min="0" step="0.5" value="' + f1(pl.wall) + '" aria-label="分隔牆厚 mm"><span class="x">mm</span></div>';
   h += '<dl class="kv">' +
     '<dt>天線單元</dt><dd>' + pl.elemRows + ' × ' + pl.elemCols + '</dd>' +
     '<dt>單元間距（長 × 寬）</dt><dd>' + f2(pl.px) + ' × ' + f2(pl.pz) + ' mm</dd>' +
     '<dt>每顆子陣列</dt><dd>' + f1(pl.tileX) + ' × ' + f1(pl.tileZ) + ' mm</dd>' +
-    '<dt>分組</dt><dd>' + (pl.split ? '左右兩組 · 牆 ' + f1(pl.wall) + ' mm' : '不分組') + '</dd>' +
+    '<dt>分組</dt><dd>' + (pl.split ? pl.groups.map(g => g.side + '＝' + g.pol).join('、') + ' · 牆 ' + f1(pl.wall) + ' mm' : '不分組') + '</dd>' +
     '<dt>元件相對高度（最上面那一列）</dt><dd>' + esc(b.rows.map(r => f1(r.hgt) + (r.free ? '（自己填）' : '')).join('、')) + ' mm</dd></dl>';
   (pl.warn || []).forEach(w => { h += '<div class="warn">⚠ ' + esc(w) + '</div>'; });
   (pl.note || []).forEach(w => { h += '<div class="note">' + esc(w) + '</div>'; });
+  h += bfMapSvg(pl) + bfMapLegend(pl, b);
   h += '<div class="note">每顆 BF IC 在它負責的天線單元正後方（毫米波走線短）；元件相對高度自動帶最上面那一列（偏保守），元件設定那一格按 ✂ 可以改成自己填。</div>';
   h += '<div class="row"><span></span><button type="button" class="mini" id="f3d-bf-reset">回到預設</button></div>';
   box.innerHTML = h;
@@ -2639,14 +2685,15 @@ $('bf').addEventListener('change', e => {
     const va = $('bf-sa').value, vb = $('bf-sb').value, a = Math.round(+va), b = Math.round(+vb);
     if (String(va).trim() === '' || String(vb).trim() === '' || !(a >= 1 && b >= 1)) { t.blur(); renderBf(); return; }
     bfEdit({ sub: (a === 4 && b === 8) || (a === 8 && b === 4) ? undefined : [a, b], grid: undefined });
-  } else if (t.id === 'f3d-bf-split') bfEdit({ split: t.checked ? undefined : false });
+  } else if (t.id === 'f3d-bf-axis') bfEdit(t.value === 'none' ? { split: false, axis: undefined, pol: undefined } : { split: undefined, axis: t.value === 'tb' ? 'tb' : undefined });
+  else if (t.id === 'f3d-bf-pol') bfEdit({ pol: t.value === 'VH' ? 'VH' : undefined });
   else if (t.id === 'f3d-bf-wall') {
     const w = +t.value;
     if (String(t.value).trim() === '' || !(w >= 0)) { t.blur(); renderBf(); return; }
     bfEdit({ wall: Math.abs(w - 3) < 1e-9 ? undefined : w });
   }
 });
-$('bf').addEventListener('click', e => { if (e.target.id === 'f3d-bf-reset') bfEdit({ sub: undefined, wall: undefined, split: undefined, grid: undefined }); });
+$('bf').addEventListener('click', e => { if (e.target.id === 'f3d-bf-reset') bfEdit({ sub: undefined, wall: undefined, split: undefined, axis: undefined, pol: undefined, grid: undefined }); });
 
 /* ── 疊板與排列（使用者回報「看不出來要如何設定誰在上誰在下」）：
    上面一張平面圖（從天線面看、I/O 端朝下，跟參數控制台的「左／右／上方／下方」同一個看法）、下面一張疊層剖面（前蓋在上、後殼在下）。
@@ -2782,8 +2829,8 @@ function refreshAsm() {
     (crs.length ? '<br><b>凸台或本體要穿過另一片板子</b>：' + esc(crs.join('、')) + '（例：RF 板背面的元件落在跟 Digital 重疊的那一段、Digital 的元件往前蓋走卻在 RF 板底下）→ 移開，或在元件設定改走另一面。' : '') +
     (scs.length ? '<br><b>熱往前蓋的凸台落在天線掃描範圍</b>（前腔裡離天線陣列太近；塑膠窗範圍內前蓋根本沒有金屬）：' + esc(scs.join('、')) + '。' : ''), pb);
   const hp = P.hp || {}, n = Math.floor(hp.n || 0);
-  asmSet('bf', (L.pl ? 'BF IC ' + L.pl.r + ' × ' + L.pl.c + (L.pl.split ? ' · 左右兩組＋分隔牆' : '') : '沒有 BF IC 排法') + ' · 熱管 ' + n + ' 支',
-    'BF IC 由工具照天線陣列排（每顆在它負責的子陣列正後方），3D 照畫；左右兩組之間是後殼的分隔牆（從後殼內面長到 RF 板背面前 0.3 mm）' +
+  asmSet('bf', (L.pl ? 'BF IC ' + L.pl.r + ' × ' + L.pl.c + (L.pl.split ? ' · ' + (L.pl.axis === 'tb' ? '上下' : '左右') + '各半（H／V）＋分隔牆' : '') : '沒有 BF IC 排法') + ' · 熱管 ' + n + ' 支',
+    'BF IC 由工具照天線陣列排（每顆在它負責的子陣列正後方），3D 照畫；H／V 極化各一半（左右或上下各半，「BF IC」分頁選），兩組之間是後殼的分隔牆（從後殼內面長到 RF 板背面前 0.3 mm）' +
     (L.wallOff ? '——BF IC 改走前蓋，前蓋在陣列那裡是塑膠窗 → 不畫分隔牆' : '') + '。熱管沿寬度橫跨、埋在後殼基板中間，位置是示意。');
   asmTherm();
   $('asm-cnt').textContent = cl.length || pb || L.overlaps.length ? '⚠' : '';
@@ -2807,11 +2854,11 @@ function treeItems() {
     { key: 'b2b', tag: 'deco', name: '板對板連接器', short: isFlat() ? '跨在 RF ↔ Digital 之間' : 'RF 背面 ↔ Digital 正面', spec: (isFlat() ? '平對接：跨在 RF 板跟 Digital 板之間（對齊的那一面往外凸）' : 'RF 板跟 Digital 板重疊的那一條邊') + '、RF 板的中線上；高＝連接器高度（大小示意）' },
     { key: 'rfb', tag: 'param', name: 'RF 板', short: f0(lay.rf.x1 - lay.rf.x0) + '×' + f0(lay.rf.z1 - lay.rf.z0) + '×' + f2(P.th.rf), spec: f0(lay.rf.x1 - lay.rf.x0) + ' × ' + f0(lay.rf.z1 - lay.rf.z0) + ' × ' + f2(P.th.rf) + ' · 最上層、天線面朝前蓋（y＝0）· 熱往' + SINK_NAME[L.boards.rf.sink] },
     { key: 'ant', tag: 'data', name: '天線單元' + (L.pl ? ' × ' + L.pl.elemRows * L.pl.elemCols : ''), short: L.pl ? L.pl.elemRows + ' × ' + L.pl.elemCols : '陣列外框', spec: L.pl ? L.pl.elemRows + ' × ' + L.pl.elemCols + '（間距 ' + f2(L.pl.px) + ' × ' + f2(L.pl.pz) + '）' : '只畫陣列外框' },
-    { key: 'bf', tag: 'data', name: 'BF IC × ' + nbf + hidTxt('bf'), short: L.pl ? L.pl.r + ' 列 × ' + L.pl.c + ' 行' : '—', spec: L.pl ? L.pl.r + ' 列 × ' + L.pl.c + ' 行 · 每顆 ' + L.pl.sx + ' × ' + L.pl.sz + ' 單元' : '沒有排法' },
+    { key: 'bf', tag: 'data', name: 'BF IC × ' + nbf + hidTxt('bf'), short: L.pl ? L.pl.r + ' 列 × ' + L.pl.c + ' 行' : '—', spec: L.pl ? L.pl.r + ' 列 × ' + L.pl.c + ' 行 · 每顆 ' + L.pl.sx + ' × ' + L.pl.sz + ' 單元' + (L.pl.split ? ' · ' + bfGrpTxt(L.pl) : '') : '沒有排法' },
     ...(lay.pw ? [{ key: 'pwb', tag: 'param', name: 'PWR 板', short: f0(lay.pw.x1 - lay.pw.x0) + '×' + f0(lay.pw.z1 - lay.pw.z0), spec: f0(lay.pw.x1 - lay.pw.x0) + ' × ' + f0(lay.pw.z1 - lay.pw.z0) + ' × ' + f2(L.boards.pw.t) + ' · 跟 Digital 同一水平 · 熱往' + SINK_NAME[L.boards.pw.sink] }] : []),
     { key: 'comp', tag: 'data', name: '元件 × ' + nc + hidTxt('c'), short: 'AI-Thermal ' + (L.src.ait || 0) + ' · 元件表 ' + (L.src.data || 0) + ' · 暫定 ' + (L.src.prov || 0), spec: '本體大小／高度：AI-Thermal 規格 ' + (L.src.ait || 0) + ' · 元件表 ' + (L.src.data || 0) + ' · 暫定 ' + (L.src.prov || 0) },
     { key: 'ped', tag: 'data', name: '凸台＋TIM × ' + ped, short: '殼體 → TIM → 元件', spec: '每顆元件一個凸台（它走的那一面的內面 → TIM）；TIM 厚＝計算用的填縫厚度' },
-    { key: 'wallbf', tag: 'data', name: 'BF IC 分隔牆', short: L.wallRect ? '厚 ' + f1(L.wallRect.z1 - L.wallRect.z0) : '不分組', spec: L.wallRect ? '左右兩組之間，厚 ' + f1(L.wallRect.z1 - L.wallRect.z0) + ' mm' : '不分組（沒有分隔牆）' },
+    { key: 'wallbf', tag: 'data', name: 'BF IC 分隔牆', short: L.wallRect ? '厚 ' + f1(bfWallTh(L.wallRect)) : '不分組', spec: L.wallRect ? bfWallWhere() + '，厚 ' + f1(bfWallTh(L.wallRect)) + ' mm' : '不分組（沒有分隔牆）' },
     { key: 'hp', tag: 'deco', name: '熱管 × ' + L.pipes.length, short: '埋在後殼基板（示意）', spec: '沿寬度橫跨、平均放在' + (L.pl ? ' BF IC 陣列的長度範圍裡' : ' RF 板的長度範圍裡') },
     { key: 'rear', tag: 'param', name: '後殼（基板＋外框牆）', short: '基板 ' + st.tBase + ' · 牆 ' + f1(L.wall), spec: '基板 ' + st.tBase + ' · 後腔 ' + st.cavR + ' · 外框牆 ' + f1(L.wall) + '（從後殼長到前蓋）' },
     { key: 'rfin', tag: 'param', name: '後殼鰭片 × ' + (R.FH > 0 ? R.nf : 0), short: f1(R.FH) + ' 高', spec: f1(R.FH) + ' 高 · ' + finSpecTxt('rear') },
@@ -3028,7 +3075,7 @@ function hoverUpdate() {
     const u = h.object.userData;
     if (u.ped) { html = pedTipHtml(u.ped); break; }
     if (u.what === 'hp') { const q = LAY.pipes[u.hp]; html = '<b>熱管 ' + (u.hp + 1) + ' / ' + LAY.pipes.length + '</b> <span style="color:var(--ink3)">埋在後殼基板（示意）</span>' + trow('尺寸', 'Ø' + f1(q.dia) + ' 壓扁到 ' + f1(q.flat) + ' · 長 ' + f0(q.len) + ' mm') + (isFinite((P.hp || {}).perPipe) ? trow('每支要送', f1(P.hp.perPipe) + ' W（Qmax ' + f1(P.hp.qmax) + '）') : '') + (state.mode === 'therm' ? trow('溫度', f1(rootT('rear', q.x)) + ' °C（後殼基板）') : ''); break; }
-    if (u.what === 'wallbf') { html = '<b>HSK 分隔牆</b> <span style="color:var(--ink3)">BF IC 左右兩組之間</span>' + trow('厚', f1(LAY.wallRect.z1 - LAY.wallRect.z0) + ' mm') + trow('高', '後殼內面 → RF 板背面前 0.3 mm'); break; }
+    if (u.what === 'wallbf') { html = '<b>HSK 分隔牆</b> <span style="color:var(--ink3)">BF IC ' + bfWallWhere() + '（H／V 極化）</span>' + trow('厚', f1(bfWallTh(LAY.wallRect)) + ' mm') + trow('高', '後殼內面 → RF 板背面前 0.3 mm'); break; }
     if (u.what === 'ant') { const pl = LAY.pl; html = '<b>天線單元</b>' + (pl ? trow('陣列', pl.elemRows + ' × ' + pl.elemCols) + trow('間距（長 × 寬）', f2(pl.px) + ' × ' + f2(pl.pz) + ' mm') : '') + (tfTip(h) ? '<hr>' + tfTip(h) : ''); break; }
     if (u.what === 'b2b') { const q = LAY.conn; html = '<b>板對板連接器</b> <span style="color:var(--ink3)">RF 背面 ↔ Digital 正面</span>' + trow('高', f1(P.lay.b2b) + ' mm（連接器高度）') +
           trow('位置', 'RF 板' + (CONN_EDGE[q.edge] || '') + (q.onMid ? '、RF 板的中線上' : '（RF 中線不在重疊範圍裡 → 夾進重疊範圍）')) +
@@ -3064,7 +3111,8 @@ function tipHtml(o, what, hit) {
   if (what === 'tim') { const f = timFaces(o); return h + trow('TIM', esc(r.tim || '—') + (r.timModel ? ' · ' + esc(r.timModel) : '') + ' · 厚 ' + f2(o.tim) + ' mm') + trow('接觸面', f1(o.fx) + ' × ' + f1(o.fz) + ' mm') +
     (r.W > 0 && f.calc ? trow('貼凸台 → 貼元件', f1(f.Ta) + ' → ' + f1(f.Tb) + ' °C') + trow('P × R_TIM', f2(f.Tb - f.Ta) + ' °C') : '') + '<div style="color:var(--ink3);font-size:0.7rem">工具的計算（溫升組成的「介面」那一段）</div>'; }
   h += trow('位置', PART_NAME[o.part] + ' · ' + sideTxt(o));
-  if (o.bf) h += trow('BF IC 陣列', '第 ' + (o.bf.row + 1) + ' 列、第 ' + (o.bf.col + 1) + ' 行') + trow('3D 位置', f1(o.x - P.g.Btm) + ' mm（溫度用最上面那一列 ' + f1(r.hgt) + ' mm 算）');
+  if (o.bf) h += trow('BF IC 陣列', '第 ' + (o.bf.row + 1) + ' 列、第 ' + (o.bf.col + 1) + ' 行') +
+    (o.bf.pol ? trow('極化', o.bf.pol + '（' + ((P.bf.plan.groups || []).find(g => g.grp === o.bf.grp) || {}).side + '半那一組）') : '') + trow('3D 位置', f1(o.x - P.g.Btm) + ' mm（溫度用最上面那一列 ' + f1(r.hgt) + ' mm 算）');
   else h += trow('元件相對高度', f1(r.hgt) + ' mm' + (o.clamped ? '（超出板子，擺在板邊）' : '')) + trow('橫向（距板子左緣）', f1(o.z - o.bd.r.z0) + ' mm' + (o.auto ? '（自動）' : ''));
   if (r.W > 0) {
     h += trow('單顆功耗', f2(r.P) + ' W') + trow('Tc（' + fc.l + '）', f1(r.Tc) + ' °C') + trow('Tj', f1(r.Tj) + ' °C') + trow('限溫 ' + esc(r.ref || ''), f1(r.lim) + ' °C') +
