@@ -18,8 +18,11 @@
  *   [L] 實際疊構（前蓋 → RF → Digital＋PWR → 後殼）與熱往哪一面：板子位置、爆炸順序、元件依自己走的那一面放、
  *       凸台／本體穿過另一片板子的提醒、熱往前蓋的凸台在天線掃描範圍的提醒、元件設定改走另一面、全部熱往後殼 → 前蓋不長鰭片
  *   [M] 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）與平對接（同一層、對齊一面、連接器跨在兩片之間）、單面散熱・整片塑膠罩（沒有金屬前蓋）
- *   [N] BF IC 分組（H／V 極化各一半）：上下各半（牆沿寬度、高度跟著變）、H 在哪一半對調、分組小圖與圖例、存檔還原、
- *       名稱寫了 H／V 的兩列各自分到那個極化的那一組（高度各自算）、回到預設
+ *   [N] BF IC 分組（H／V 極化各一半，哪一半是 H 不指定）：上下各半（牆沿寬度、高度跟著變）、排法小圖與圖例、存檔還原、
+ *       舊資料的 pol 清掉、兩列照順序各自一組（高度各自算）
+ *   [O] BF IC 調整：原地轉 90°、列距／行距（兩格）、整組離 RF 板邊（預設置中）、亂打放回、清空回自動、存檔還原、回到置中、回到預設
+ *   [P] 一列多顆（DDR × 4）：每一顆在 3D 自己的長度位置（layout3d_fr2.posL，只改 3D、溫度不變）、比元件相對高度高的提醒＋一鍵改、
+ *       方向鍵只動這一顆、清空回到跟著、存檔還原、整列 ↺
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -163,7 +166,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('後殼／前蓋鰭片片數＝計算（有鰭片時）', C.rearFH > 0 && C.rearFins === C.rearNf && C.frontFH > 0 && C.frontFins === C.frontNf, C);
   ok('前蓋鰭片：塑膠窗裡沒有、窗旁照掃描角斜切（有斜切的取樣點）', C.win && C.inWin > 0 && C.cham > 0, C);
   ok('熱管 4 支、平均放在 BF IC 陣列的長度範圍裡', C.pipes.length === 4 && C.hpN === 4 && C.pipes.every(p => p.x > C.arr.x0 && p.x < C.arr.x1), C.pipes);
-  ok('側欄：BF IC 排列（4 列 × 8 行、天線單元、分組）與整機數字', /4 列 × 8 行/.test(C.side) && /16 × 64/.test(C.side) && /左＝H、右＝V · 牆 3/.test(C.side) && /H 極化 · 左半 16 顆/.test(C.side) && /外形 L × W × H/.test(C.sum), C.side.slice(0, 200));
+  ok('側欄：BF IC 排列（4 列 × 8 行、天線單元、分組）與整機數字', /4 列 × 8 行/.test(C.side) && /16 × 64/.test(C.side) && /左右各半：左半 16 顆、右半 16 顆 · 牆 3/.test(C.side) && !/極化在/.test(C.side) && /外形 L × W × H/.test(C.sum), C.side.slice(0, 200));
 
   console.log('\n[D] 3D 側欄改 BF IC 設定');
   const setInp = async (sel, v) => page.evaluate(([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);
@@ -491,13 +494,13 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('單面：標籤與疊板分頁寫「單面散熱」', /單面散熱/.test(M3.tag) && /單面散熱/.test(M3.stk), { tag: M3.tag });
   await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_arch', 'dual-stack'); S('fr2_dg_x', 170); S('fr2_dg_z', 0); recalc(); });
 
-  console.log('\n[N] BF IC 分組：H／V 極化各一半，左右或上下');
+  console.log('\n[N] BF IC 分組：H／V 極化各一半，左右或上下（哪一半是 H 不指定）');
   await page.evaluate(async () => { layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3); });
   await page.waitForFunction(() => RRU3DFR2.dbg.built() && document.querySelector('#f3d-bf-axis'), null, { timeout: 30000 });
   await page.waitForTimeout(300);
-  const N0 = await page.evaluate(() => ({ axis: document.querySelector('#f3d-bf-axis').value, pol: document.querySelector('#f3d-bf-pol') && document.querySelector('#f3d-bf-pol').value,
-    opts: [...document.querySelector('#f3d-bf-pol').options].map(o => o.textContent), h0: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'] }));
-  ok('預設：分組＝左右各半、H 在左半（右半＝V）', N0.axis === 'lr' && N0.pol === 'HV' && N0.opts.join() === '左半（右半＝V）,右半（左半＝V）', N0);
+  const N0 = await page.evaluate(() => ({ axis: document.querySelector('#f3d-bf-axis').value, pol: !!document.querySelector('#f3d-bf-pol'),
+    h0: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'] }));
+  ok('預設：分組＝左右各半；沒有「H 極化在」的選項（已拿掉）', N0.axis === 'lr' && N0.pol === false, N0);
   await setInp('#f3d-bf-axis', 'tb'); await page.waitForTimeout(300);
   await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.built().wall && RRU3DFR2.dbg.built().wall.z1 - RRU3DFR2.dbg.built().wall.z0 > 100, null, { timeout: 30000 });
   const N1 = await page.evaluate(() => {
@@ -507,51 +510,171 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const tree = [...document.querySelectorAll('#f3d-tree li[data-part="wallbf"]')].map(x => x.textContent + ' ' + (x.title || '')).join(' ');
     return { bf: JSON.stringify(layout3dFr2 && layout3dFr2.bf), axis: pl.axis, split: pl.split, topX: pl.topX, btm: G.Btm, h: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'],
       w: w && { x0: w.x0, x1: w.x1, z0: w.z0, z1: w.z1 }, A: { x0: A.x0, x1: A.x1, z0: A.z0, z1: A.z1 }, dirty: projectIsDirty(),
-      side: document.querySelector('#f3d-bf').textContent, polOpts: [...document.querySelector('#f3d-bf-pol').options].map(o => o.textContent),
-      rects: rects.length, hCol: rects.filter(r => r.getAttribute('fill') === '#5aa2ff').length, vCol: rects.filter(r => r.getAttribute('fill') === '#f5a524').length,
+      side: document.querySelector('#f3d-bf').textContent,
+      rects: rects.length, c0: rects.filter(r => r.getAttribute('fill') === '#5aa2ff').length, c1: rects.filter(r => r.getAttribute('fill') === '#f5a524').length,
       tip: chip ? RRU3DFR2.dbg.tipHtml(chip, 'comp') : '', tree };
   });
   ok('選「上下各半」→ layout3d_fr2.bf＝{axis:"tb"}、重算、算未存修改', N1.bf === '{"axis":"tb"}' && N1.axis === 'tb' && N1.split && N1.dirty, N1);
   ok('3D 的分隔牆沿寬度（跨整個陣列）、在陣列長度的中線、厚 3 mm', N1.w && near(N1.w.x1 - N1.w.x0, 3) && near((N1.w.x0 + N1.w.x1) / 2, (N1.A.x0 + N1.A.x1) / 2) && near(N1.w.z0, N1.A.z0) && near(N1.w.z1, N1.A.z1), N1);
   ok('元件相對高度＝最上面那一列（上面那一組往上推半個牆厚）', near(N1.h, Math.round((N1.topX - N1.btm) * 10) / 10, 1e-9) && near(N1.h - N0.h0, 1.5, 0.11), { h: N1.h, h0: N0.h0 });
-  ok('側欄：上＝H、下＝V；H 極化在「上半／下半」', /上＝H、下＝V · 牆 3/.test(N1.side) && N1.polOpts.join() === '上半（下半＝V）,下半（上半＝V）', N1.side.slice(0, 300));
-  ok('分組小圖：陣列外框＋分隔牆＋32 顆（子陣列＋本體：H 32、V 32）；圖例', N1.rects === 66 && N1.hCol === 32 && N1.vCol === 32 && /H 極化 · 上半 16 顆/.test(N1.side) && /HSK 分隔牆 3(\.0)? mm/.test(N1.side), N1);
-  ok('滑到最下面那一列的 BF IC：極化 V（下半那一組）；模型樹的分隔牆寫「上下兩組之間」', /極化.*V（下半那一組）/.test(N1.tip) && /上下兩組之間/.test(N1.tree), { tip: N1.tip.slice(0, 300), tree: N1.tree });
-  await setInp('#f3d-bf-pol', 'VH'); await page.waitForTimeout(300);
+  ok('側欄：上下各半：上半 16 顆、下半 16 顆（不寫哪一半是 H）', /上下各半：上半 16 顆、下半 16 顆 · 牆 3/.test(N1.side) && !/上＝H|H 極化 ·/.test(N1.side), N1.side.slice(0, 300));
+  ok('排法小圖：RF 板＋天線陣列＋分隔牆＋32 顆（中心距格子＋本體，兩組不同顏色）；圖例', N1.rects === 67 && N1.c0 === 32 && N1.c1 === 32 && /上半 16 顆/.test(N1.side) && /HSK 分隔牆 3(\.0)? mm/.test(N1.side) && /RF 板/.test(N1.side), N1);
+  ok('滑到最下面那一列的 BF IC：分組＝下半那一組；模型樹的分隔牆寫「上下兩組之間」', /分組.*下半那一組/.test(N1.tip) && !/極化<\/span><span>[HV]/.test(N1.tip) && /上下兩組之間/.test(N1.tree), { tip: N1.tip.slice(0, 400), tree: N1.tree });
   const N2 = await page.evaluate(async () => {
-    const r = { bf: JSON.stringify(layout3dFr2.bf), g: bfPlanNow.plan.groups.map(g => g.side + g.pol).join() };
     window.__writes = []; await cloudSaveProject();
     const w = window.__writes.find(x => x.c === 'projects' && x.id === 'F2');
     layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3);
     await new Promise(res => setTimeout(res, 400));
-    return Object.assign(r, { saved: w && JSON.stringify(w.f.layout3d_fr2), back: JSON.stringify(layout3dFr2), dirty: projectIsDirty(),
-      ax: document.querySelector('#f3d-bf-axis') && document.querySelector('#f3d-bf-axis').value, pol: document.querySelector('#f3d-bf-pol') && document.querySelector('#f3d-bf-pol').value });
+    return { saved: w && JSON.stringify(w.f.layout3d_fr2), back: JSON.stringify(layout3dFr2), dirty: projectIsDirty(), ax: document.querySelector('#f3d-bf-axis') && document.querySelector('#f3d-bf-axis').value };
   });
-  ok('H 在下半 → bf.pol＝"VH"；上＝V、下＝H', N2.bf === '{"axis":"tb","pol":"VH"}' && N2.g === '上V,下H', N2);
-  ok('存檔寫 layout3d_fr2.bf（axis、pol）、重新載入還原（側欄的兩個下拉也是）、不是未存修改',
-     JSON.stringify(JSON.parse(N2.saved).bf) === '{"axis":"tb","pol":"VH"}' && N2.back === N2.saved && !N2.dirty && N2.ax === 'tb' && N2.pol === 'VH', N2);
-  // 兩列、名稱寫了極化（V 那一列放在前面）：各自分到那個極化的那一組，高度各自算
+  ok('存檔寫 layout3d_fr2.bf.axis、重新載入還原（側欄的下拉也是）、不是未存修改', JSON.stringify(JSON.parse(N2.saved).bf) === '{"axis":"tb"}' && N2.back === N2.saved && !N2.dirty && N2.ax === 'tb', N2);
+  // 舊資料留著 pol（上一版的「H 極化在」）：排法不受影響；下一次調整就清掉
+  const Np = await page.evaluate(async () => {
+    layout3dFr2.bf.pol = 'VH'; recalc(); const a = JSON.stringify(bfPlanNow.plan.chips);
+    layout3dFr2.bf = { axis: 'tb' }; recalc(); const b = JSON.stringify(bfPlanNow.plan.chips);
+    layout3dFr2.bf.pol = 'VH'; recalc(); switchTab(3); await new Promise(r => setTimeout(r, 300));
+    const cb = document.querySelector('#f3d-bf-rot'); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise(r => setTimeout(r, 300));
+    const c = JSON.stringify(layout3dFr2.bf);
+    layout3dFr2.bf = { axis: 'tb' }; recalc();
+    return { same: a === b, c };
+  });
+  ok('舊資料的 pol：排法不變；下一次調整就從 layout3d_fr2.bf 清掉', Np.same && Np.c === '{"axis":"tb","rot90":true}', Np);
+  // 兩列（H、V 各一列）：照元件清單的順序 → 第一列拿上（左）半那一組、第二列拿下（右）半；高度各自算
   const N3 = await page.evaluate(() => {
     const i = components.rf.findIndex(c => c.Component === 'ADMV49281'), base = components.rf[i];
     const mk = n => Object.assign(JSON.parse(JSON.stringify(base)), { Component: n, Qty: 16, _cid: 'cid-' + n });
     components.rf.splice(i, 1, mk('BFIC-V'), mk('BFIC-H'));
     recalc();
-    const rows = () => bfPlanNow.rows.map(r => ({ n: r.comp.Component, pol: r.pol, h: r.hgt, cnt: r.chips.length, grp: [...new Set(r.chips.map(q => q.grp))].join() }));
-    const a = rows(), hV = components.rf.find(c => c.Component === 'BFIC-V')['Height(mm)'], hH = components.rf.find(c => c.Component === 'BFIC-H')['Height(mm)'];
-    const td = [...document.querySelectorAll('#tab0 td[data-col="Height(mm)"] .kcp-hlock')].map(x => x.title).find(t => /這一列是 H 極化/.test(t)) || '';
-    layout3dFr2 = null; recalc();   // 左右各半、左＝H
+    const rows = () => bfPlanNow.rows.map(r => ({ n: r.comp.Component, grp: r.grp, h: r.hgt, cnt: r.chips.length, g: [...new Set(r.chips.map(q => q.grp))].join() }));
+    const a = rows(), h1 = components.rf.find(c => c.Component === 'BFIC-V')['Height(mm)'], h2 = components.rf.find(c => c.Component === 'BFIC-H')['Height(mm)'];
+    const td = [...document.querySelectorAll('#tab0 td[data-col="Height(mm)"] .kcp-hlock')].map(x => x.title).find(t => /這一列是下半那一組/.test(t)) || '';
+    layout3dFr2 = null; recalc();   // 左右各半
     const b = rows();
-    return { a, hV, hH, td, b };
+    return { a, h1, h2, td, b };
   });
-  ok('上下各半、上＝V：BFIC-V（列在前面）拿上半那一組、BFIC-H 拿下半；兩列各 16 顆', N3.a[0].n === 'BFIC-V' && N3.a[0].pol === 'V' && N3.a[0].grp === '0' && N3.a[1].pol === 'H' && N3.a[1].grp === '1' && N3.a.every(r => r.cnt === 16), N3.a);
-  ok('高度各自算：V（上半）＞ H（下半），寫進元件設定；元件表的 tooltip 寫極化與哪一半', N3.hV > N3.hH && N3.hV === N3.a[0].h && N3.hH === N3.a[1].h && /這一列是 H 極化（下半那一組）/.test(N3.td), N3);
-  ok('改回左右各半（左＝H）：BFIC-H 拿左半、BFIC-V 拿右半；兩列一樣高（同一個最上面那一列）', N3.b.find(r => r.n === 'BFIC-H').grp === '0' && N3.b.find(r => r.n === 'BFIC-V').grp === '1' && N3.b[0].h === N3.b[1].h, N3.b);
-  await page.evaluate(async () => { layout3dFr2 = { bf: { axis: 'tb' } }; recalc(); switchTab(3); });
-  await page.waitForTimeout(300);
-  await page.evaluate(() => document.querySelector('#f3d-bf-reset').click()); await page.waitForTimeout(300);
-  const N4 = await page.evaluate(() => ({ l3f: JSON.stringify(layout3dFr2), axis: bfPlanNow.plan.axis, pol: bfPlanNow.plan.pol }));
-  ok('回到預設 → 分組設定清掉（左右各半、左＝H）', N4.l3f === 'null' && N4.axis === 'lr' && N4.pol === 'HV', N4);
+  ok('上下各半：第一列（BFIC-V）拿上半那一組、第二列（BFIC-H）拿下半；兩列各 16 顆（不看名稱裡的 H／V）', N3.a[0].n === 'BFIC-V' && N3.a[0].g === '0' && N3.a[0].grp === 0 && N3.a[1].g === '1' && N3.a.every(r => r.cnt === 16), N3.a);
+  ok('高度各自算：上半那一列 ＞ 下半那一列，寫進元件設定；元件表的 tooltip 寫哪一半', N3.h1 > N3.h2 && N3.h1 === N3.a[0].h && N3.h2 === N3.a[1].h && /這一列是下半那一組/.test(N3.td), N3);
+  ok('改回左右各半：第一列拿左半、第二列拿右半；兩列一樣高（同一個最上面那一列）', N3.b[0].g === '0' && N3.b[1].g === '1' && N3.b[0].h === N3.b[1].h, N3.b);
   await page.evaluate(async () => { layout3dFr2 = null; await cloudLoadOne('F2'); });
+
+  console.log('\n[O] BF IC 調整：原地轉 90°、列距／行距（兩格）、整組離 RF 板邊（預設置中）');
+  await page.evaluate(async () => {   // 從乾淨的 BF IC 設定開始（[N] 存過 axis；其他頁的 posW／turn 留著）
+    layout3dFr2 = null; await cloudLoadOne('F2'); if (layout3dFr2) { delete layout3dFr2.bf; l3fTidy(); } recalc();
+    window.__writes = []; await cloudSaveProject(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && document.querySelector('#f3d-bf-rot'), null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const bfInst = () => page.evaluate(() => RRU3DFR2.dbg.LAY().inst.filter(o => o.bf).map(o => ({ x: o.x, z: o.z, rot: o.rot, bL: o.bL, bW: o.bW, row: o.bf.row, col: o.bf.col })));
+  const O0 = await page.evaluate(() => ({ px: document.querySelector('#f3d-bf-px').placeholder, pz: document.querySelector('#f3d-bf-pz').placeholder,
+    eb: document.querySelector('#f3d-bf-eb').placeholder, el: document.querySelector('#f3d-bf-el').placeholder, vals: ['px', 'pz', 'eb', 'el'].map(k => document.querySelector('#f3d-bf-' + k).value).join('|'),
+    side: document.querySelector('#f3d-bf').textContent, pl: bfPlanNow.plan, rf: calcResults.fr2.lay.rf }));
+  const B0 = await bfInst();
+  ok('預設：四格空白，placeholder＝目前的值（列距 28、行距 60、置中時的位置）、標「自動／置中」', O0.vals === '|||' && +O0.px === 28 && +O0.pz === 60 &&
+     near(+O0.eb, O0.pl.edgeB, 0.051) && near(+O0.el, O0.pl.edgeL, 0.051) && O0.pl.edgeAuto.B && O0.pl.edgeAuto.L && /mm · 自動/.test(O0.side) && /mm · 置中/.test(O0.side), { O0: Object.assign({}, O0, { pl: 0, side: 0 }) });
+  await setInp('#f3d-bf-rot', true); await page.waitForTimeout(400);
+  const O1 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), along: bfPlanNow.plan.bodyAlongZ, dirty: projectIsDirty() }));
+  const B1 = await bfInst();
+  ok('本體原地轉 90° → bf.rot90＝true、每顆的方向轉了（長寬對調）、中心不動', O1.bf === '{"rot90":true}' && O1.along === false && O1.dirty &&
+     B1.every((o, i) => o.rot !== B0[i].rot && o.bL === B0[i].bW && o.bW === B0[i].bL && o.x === B0[i].x && o.z === B0[i].z), { O1, a: B0[0], b: B1[0] });
+  await setInp('#f3d-bf-px', '30'); await page.waitForTimeout(300); await setInp('#f3d-bf-pz', '50'); await page.waitForTimeout(400);
+  const O2 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), w: RRU3DFR2.dbg.built().wall, h: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'], pl: bfPlanNow.plan, btm: G.Btm }));
+  const B2 = await bfInst(), at = (I, r, c) => I.find(o => o.row === r && o.col === c);
+  ok('列距 30、行距 50 → 存進 bf；3D 上下相鄰兩列差 30、同一組左右相鄰兩行差 50、兩組之間 50＋3', O2.bf === '{"rot90":true,"rowPitch":30,"colPitch":50}' &&
+     near(at(B2, 0, 0).x - at(B2, 1, 0).x, 30) && near(at(B2, 0, 1).z - at(B2, 0, 0).z, 50) && near(at(B2, 0, 4).z - at(B2, 0, 3).z, 53), O2.bf);
+  ok('高度跟著（最上面那一列）、分隔牆跟著整組', near(O2.h, Math.round((O2.pl.topX - O2.btm) * 10) / 10, 1e-9) && near((O2.w.z0 + O2.w.z1) / 2, (at(B2, 0, 3).z + at(B2, 0, 4).z) / 2) &&
+     near(O2.w.x1, at(B2, 0, 0).x + 15), { h: O2.h, w: O2.w });
+  await setInp('#f3d-bf-eb', '30'); await page.waitForTimeout(300); await setInp('#f3d-bf-el', '25'); await page.waitForTimeout(400);
+  const O3 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), rf: calcResults.fr2.lay.rf, h: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'], pl: bfPlanNow.plan, btm: G.Btm,
+    svg: (document.querySelector('#f3d-bf svg.bf-map') || {}).textContent || '', center: !!document.querySelector('#f3d-bf-center'), side: document.querySelector('#f3d-bf').textContent }));
+  const B3 = await bfInst();
+  ok('離 RF 板下緣 30、左緣 25 → 存進 bf；3D 最下面那一列中心＝RF 板下緣＋30、最左邊那一行中心＝左緣＋25；間距不變',
+     O3.bf === '{"rot90":true,"rowPitch":30,"colPitch":50,"edgeB":30,"edgeL":25}' && near(Math.min(...B3.map(o => o.x)), O3.rf.x0 + 30) && near(Math.min(...B3.map(o => o.z)), O3.rf.z0 + 25) &&
+     near(at(B3, 0, 0).x - at(B3, 1, 0).x, 30) && near(at(B3, 0, 4).z - at(B3, 0, 3).z, 53), O3.bf);
+  ok('高度跟著位置走；小圖的尺寸線寫 30 與 25；出現「回到置中」', near(O3.h, Math.round((O3.pl.topX - O3.btm) * 10) / 10, 1e-9) && /^30(\.0)?25(\.0)?/.test(O3.svg) && O3.center, { h: O3.h, svg: O3.svg });
+  await setInp('#f3d-bf-px', '-5'); await page.waitForTimeout(300);
+  const O4 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), v: document.querySelector('#f3d-bf-px').value }));
+  ok('列距填 0 或負的 → 放回原值、不寫入', O4.bf === O3.bf && O4.v === '30', O4);
+  await setInp('#f3d-bf-eb', ''); await page.waitForTimeout(400);
+  const O5 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), auto: bfPlanNow.plan.edgeAuto }));
+  ok('清空「離 RF 板下緣」→ 那一個方向回到置中（edgeB 拿掉）', O5.bf === '{"rot90":true,"rowPitch":30,"colPitch":50,"edgeL":25}' && O5.auto.B && !O5.auto.L, O5);
+  const O6 = await page.evaluate(async () => {
+    window.__writes = []; await cloudSaveProject();
+    const w = window.__writes.find(x => x.c === 'projects' && x.id === 'F2');
+    layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3); await new Promise(r => setTimeout(r, 400));
+    return { saved: w && JSON.stringify(w.f.layout3d_fr2.bf), back: JSON.stringify(layout3dFr2.bf), dirty: projectIsDirty(), rot: document.querySelector('#f3d-bf-rot').checked,
+      vals: ['px', 'pz', 'eb', 'el'].map(k => document.querySelector('#f3d-bf-' + k).value).join('|') };
+  });
+  ok('存檔、重新載入：轉向、列距／行距、位置都還原（欄位也是）、不是未存修改', O6.saved === O5.bf && O6.back === O6.saved && !O6.dirty && O6.rot && O6.vals === '30|50||25', O6);
+  await page.evaluate(() => document.querySelector('#f3d-bf-center').click()); await page.waitForTimeout(400);
+  const O7 = await page.evaluate(() => JSON.stringify(layout3dFr2.bf));
+  ok('「回到置中」→ 位置兩格都拿掉（其他設定留著）', O7 === '{"rot90":true,"rowPitch":30,"colPitch":50}', O7);
+  await page.evaluate(() => document.querySelector('#f3d-bf-reset').click()); await page.waitForTimeout(400);
+  const O8 = await page.evaluate(() => ({ bf: layout3dFr2 && layout3dFr2.bf, pl: bfPlanNow.plan }));
+  ok('回到預設 → BF IC 設定全部清掉（轉向、間距、位置）', !O8.bf && !O8.pl.rot90 && O8.pl.pitchAuto.X && O8.pl.pitchAuto.Z && O8.pl.edgeAuto.B && O8.pl.edgeAuto.L, O8.bf);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+
+  console.log('\n[P] 一列多顆：每一顆在 3D 自己的長度位置（只改 3D，溫度照元件相對高度）');
+  await page.evaluate(async () => { layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built(), null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const P0 = await page.evaluate(async () => {
+    const D = RRU3DFR2.dbg, ddr = components.digital.find(c => c.Component === 'DDR'), cid = ddr._cid;
+    ddr['Height(mm)'] = 300; recalc(); await new Promise(r => setTimeout(r, 300));   // 放在 Digital 板的範圍裡（板子在 RF 上方：約 230～450）
+    const h0 = ddr['Height(mm)'];
+    D.setTab('comp');
+    const cx = document.querySelector('.f3d .cr[data-row="' + cid + '"] .cx'); if (cx.getAttribute('aria-expanded') !== 'true') cx.click();
+    const subs = [...document.querySelectorAll('.f3d .cr.sub[data-row="' + cid + '"]')];
+    const inp = subs.map(x => x.querySelector('.c-h1')), fpga = components.digital.find(c => c.Component === 'FPGA');
+    const fpgaSub = document.querySelectorAll('.f3d .cr.sub[data-row="' + fpga._cid + '"] .c-h1').length;
+    const row0 = calcResults.rows.find(r => r.Component === 'DDR');
+    return { cid, h0, n: inp.filter(Boolean).length, ph: inp[1] && inp[1].placeholder, val: inp[1] && inp[1].value, fpgaSub, Tc: row0.Tc, Tj: row0.Tj };
+  });
+  ok('一列 4 顆的 DDR：展開後每一顆都有 3D 長度位置的格子（空白、placeholder＝元件相對高度）；一列一顆的 FPGA 沒有', P0.n === 4 && +P0.ph === P0.h0 && P0.val === '' && P0.fpgaSub === 0, P0);
+  const setH1 = (i, v) => page.evaluate(([cid, i, v]) => { const el = document.querySelector('.f3d .cr.sub[data-row="' + cid + '"][data-i="' + i + '"] .c-h1'); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, [P0.cid, i, v]);
+  await setH1(1, String(P0.h0 - 30)); await page.waitForTimeout(400);
+  const P1 = await page.evaluate(cid => {
+    const D = RRU3DFR2.dbg, L = D.LAY(), o = L.inst.filter(q => q.row.key === cid), ddr = components.digital.find(c => c._cid === cid), row = calcResults.rows.find(r => r.Component === 'DDR');
+    const sub = document.querySelector('.f3d .cr.sub[data-row="' + cid + '"][data-i="1"]');
+    return { posL: JSON.stringify(layout3dFr2 && layout3dFr2.posL), h: ddr['Height(mm)'], x: o.map(q => Math.round((q.x - D.P().g.Btm) * 10) / 10), own: o.map(q => !!q.ownL), clamped: o.map(q => q.clamped),
+      Tc: row.Tc, Tj: row.Tj, dirty: projectIsDirty(), open: !sub.hidden, chg: sub.querySelector('.c-h1').classList.contains('chg'), tip: D.tipHtml(o[1], 'comp') };
+  }, P0.cid);
+  ok('#2 填 3D 長度位置 → layout3d_fr2.posL[cid]＝[null, h−30, null, null]；3D 只有那一顆移、其他照元件相對高度', P1.posL === JSON.stringify({ [P0.cid]: [null, P0.h0 - 30, null, null] }) &&
+     P1.own.join() === 'false,true,false,false' && !P1.clamped.some(Boolean) && near(P1.x[1], P0.h0 - 30, 0.06) && [0, 2, 3].every(i => near(P1.x[i], P0.h0, 0.06)), P1);
+  ok('只改 3D：元件相對高度不變、溫度（Tc／Tj）不變；算未存修改；展開狀態保留、那一格標「改過」', P1.h === P0.h0 && P1.Tc === P0.Tc && P1.Tj === P0.Tj && P1.dirty && P1.open && P1.chg, P1);
+  ok('游標提示寫出這一顆的 3D 位置與「溫度照元件相對高度算」', /3D 位置（這一顆）/.test(P1.tip) && /溫度照元件相對高度算/.test(P1.tip), P1.tip.slice(0, 400));
+  await setH1(2, String(P0.h0 + 20)); await page.waitForTimeout(400);
+  const P2 = await page.evaluate(() => { const w = document.getElementById('f3d-comp-warn'), b = w.querySelector('.c-up'); return { hidden: w.hidden, txt: w.textContent, btn: b ? b.textContent : '' }; });
+  ok('有一顆比元件相對高度高 → 琥珀提醒（溫度偏樂觀）＋「元件相對高度改成 …」', !P2.hidden && /DDR：3D 裡最高那顆在/.test(P2.txt) && /偏樂觀/.test(P2.txt) && P2.btn === '元件相對高度改成 ' + (P0.h0 + 20), P2);
+  await page.evaluate(() => document.querySelector('#f3d-comp-warn .c-up').click()); await page.waitForTimeout(400);
+  const P3 = await page.evaluate(cid => { const ddr = components.digital.find(c => c._cid === cid), w = document.getElementById('f3d-comp-warn');
+    return { h: ddr['Height(mm)'], row: calcResults.rows.find(r => r.Component === 'DDR')['Height(mm)'], posL: JSON.stringify(layout3dFr2.posL), up: !!w.querySelector('.c-up') }; }, P0.cid);
+  ok('按下去 → 元件相對高度寫回最高那顆（計算也用它）；逐顆位置留著；提醒消失', P3.h === P0.h0 + 20 && P3.row === P0.h0 + 20 && P3.posL === JSON.stringify({ [P0.cid]: [null, P0.h0 - 30, P0.h0 + 20, null] }) && !P3.up, P3);
+  // 方向鍵：一列多顆 → 只動這一顆的 3D 位置（posL）；元件相對高度不變
+  const P4 = await page.evaluate(async cid => {
+    const D = RRU3DFR2.dbg; D.select('c:' + cid + '#3');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' })); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp' }));
+    await new Promise(r => setTimeout(r, 400));
+    const ddr = components.digital.find(c => c._cid === cid), bar = document.getElementById('f3d-selbar-t').textContent; D.select(null);
+    return { posL: layout3dFr2.posL[cid], h: ddr['Height(mm)'], bar };
+  }, P0.cid);
+  ok('選第 4 顆按 ↑ → posL[3]＝元件相對高度＋1；元件相對高度不變；選取列寫「↑↓ 3D 位置（這一顆）」', P4.posL[3] === P0.h0 + 21 && P4.h === P0.h0 + 20 && /↑↓ 3D 位置（這一顆）/.test(P4.bar), P4);
+  await setH1(1, ''); await page.waitForTimeout(400);
+  const P5 = await page.evaluate(cid => layout3dFr2.posL[cid], P0.cid);
+  ok('清空 → 那一顆回到跟著元件相對高度', P5[1] === null && P5[2] === P0.h0 + 20, P5);
+  const P6 = await page.evaluate(async cid => {
+    window.__writes = []; await cloudSaveProject();
+    const w = window.__writes.find(x => x.c === 'projects' && x.id === 'F2'), saved = w && w.f.layout3d_fr2 && w.f.layout3d_fr2.posL;
+    layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3); await new Promise(r => setTimeout(r, 500));
+    const o = RRU3DFR2.dbg.LAY().inst.filter(q => q.row.key === cid);
+    return { saved: JSON.stringify(saved), back: JSON.stringify(layout3dFr2 && layout3dFr2.posL), own: o.map(q => !!q.ownL).join(), dirty: projectIsDirty() };
+  }, P0.cid);
+  ok('存檔寫 layout3d_fr2.posL、重新載入還原（3D 也讀到）、不是未存修改', P6.saved === P6.back && JSON.parse(P6.saved)[P0.cid][2] === P0.h0 + 20 && P6.own === 'false,false,true,true' && !P6.dirty, P6);
+  const P7 = await page.evaluate(async cid => {
+    RRU3DFR2.dbg.setTab('comp'); document.querySelector('.f3d .cr[data-row="' + cid + '"] .c-r').click(); await new Promise(r => setTimeout(r, 400));
+    return { posL: layout3dFr2 && layout3dFr2.posL ? JSON.stringify(layout3dFr2.posL) : null, own: RRU3DFR2.dbg.LAY().inst.filter(q => q.row.key === cid).some(q => q.ownL) };
+  }, P0.cid);
+  ok('整列 ↺ → 逐顆位置一起清掉', !P7.own && (!P7.posL || !(P0.cid in JSON.parse(P7.posL))), P7);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');
