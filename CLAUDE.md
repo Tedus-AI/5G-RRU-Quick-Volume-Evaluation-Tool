@@ -301,12 +301,12 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   **銅塊、錫片（`.fr2-coin`）在 FR2 只有用到時才出現**（有導熱方式＝Copper Coin 或舊資料 TIM Solder 的元件，`fr2HasCoin` → `body.fr2-coin-on`；使用者要求）。
   CSS：`body:not(.band-fr2) .fr2-only`／`body.band-fr2 .fr1-only` 一律 `display:none!important`。
 - **`global_params` 的 FR2 key**（`FR2_GLOBAL_KEYS`，出廠預設在 `DEFAULT_CONFIG`）：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、
-  架構與排列（見「排列通吃」）`fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`＋快速擺法 `fr2_dg_side`、`fr2_ov`、`fr2_dg_gap`、`fr2_dg_align`、
+  架構與排列（見「排列通吃」）`fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
   `fr2_rf_sink`／`fr2_dg_sink`／`fr2_pw_sink`（`'front'`／`'rear'`，預設 rear／front／front）、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_ant_L／W`、`fr2_ant_dx／dz`、
   `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft`、`fr2_front_tech／gap／fin_t／draft`（`FR2_FIN_KEYS`）。
-  ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）已不在清單（只有舊資料轉換時讀，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle` FR2 不用（`FR1_FIN_KEYS`）。
+  ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）與舊快速擺法的 `fr2_dg_side`／`fr2_ov`／`fr2_dg_gap`／`fr2_dg_align` 已不在清單（不寫；只有舊資料轉換時讀，沒存的用 `FR2_LEGACY_DEF`，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle` FR2 不用（`FR1_FIN_KEYS`）。
   - `readGlobals` 讀數字欄（`FR2_NUM_KEYS`）與下拉（`FR2_SELECT_KEYS`）；`_buildProjectFields`／`projScreenDigest` 用 `bandGlobalKeys()`（FR2 專案多寫／多比 FR2 的 key，FR1 專案不寫、不比）；
-    `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設、再 `fr2MigrateGlobals`（舊資料轉換），出廠預設提示依頻段過濾（FR2 不提 PCB 長寬與 FR1 的鰭片、快速擺法與目前擺法用不到的參數 `fr2KeyIdle`；FR1 不提 `fr2_*`）。
+    `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設、再 `fr2MigrateGlobals`（舊資料轉換），出廠預設提示依頻段過濾（FR2 不提 PCB 長寬與 FR1 的鰭片、目前擺法用不到的參數 `fr2KeyIdle`、板子位置的 z（跟 x 合成一項）；FR1 不提 `fr2_*`）。
   - **新增 FR2 參數**：加進 `FR2_GLOBAL_KEYS`＋`DEFAULT_CONFIG`＋側欄 HTML；會進分母或決定幾何的加進 `FR2_REQ_POS`／`FR2_REQ_NONNEG`／`FR2_REQ_FIN`（可以是負的）；只在某種擺法用到的加進 `fr2KeyIdle`。
 - **FR2 不檢查 FR1 專用的參數**（`listBadGlobalsFr2`：PCB 長寬、屏蔽罩、濾波器清空也照算）；RF／Digital 板厚沒有 AI-Thermal 的分類板厚時才要求 `t_PCB > 0`。
 - **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的鰭片規格（`fin_tech`、`fin_t`、`gap`、
@@ -387,10 +387,15 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 「Digital 和 PWR 分板時通常有一邊對齊（都有 I/O），也有例外」、「PWR 和 Digital 合板怎麼弄」、「RF 和 Digital 平對接：不同厚度但有一個面是同一個面、中間用連接器、板子不重疊」、
 「上蓋、下蓋各自的 air gap，製程可能不同」、「熱都往同一邊就是單面散熱，要先選走哪一條路（雙面＋疊板／雙面＋並排／單面＋疊板／單面＋並排），欄位跟著變」、「FR1 的鰭片最佳化、流阻比全部設計進 FR2」、「Cu Coin、Solder 在 FR2 拿掉」、「散熱器基板厚跟前腔／前蓋／後腔同一類」。
 
-- **座標是單一事實來源**：`fr2_dg_x／z`＝Digital 板左下角離 RF 板左下角（從天線面看、I/O 端朝下；往上／往右為正，負＝往下／往左），計算照它。
-  側欄「Digital 下緣／左緣」（`sb-signed`：拿掉上下箭頭，72px 放得下 −179.5）。
-- **快速擺法**（`<details id="fr2-preset">`，`Fr2Calc.dgPreset`＋`fr2PresetApply`）：哪一邊＋重疊（疊板，`fr2_ov`）／間隔（平對接，`fr2_dg_gap`）＋沿邊對齊（`fr2_dg_align`），
-  **按「套用」才寫進兩格**（click-to-apply，UX 慣例 4）。
+- **座標是單一事實來源**：`fr2_dg_x／z`＝Digital 板左下角離 RF 板左下角（從天線面看、I/O 端朝下；往上／往右為正，負＝往下／往左），計算照它、存的也是它（側欄是 hidden input）。
+- **位置欄位＝一組、改了就生效**（使用者回報 2026-12：有快速擺法就不需要座標兩格、快速擺法可能讓 PWR 壓到別的板子、「沿邊對齊」看不出誰對誰 → 原本的快速擺法框＋「套用」＋座標兩格合成一組）：
+  `Digital 在 RF 板哪一邊`（`#fr2rel-dg-side`）＋`跟 RF 重疊`（疊板；平對接改叫`跟 RF 間隔`，`#fr2rel-dg-amt`，可以是負的）＋`對齊哪一條邊`（`#fr2rel-dg-align`）＋`往上再移`／`往右再移`（`#fr2rel-dg-off`）＋一行座標讀值。
+  - 換算一律走 `Fr2Calc.relPlace(ref, L, W, side, 伸進量, align, off)`／`relOf`（一對一，單元測試 [K]）；改任一格 → `fr2RelEdit` 算出座標 → `recalc()`；每次重算 `fr2RelRender` 照座標重新說一次。
+  - **哪一邊、對齊哪一條邊只是畫面上的說法（`fr2RelUI`，不存）**：換專案（`loadGlobalsForProject` → `fr2RelReset`）重新認＝伸出最多的那一邊（`relSide`）、剛好對齊的那一條邊（`relAlign`，沒有＝下緣／左緣）；
+    使用者選的那一邊只要板子還有伸出去就照舊；拖完小圖重新認對齊（吸到邊上＝對齊、再移 0）。所以存檔**不寫** `fr2_dg_side`／`fr2_ov`／`fr2_dg_gap`／`fr2_dg_align`（舊專案的值留在 DB、只給轉換用）。
+  - 選「對齊哪一條邊」＝就對齊（再移歸 0）；換到另一個方向的邊（左右 ⇄ 上下）再移也歸 0；清空重疊／再移 → 位置不動、放回原值。
+  - **對齊的選項寫出誰對誰**（`fr2AlignOpts`）：在左右邊＝`Digital 下緣＝RF 下緣`／`上緣＝上緣`／`中線＝中線`；在上下方＝`左緣`／`右緣`；PWR 貼著 Digital 那一組＝`PWR 下緣＝Digital 下緣`…；再移那一格跟著寫「往上」或「往右」（`fr2OffLab`）。
+  - 錯誤 key 是座標（hidden）→ 紅框標在「跟 RF 重疊／間隔」那一格、名稱寫「Digital 板位置」／「PWR 板位置」（`FR2_KEY_VIEW`／`FR2_KEY_NAME`：`markBadGlobals`、`jumpToGlobal`、`globalLabel`、出廠預設提示）。
 - **整機架構下拉**（`fr2_arch`，側欄最上面；使用者要求：先選走哪一條路，欄位跟著變）＝雙面／單面散熱 × 疊板／平對接，四種
   `'dual-stack'`（預設，舊資料沒有 key 也是它）／`'dual-flat'`／`'single-stack'`／`'single-flat'`（`Fr2Calc.archOf`／`stackOf`／`coolOf`）；底下一行 `#fr2-arch-note`（`FR2_ARCH_NOTE`）寫出這個架構要填什麼。
   - **疊板／平對接**：疊板＝Digital 在 RF 板底下、正面在 RF 背面往下「連接器高度」；平對接＝同一層、**不可以重疊** → err；`fr2_flat_face`＝哪一面是同一個面：`'rear'` 背面（預設）／`'front'` 天線面；
@@ -402,17 +407,20 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   - 側欄顯示／隱藏：`body.fr2-single`（`.fr2-dual-only`／`.fr2-single-only`）、`body.fr2-front-plastic`（`.fr2-fmetal-only`），目前架構用不到的參數不檢查、不列入預設提示（`fr2KeyIdle`）。
   - `rru_result` 多 `arch`、`front_mat`；3D（`isSingle`／`plasticFront`）：整片塑膠罩時不畫金屬前蓋、天線罩蓋住整個前面。
 - **PWR**（`fr2_pw_mode`）：`'beside'`（預設）分板・貼著 Digital：`fr2_pw_by` 哪一邊、`fr2_pw_gap` 間隔、`fr2_pw_edge` 對齊的邊（`'start'`＝下緣（I/O 端）或左緣、`'end'`、`'center'`）、
-  `fr2_pw_off` 偏移（例外時用）→ `Fr2Calc.besideRect`；`'free'` 分板・自由位置 `fr2_pw_x／z`；`'merged'` 跟 Digital 合板＝**沒有 PWR 板**（`lay.pw`／`ys.pw`＝null；
+  `fr2_pw_off` 偏移（例外時用）→ `Fr2Calc.besideRect`（＝`relPlace(Digital, …, 伸進 −間隔)`）；`'free'` 分板・**相對 RF 板定位**（存 `fr2_pw_x／z`；畫面同 Digital 那一組：
+  在 RF 板哪一邊＋**跟 RF 間隔**（負＝伸進 RF 板底下）＋對齊＋再移，`#fr2rel-pw-*`；Digital 怎麼動 PWR 都留在原地 → 撞到 Digital 會擋計算、讀值寫出怎麼分開）；
+  換擺法板子不跳（`fr2PwModeChange`：貼著 Digital ⇄ 相對 RF 板照現在的位置換算；現在壓在 Digital 上就用原本的設定）；`'merged'` 跟 Digital 合板＝**沒有 PWR 板**（`lay.pw`／`ys.pw`＝null；
   PWR 的元件在 Digital 板上、熱跟著 Digital 板：`Fr2Calc.boardOfCat('pwr', p)`＝`'dg'`、`sinks.pw`＝`sinks.dg`；PWR 板大小／熱往哪一面藏起來）。Digital、PWR 同一水平 → 不可以重疊（err，寫出重疊多少）。
 - **板對板連接器**（`Fr2Calc.connector`／`connectorFlat` → `lay.conn`）：疊板＝RF 板跟 Digital 重疊的那一條 RF 板邊（好幾條 → 沿邊比較長的那一條），**沿邊在 RF 板的中線上**（不在重疊範圍 → 夾進來，`onMid`），
   橫跨方向在重疊那一條正中間；厚度 `y0／y1`＝RF 背面 → Digital 正面。平對接＝跨在兩片之間的縫（兩邊各吃進 `CONN_BITE` 6 mm），從對齊的那一面往外凸「連接器高度」（比那一側的腔體高 → err）。
   長、寬是示意（重疊長的一半、最多 60；寬最多 8）。沒有重疊（疊板）／沒有相對的邊（平對接）／間隔 > 20 mm → 提醒。`fr2_b2b` 側欄叫「**連接器高度**」（原「板對板高度」）。
 - **平面排列小圖**（`#fr2-plan`，`fr2PlanHtml(lay, G)`）：畫 `lay.raw`（**有錯誤也畫**，重疊的地方紅色）＋連接器（黑框白邊）；底下 HTML 讀值（`#fr2-plan-rd`）：RF ↔ Digital 重疊／間隔＋連接器在哪、
-  PWR ↔ Digital 間隔＋哪幾條邊對齊（`fr2AlignTxt`）、PWR 在 RF 板底下。**Digital 板可以拖**（PWR 自由位置時也可以；PWR 貼著 Digital 時跟著動）：`fr2PlanDown／Move／Up`，
-  拖的途中只動 SVG、放開才寫進輸入框並 `recalc()`；0.5 mm 一格，靠近別片板子的邊 7 px 內吸過去。SVG 裡沒有文字（側欄對比契約只認 HTML）。
+  PWR ↔ Digital 間隔＋哪幾條邊對齊（`fr2AlignTxt`）、**PWR 跟 RF 板的關係一律寫**（離 RF 板幾 mm、在哪一邊／有多少在 RF 板底下）；重疊時寫出**最少往哪移多少就分開**（`fr2SepTxt`）。
+  **Digital 板可以拖**（PWR 相對 RF 板定位時也可以；PWR 貼著 Digital 時跟著動）：`fr2PlanDown／Move／Up`，
+  拖的途中只動 SVG、放開才寫進座標並 `recalc()`（位置欄位跟著變）；0.5 mm 一格，靠近別片板子的邊 7 px 內吸過去。SVG 裡沒有文字（側欄對比契約只認 HTML）。
 - **舊資料轉換**（`fr2MigrateGlobals`，`loadGlobalsForProject` 裡，只改畫面、存檔才寫回）：存過 `fr2_dg_side`、沒有 `fr2_dg_x` → `Fr2Calc.presetPos`（舊的擺法，含 `fr2_pw_side`）算出座標，
-  PWR＝自由位置、疊板 → **外殼、三片板子、連接器跟原本一樣**（單元測試 [I] 逐項比對）；沒有 `fr2_rear_gap` → 兩面都用原本那一組 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle`。
-  轉換過的 key 不列入出廠預設提示、不算未存修改。`Fr2Calc.layout` 本身對沒有座標的參數照樣照舊的快速擺法算（`legacy`）。
+  PWR＝相對 RF 板定位、疊板 → **外殼、三片板子、連接器跟原本一樣**（單元測試 [I] 逐項比對）；沒有 `fr2_rear_gap` → 兩面都用原本那一組 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle`。
+  轉換過的 key 不列入出廠預設提示、不算未存修改。`Fr2Calc.layout` 本身對沒有座標的參數照樣照舊的快速擺法算（`legacy`、`presetPos`）。
 - **兩面鰭片**：`fr2SinkP(p, k)` 把 `fr2_<k>_tech／gap／fin_t／draft` 換成 FR1 的參數名稱給 `fr2SolveSink`／`finEffective`／DRC（同一套公式）；`fr2FinOf`＝畫面、3D（`P.rear／front.gap／fin_t／tech／draft`）、
   `rru_result` 共用的規格。自訂係數（`fin_custom_emb／dc`）照舊一個製程一組、兩面共用；FR2 時兩面用到哪個製程就顯示哪個框（`fr2FinUI`）；拔模角只在那一面是 Die-casting 時出現。
 - **流阻比＋最佳化**：每一面一張流阻比卡（`#fr2-ar-rear／front`）＋「找最低流阻比的 air gap」（`fr2ArFind`／`fr2ArApply`：`saGapData(G, comps, k)` 只掃那一面的 air gap、另一面不動，
@@ -421,7 +429,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   順手修：最低流阻比低於建議下限時原本寫「仍高於建議 6.5」→ `arFindTag` 寫「低於建議 4.5（鰭片很矮）」（FR1 也用）。
 - 3D（`viewer3dFr2.js`）：每列 `board`（工具算的）決定放在哪一片板子；合板 → `LAY.boards.pw`＝null、PWR 部件是空的、工具列 PWR 鈕藏起來、熱場 PWR 那一層不啟用；
   平對接 → 板子的 y 照 `lay.ys`、RF↔Digital 熱不互通、連接器照 `lay.conn.y0／y1`；疊板分頁、模型樹、游標提示、PDF 的文字隨擺法變（`isFlat`／`hasPw`）。
-- 契約測試：`tests/fr2.test.js` [N]／[O]（架構下拉）、`tests/fr2-calc.unit.test.js` [I]／[J]（架構）、`tests/fr2-3d.test.js` [M]。
+- 契約測試：`tests/fr2.test.js` [N]（含位置欄位、PWR 相對 RF 板）／[O]（架構下拉）、`tests/fr2-calc.unit.test.js` [I]／[J]（架構）／[K]（相對定位）、`tests/fr2-3d.test.js` [M]。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 

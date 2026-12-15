@@ -11,7 +11,9 @@
  *       奇數／最後一列不滿不分組、手動指定排法、本體比子陣列大的提醒、最上面那一列
  *   [G] capAt：前蓋鰭片的高度上限（3D 斜切外形用）＝ frontCaps 的取樣
  *   [I] 排列通吃：座標（左下角離 RF 板左下角）、連接器（RF 中線、重疊的那一條邊／平對接跨在中間）、PWR 貼著 Digital（besideRect）／自由位置／合板、
- *       平對接（同一層、對齊一面、不重疊）、快速擺法（dgPreset）、舊資料（沒有座標）轉換後結果一樣
+ *       平對接（同一層、對齊一面、不重疊）、舊資料（沒有座標）轉換後結果一樣
+ *   [K] 相對定位（參數控制台的位置欄位）：哪一邊＋重疊／間隔＋對齊哪一條邊＋偏移 ⇄ 座標（relPlace／relOf 一對一）、
+ *       用哪一邊來說（relSide）、剛好對齊哪一條邊（relAlign）、PWR 貼著 Digital＝相對 Digital 的同一套
  *   [J] 整機架構（fr2_arch）：雙面／單面散熱 × 疊板／平對接；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋
  * 執行：node tests/fr2-calc.unit.test.js
  */
@@ -241,14 +243,41 @@ console.log('\n[I] 排列通吃（使用者定義 2026-12）：座標、PWR 分�
   ok('平對接：斜對角錯開 → 沒有連接器＋提醒', F.layout(Object.assign({}, Fl, { fr2_dg_x: -400, fr2_pw_mode: 'merged' }), T2).warn.some(w => /沒有相對的板邊/.test(w)));
   ok('平對接：間隔 > 20 mm → 提醒連接器要跨過去', F.layout(Object.assign({}, Fl, { fr2_dg_z: -230, fr2_pw_mode: 'merged' }), T2).warn.some(w => /間隔 25.5 mm/.test(w)));
   ok('疊板：RF 跟 Digital 沒有重疊 → 提醒放不下連接器（並排請改平對接）', F.layout(Object.assign({}, U, { fr2_dg_z: -210 }), T).warn.some(w => /平對接/.test(w)));
-  // 快速擺法（Digital）
-  ok('dgPreset：疊板、左邊、重疊 25、靠上 → (−31, −179.5)', JSON.stringify(F.dgPreset(Object.assign({}, U, { fr2_dg_side: 'left', fr2_ov: 25, fr2_dg_align: 'end' }))) === JSON.stringify({ x: -31, z: -179.5 }));
-  ok('dgPreset：平對接、左邊、間隔 2、靠下 → (0, −206.5)', JSON.stringify(F.dgPreset(Object.assign({}, Fl, { fr2_dg_side: 'left', fr2_dg_gap: 2, fr2_dg_align: 'start' }))) === JSON.stringify({ x: 0, z: -206.5 }));
-  ok('dgPreset：重疊太多／沒選邊 → err', !!F.dgPreset(Object.assign({}, U, { fr2_dg_side: 'left', fr2_ov: 200 })).err && F.dgPreset(Object.assign({}, U, { fr2_dg_side: '' })).err.key === 'fr2_dg_side');
   // 舊資料：沒有座標 → 照舊的快速擺法；轉成座標之後結果一模一樣
   const Lg = F.layout(P(), T), pr = F.presetPos(P()), Lc = F.layout(P({ fr2_dg_x: pr.dg.x, fr2_dg_z: pr.dg.z, fr2_pw_mode: 'free', fr2_pw_x: pr.pw.x, fr2_pw_z: pr.pw.z }), T);
   ok('舊資料（沒有座標）照舊的快速擺法；轉成座標（PWR 自由位置）之後外殼、三片板子、連接器都一樣', Lg.legacy && !Lc.legacy && Lg.L === Lc.L && Lg.W === Lc.W &&
      ['rf', 'dg', 'pw', 'arr', 'win', 'conn'].every(k => JSON.stringify(Lg[k]) === JSON.stringify(Lc[k])), { Lg: [Lg.L, Lg.W], Lc: [Lc.L, Lc.W] });
+}
+
+console.log('\n[K] 相對定位：哪一邊＋重疊／間隔＋對齊＋偏移 ⇄ 座標（參數控制台的位置欄位）');
+{
+  const rf = F.rect ? F.rect(0, 353, 0, 161) : { x0: 0, x1: 353, z0: 0, z1: 161 }, L = 384, W = 204.5;
+  const at = (side, ov, al, off) => { const r = F.relPlace(rf, L, W, side, ov, al, off); return [+r.x0.toFixed(3), +r.z0.toFixed(3)].join(); };
+  ok('疊板、左邊、重疊 25、上緣對齊 → (−31, −179.5)（原本快速擺法的結果）', at('left', 25, 'end', 0) === '-31,-179.5');
+  ok('平對接、左邊、間隔 2（＝伸進 −2）、下緣對齊 → (0, −206.5)', at('left', -2, 'start', 0) === '0,-206.5');
+  ok('使用者的實際案子：左邊、重疊 29.5、下緣對齊、往 I/O 端 40 → (−40, −175)', at('left', 29.5, 'start', -40) === '-40,-175');
+  ok('右邊／上方／下方：伸進量從那一條 RF 板邊量', at('right', 10, 'start', 0) === '0,151' && at('top', 30, 'center', 0) === '323,-21.75' && at('bottom', 5, 'end', 0) === '-379,-43.5');
+  // relOf 是 relPlace 的反函數（每一邊、每一種對齊、任意位置）
+  let bad = 0, n = 0;
+  for (const side of F.SIDES) for (const al of ['start', 'center', 'end']) for (let i = 0; i < 25; i++) {
+    const x = -300 + i * 23.7, z = -250 + i * 19.3, r = { x0: x, x1: x + L, z0: z, z1: z + W }, d = F.relOf(rf, r, side, al), q = F.relPlace(rf, L, W, side, d.ov, al, d.off);
+    n++; if (Math.abs(q.x0 - x) > 1e-6 || Math.abs(q.z0 - z) > 1e-6) bad++;
+  }
+  ok('relOf ↔ relPlace 一對一（' + n + ' 個位置 × 四邊 × 三種對齊，來回一樣）', bad === 0, bad);
+  const real = { x0: -40, x1: 344, z0: -175, z1: 29.5 };
+  ok('relOf：實際案子用「左邊、下緣對齊」說 → 重疊 29.5、偏移 −40；用「上緣對齊」說 → 偏移 −9', JSON.stringify(F.relOf(rf, real, 'left', 'start')) === '{"ov":29.5,"off":-40}' && F.relOf(rf, real, 'left', 'end').off === -9);
+  ok('relSide：目前那一邊本來就有伸出去 → 照舊；沒有 → 伸出最多的那一邊；整片在 RF 範圍裡 → 照舊',
+     F.relSide(rf, real, 'bottom') === 'bottom' && F.relSide(rf, real, 'right') === 'left' && F.relSide(rf, real, 'top') === 'left' &&
+     F.relSide(rf, { x0: 10, x1: 20, z0: 10, z1: 20 }, 'top') === 'top' && F.relSide(rf, real, '') === 'left');
+  ok('relAlign：剛好對齊的那一條邊（下緣／上緣／中線；都沒有 → null）', F.relAlign(rf, { x0: 0, x1: 100, z0: -50, z1: 0 }, 'left') === 'start' &&
+     F.relAlign(rf, { x0: 253, x1: 353, z0: -50, z1: 0 }, 'left') === 'end' && F.relAlign(rf, { x0: 126.5, x1: 226.5, z0: -50, z1: 0 }, 'left') === 'center' &&
+     F.relAlign(rf, real, 'left') === null && F.relAlign(rf, { x0: 400, x1: 450, z0: 0, z1: 30 }, 'top') === 'start');
+  // PWR 貼著 Digital ＝ 相對 Digital 的同一套（間隔 g ＝ 伸進 −g）
+  const dg = { x0: -40, x1: 344, z0: -175, z1: 29.5 }, b = F.besideRect(dg, 34, 148, 'right', 2.5, 'start', 0);
+  ok('besideRect（PWR 在 Digital 右邊、間隔 2.5、下緣對齊）＝ relPlace(Digital, 伸進 −2.5)：PWR 左下角 (−40, 32)', b.x0 === -40 && b.z0 === 32 &&
+     JSON.stringify(b) === JSON.stringify(F.relPlace(dg, 34, 148, 'right', -2.5, 'start', 0)));
+  const bl = F.besideRect(dg, 34, 148, 'left', 3, 'end', -5), bb = F.besideRect(dg, 34, 148, 'bottom', 2, 'center', 1), bt = F.besideRect(dg, 34, 148, 'top', 0, 'start', 0);
+  ok('besideRect 四邊（原本的公式）', bl.z1 === -178 && bl.x1 === 339 && bb.x1 === -42 && bb.z0 === -145.75 && bt.x0 === 344 && bt.z0 === -175, { bl, bb, bt });
 }
 
 console.log('\n[J] 整機架構：雙面／單面散熱 × 疊板／平對接（fr2_arch）');
