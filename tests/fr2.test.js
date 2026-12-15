@@ -18,8 +18,8 @@
  *   [L] 詳細分析：前三名先列兩面各自的瓶頸、分析表標前蓋／後殼、溫升組成用自己那一面的散熱器溫度
  *   [M] 熱往哪一面（使用者定義 2026-12）：參數控制台每片板子的熱往哪一面（預設 RF → 後殼、Digital＋PWR → 前蓋）、
  *       元件設定「走哪一面」覆寫（layout3d_fr2.sink[_cid]，不寫進元件規格）、熱跟著走、沒有熱的一面不長鰭片、存檔還原、FR1 沒有這一欄、Excel
- *   [N] 排列通吃（使用者定義 2026-12）：板子位置用座標（左下角離 RF 板左下角）＋快速擺法（按「套用」）＋小圖拖曳；連接器在 RF 中線、重疊的那一條邊；
- *       PWR 分板（貼著 Digital、一邊對齊＋偏移／自由位置）／合板；平對接（同一層、不重疊、對齊一面、連接器跨在中間）；兩面各自的鰭片製程＋流阻比＋找最低流阻比；
+ *   [N] 排列通吃（使用者定義 2026-12）：板子位置（存座標；畫面用「哪一邊＋重疊／間隔＋對齊哪一條邊＋再移」一組欄位、改了就生效）＋小圖拖曳；連接器在 RF 中線、重疊的那一條邊；
+ *       PWR 分板（貼著 Digital、一邊對齊＋偏移／相對 RF 板定位）／合板；平對接（同一層、不重疊、對齊一面、連接器跨在中間）；兩面各自的鰭片製程＋流阻比＋找最低流阻比；
  *       銅塊／錫片沒用到就藏起來；舊 FR2 專案轉換（結果不變）；敏感度分析兩面各一組 ①
  *   [O] 整機架構下拉（雙面／單面散熱 × 疊板／平對接）：每一種只留要填的欄位；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋（不散熱）
  *
@@ -174,8 +174,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(() => { document.getElementById('fr2_rf_L').value = 300; recalc(); });
   const E2 = await page.evaluate(() => { document.getElementById('fr2_pw_mode').value = 'free'; recalc();
     const x = document.getElementById('fr2_pw_x'), z = document.getElementById('fr2_pw_z'); x.value = 0; z.value = -100; recalc();
-    return { b: calcResults.blocked, bad: calcResults.badGlobals, cls: x.className, plan: document.getElementById('fr2-plan-rd').textContent }; });
-  ok('PWR 自由位置、跟 Digital 重疊 → 擋計算（寫出重疊多少）、PWR 下緣紅框、小圖讀值標紅', E2.b && E2.bad.some(x => x.key === 'fr2_pw_x' && /PWR 板跟 Digital 板重疊 35 × 125 mm/.test(x.why)) && /sb-bad/.test(E2.cls) && /PWR ↔ Digital 重疊/.test(E2.plan), E2);
+    return { b: calcResults.blocked, bad: calcResults.badGlobals, cls: document.getElementById('fr2rel-pw-amt').className, plan: document.getElementById('fr2-plan-rd').textContent }; });
+  ok('PWR 相對 RF 板定位、跟 Digital 重疊 → 擋計算（寫出重疊多少）、PWR 位置那一格紅框、小圖讀值標紅', E2.b && E2.bad.some(x => x.key === 'fr2_pw_x' && /PWR 板跟 Digital 板重疊 35 × 125 mm/.test(x.why)) && /sb-bad/.test(E2.cls) && /PWR ↔ Digital 重疊/.test(E2.plan), E2);
   await page.evaluate(() => { document.getElementById('fr2_pw_mode').value = 'beside'; recalc(); });
   const E3 = await page.evaluate(() => { document.getElementById('fr2_cav_r').value = 11; recalc(); return { b: calcResults.blocked, bad: calcResults.badGlobals }; });
   ok('後腔 11 < 板對板 10 ＋ Digital 板厚 1.6 → 擋計算（Digital、PWR 板在後腔裡）', E3.b && E3.bad.some(x => x.key === 'fr2_cav_r' && /放不下 Digital／PWR 板/.test(x.why)), E3);
@@ -400,7 +400,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     return { th: document.querySelectorAll('.comp-table th[data-col="Fr2Sink"]').length, xl: window.__xl.s[0].d[0].includes('走哪一面散熱器（FR2）') }; });
   ok('FR1 專案：元件表沒有「走哪一面」、Excel 也沒有那一欄', M10.th === 0 && !M10.xl, M10);
 
-  console.log('\n[N] 排列通吃（座標＋快速擺法＋拖曳）、PWR 分板／合板、平對接、兩面鰭片、舊專案轉換');
+  console.log('\n[N] 排列通吃（位置欄位＋拖曳）、PWR 分板／合板、平對接、兩面鰭片、舊專案轉換');
   await page.evaluate(async () => { await cloudLoadOne('F2'); document.getElementById('fr2_dg_sink').value = 'front'; recalc(); switchTab(0); });
   const setv = (id, v) => page.evaluate(([id, v]) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
   const lay = () => page.evaluate(() => { const L = fr2Layout(G); return { err: L.err, warn: L.warn, raw: L.raw, conn: L.conn && { edge: L.conn.edge, onMid: L.conn.onMid, gap: L.conn.gap, across: L.conn.across, y0: L.conn.y0, y1: L.conn.y1, cx: (L.conn.x0 + L.conn.x1) / 2 - (L.rf ? L.rf.x0 : 0), alongX: L.conn.alongX },
@@ -420,24 +420,21 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const N2 = await lay();
   ok('對齊上緣＋偏移 −5 → PWR 上緣＝Digital 上緣 − 5', near(N2.raw.pw.x1, N2.raw.dg.x1 - 5), N2.raw);
   await setv('fr2_pw_edge', 'start'); await setv('fr2_pw_off', 0);
-  // 快速擺法：按「套用」才改
-  const N3 = await page.evaluate(() => { document.getElementById('fr2-preset').open = true;
-    const S = (k, v) => { document.getElementById(k).value = v; };
-    S('fr2_dg_side', 'left'); S('fr2_ov', 25); S('fr2_dg_align', 'end'); recalc();
-    const before = [G.fr2_dg_x, G.fr2_dg_z];
-    document.getElementById('fr2-preset-apply').click();
-    return { before, after: [G.fr2_dg_x, G.fr2_dg_z], msg: document.getElementById('fr2-preset-msg').textContent }; });
-  ok('快速擺法：改設定不會動位置；按「套用」→ Digital 靠上、重疊 25（下緣 −31、左緣 −179.5）', N3.before.join() === '-40,-179.5' && N3.after.join() === '-31,-179.5' && /已填入/.test(N3.msg), N3);
-  await setv('fr2_dg_x', -40);
+  // 位置欄位（取代原本的快速擺法＋座標兩格）：改了就生效
+  await setv('fr2rel-dg-align', 'end');
+  const N3 = await page.evaluate(() => ({ pos: [G.fr2_dg_x, G.fr2_dg_z], off: document.getElementById('fr2rel-dg-off').value, amt: document.getElementById('fr2rel-dg-amt').value }));
+  ok('位置欄位：選「Digital 上緣＝RF 上緣」→ 馬上生效（再移歸 0）：Digital 下緣 −31、重疊 25 不變', N3.pos.join() === '-31,-179.5' && N3.off === '0' && N3.amt === '25', N3);
+  await setv('fr2rel-dg-align', 'start'); await setv('fr2rel-dg-off', -40);
   // 拖曳小圖上的 Digital 板：放開才重算、位置 0.5 mm 一格（或吸到別片板子的邊）
   const box = await page.evaluate(() => { const el = document.querySelector('#fr2-plan rect[data-b="dg"]'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   const z0 = await page.evaluate(() => G.fr2_dg_z);
   await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 6, box.y, { steps: 3 });
   const mid = await page.evaluate(() => ({ g: G.fr2_dg_z, tip: document.getElementById('fr2-plan-tip').textContent }));
   await page.mouse.up();
-  const N4 = await page.evaluate(() => ({ z: G.fr2_dg_z, inp: +document.getElementById('fr2_dg_z').value }));
-  ok('拖 Digital 板：拖的途中不重算（只看得到位置提示）、放開才寫進「Digital 左緣」', mid.g === z0 && /Digital 下緣 .*左緣/.test(mid.tip) && N4.z !== z0 && N4.z === N4.inp && Math.abs(N4.z * 2 - Math.round(N4.z * 2)) < 1e-9, { z0, mid, N4 });
-  await setv('fr2_dg_z', -179.5);
+  const N4 = await page.evaluate(() => ({ z: G.fr2_dg_z, inp: +document.getElementById('fr2_dg_z').value, amt: +document.getElementById('fr2rel-dg-amt').value, rd: document.getElementById('fr2rel-dg-read').textContent }));
+  ok('拖 Digital 板：拖的途中不重算（只看得到位置提示）、放開才改位置；位置欄位跟著變（重疊＝新的左緣＋Digital 寬）', mid.g === z0 && /Digital 下緣 .*左緣/.test(mid.tip) && N4.z !== z0 && N4.z === N4.inp &&
+     Math.abs(N4.z * 2 - Math.round(N4.z * 2)) < 1e-9 && near(N4.amt, N4.z + 204.5) && N4.rd.includes('往右 ' + N4.z + ' mm'), { z0, mid, N4 });
+  await page.evaluate(() => { document.getElementById('fr2_dg_z').value = -179.5; recalc(); });
   // PWR 跟 Digital 合板
   await setv('fr2_pw_mode', 'merged');
   const N5 = await page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, R = calcResults;
@@ -454,11 +451,12 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await setv('fr2_arch', 'dual-flat');
   const N6a = await lay();
   ok('平對接時 Digital 還疊在 RF 上 → 擋計算（寫出重疊多少）', N6a.blocked && N6a.bad.some(x => x.key === 'fr2_dg_x' && /平對接：RF 板跟 Digital 板重疊 344 × 25 mm/.test(x.why)), N6a.bad);
-  await page.evaluate(() => { document.getElementById('fr2-preset').open = true; const S = (k, v) => { document.getElementById(k).value = v; };
-    S('fr2_dg_side', 'left'); S('fr2_dg_gap', 2); S('fr2_dg_align', 'start'); S('fr2_pw_by', 'bottom'); recalc(); document.getElementById('fr2-preset-apply').click(); });
+  const N6l = await page.evaluate(() => ({ lab: document.getElementById('fr2rel-dg-amt-lab').textContent, amt: document.getElementById('fr2rel-dg-amt').value }));
+  ok('平對接：那一格改叫「跟 RF 間隔」、現在疊著 → 間隔是負的（−25）', N6l.lab === '跟 RF 間隔 (mm)' && N6l.amt === '-25', N6l);
+  await setv('fr2_pw_by', 'bottom'); await setv('fr2rel-dg-amt', 2); await setv('fr2rel-dg-off', 0);
   const N6 = await lay();
   const t6 = await page.evaluate(() => fr2Thick(G));
-  ok('快速擺法（平對接）：Digital 在 RF 左邊、間隔 2、下緣對齊 → 不重疊、算得出來', !N6.blocked && N6.raw.dg.z1 === -2 && N6.raw.dg.x0 === 0 && N6.stack === 'flat', N6);
+  ok('平對接：Digital 在 RF 左邊、間隔 2、下緣對齊 → 不重疊、算得出來', !N6.blocked && N6.raw.dg.z1 === -2 && N6.raw.dg.x0 === 0 && N6.stack === 'flat', N6);
   ok('對齊背面：三片的背面在同一個面（RF 背面）', near(N6.ys.dg[0], N6.ys.rf[0]) && near(N6.ys.pw[0], N6.ys.rf[0]) && near(N6.ys.dg[1] - N6.ys.dg[0], t6.dg), N6.ys);
   ok('平對接的連接器：跨在兩片之間（RF 左邊）、RF 中線上、從背面往外凸連接器高度', N6.conn && N6.conn.edge === 'left' && N6.conn.gap === 2 && N6.conn.onMid && near(N6.conn.y1, N6.ys.rf[0]) && near(N6.conn.y1 - N6.conn.y0, 7.3), N6.conn);
   ok('小圖讀值：間隔 2 mm · 連接器跨在 RF 左邊', /RF ↔ Digital 間隔 2 mm · 連接器跨在 RF 左邊/.test(N6.rd), N6.rd);
@@ -467,6 +465,60 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('對齊天線面：連接器在天線面那一側、前腔 1 mm 放不下 7.3 mm 的連接器 → 擋計算', N7.blocked && N7.bad.some(x => x.key === 'fr2_b2b' && /會頂到前蓋/.test(x.why)) && near(N7.ys.dg[1], 0), N7.bad);
   await setv('fr2_flat_face', 'rear'); await setv('fr2_arch', 'dual-stack'); await setv('fr2_pw_by', 'right');
   await page.evaluate(() => { document.getElementById('fr2_dg_x').value = -40; document.getElementById('fr2_dg_z').value = -179.5; recalc(); });
+  // 位置欄位：對齊的選項寫出誰對誰、PWR 相對 RF 板定位、重疊時寫出怎麼分開（使用者定義 2026-12）
+  await page.evaluate(() => { const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_dg_x', -40); S('fr2_dg_z', -175); fr2RelReset(); recalc(); });
+  const P1 = await page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, v = id => document.getElementById(id).value,
+    opt = id => [...document.getElementById(id).options].map(o => o.value + ':' + o.textContent).join('|');
+    return { side: v('fr2rel-dg-side'), amt: v('fr2rel-dg-amt'), al: v('fr2rel-dg-align'), off: v('fr2rel-dg-off'), offLab: document.getElementById('fr2rel-dg-off-lab').textContent,
+      alOpt: opt('fr2rel-dg-align'), edgeOpt: opt('fr2_pw_edge'), rd: document.getElementById('fr2rel-dg-read').textContent, plan: document.getElementById('fr2-plan-rd').textContent,
+      old: ['fr2-preset', 'fr2-preset-apply'].map(id => !!document.getElementById(id)), xVis: vis('fr2_dg_x') || vis('fr2_dg_z'), dirty: projectIsDirty() }; });
+  ok('實際案子的位置用一組欄位說：Digital 在 RF 左邊、重疊 29.5、Digital 下緣＝RF 下緣、往上再移 −40；座標只是一行讀值', P1.side === 'left' && P1.amt === '29.5' && P1.al === 'start' && P1.off === '-40' &&
+     P1.offLab === '往上再移 (mm)' && /往上 -40、往右 -175 mm/.test(P1.rd), P1);
+  ok('沒有「快速擺法」框、沒有「套用」鈕、看不到座標輸入框', !P1.old.some(Boolean) && !P1.xVis, P1);
+  ok('對齊的選項寫出誰對誰：Digital 下緣＝RF 下緣／上緣／中線；PWR 貼著 Digital：PWR 下緣＝Digital 下緣…', P1.alOpt === 'start:Digital 下緣＝RF 下緣|end:Digital 上緣＝RF 上緣|center:Digital 中線＝RF 中線' &&
+     P1.edgeOpt === 'start:PWR 下緣＝Digital 下緣|end:PWR 上緣＝Digital 上緣|center:PWR 中線＝Digital 中線', P1);
+  ok('小圖讀值寫出 PWR 跟 RF 板的關係：PWR 離 RF 板 6 mm（在 RF 下方）', /PWR 離 RF 板 6 mm（在 RF 下方）/.test(P1.plan), P1.plan);
+  await setv('fr2rel-dg-side', 'top');
+  const P2 = await page.evaluate(() => ({ al: [...document.getElementById('fr2rel-dg-align').options].map(o => o.textContent).join('|'), lab: document.getElementById('fr2rel-dg-off-lab').textContent, off: document.getElementById('fr2rel-dg-off').value,
+    pos: [G.fr2_dg_x, G.fr2_dg_z] }));
+  ok('換到上方：板子搬過去（重疊 29.5 照舊）；對齊選項變成左緣／右緣、那一格變「往右再移」、再移歸 0', P2.al === 'Digital 左緣＝RF 左緣|Digital 右緣＝RF 右緣|Digital 中線＝RF 中線' && P2.lab === '往右再移 (mm)' && P2.off === '0' &&
+     P2.pos.join() === '323.5,0', P2);
+  await setv('fr2rel-dg-side', 'left'); await setv('fr2rel-dg-amt', 29.5); await setv('fr2rel-dg-align', 'end');
+  const P3 = await page.evaluate(() => ({ pos: [G.fr2_dg_x, G.fr2_dg_z], plan: document.getElementById('fr2-plan-rd').textContent }));
+  ok('Digital 上緣＝RF 上緣 → Digital 往上 9 mm，PWR（貼著 Digital）跟著上去 → 讀值寫「PWR 有 3 × … mm 在 RF 板底下：PWR 往下移 3 mm 就離開 RF 板」',
+     P3.pos.join() === '-31,-175' && /PWR 有 3 × 129 mm 在 RF 板底下：PWR 往下移 3 mm 就離開 RF 板/.test(P3.plan), P3);
+  await setv('fr2rel-dg-amt', '');
+  const P4 = await page.evaluate(() => ({ pos: [G.fr2_dg_x, G.fr2_dg_z], amt: document.getElementById('fr2rel-dg-amt').value }));
+  ok('清空「跟 RF 重疊」→ 位置不動、放回原值', P4.pos.join() === '-31,-175' && P4.amt === '29.5', P4);
+  await setv('fr2rel-dg-align', 'start'); await setv('fr2rel-dg-off', -40);
+  // PWR 改成相對 RF 板定位：板子不跳；之後 Digital 怎麼動 PWR 都留在原地
+  await setv('fr2_pw_mode', 'free');
+  const P5 = await page.evaluate(() => { const v = id => document.getElementById(id).value;
+    return { pw: fr2Layout(G).raw.pw, xz: [G.fr2_pw_x, G.fr2_pw_z], side: v('fr2rel-pw-side'), amt: v('fr2rel-pw-amt'), al: v('fr2rel-pw-align'), off: v('fr2rel-pw-off'),
+      opt: [...document.getElementById('fr2rel-pw-align').options].map(o => o.textContent).join('|'), mode: [...document.getElementById('fr2_pw_mode').options].map(o => o.textContent).join('|') }; });
+  ok('PWR 換成「相對 RF 板定位」：板子留在原地（−40, 32）；欄位＝在 RF 下方、間隔 6、PWR 左緣＝RF 左緣、往右再移 32', P5.xz.join() === '-40,32' && P5.pw.x0 === -40 && P5.pw.z0 === 32 &&
+     P5.side === 'bottom' && P5.amt === '6' && P5.al === 'start' && P5.off === '32' && P5.opt === 'PWR 左緣＝RF 左緣|PWR 右緣＝RF 右緣|PWR 中線＝RF 中線' && /分板・相對 RF 板定位/.test(P5.mode), P5);
+  await setv('fr2rel-pw-amt', 10);
+  const P6 = await page.evaluate(() => fr2Layout(G).raw.pw);
+  ok('PWR 跟 RF 間隔改 10 → PWR 上緣＝RF 下緣 − 10', P6.x1 === -10 && P6.z0 === 32, P6);
+  await setv('fr2rel-dg-amt', 60);
+  const P7 = await page.evaluate(() => ({ pw: fr2Layout(G).raw.pw, bad: calcResults.badGlobals.map(b => b.key + '｜' + globalLabel(b.key)), blocked: calcResults.blocked,
+    plan: document.getElementById('fr2-plan-rd').textContent, red: document.getElementById('fr2rel-pw-amt').classList.contains('sb-bad'), gate: document.querySelector('#comp-missing-banner') ? document.querySelector('#comp-missing-banner').textContent : '' }));
+  ok('Digital 往右撞到 PWR：PWR 不動；擋計算（名稱寫「PWR 板位置」、紅框在 PWR 的間隔那一格）；讀值寫出怎麼分開',
+     P7.pw.z0 === 32 && P7.blocked && P7.bad.includes('fr2_pw_x｜PWR 板位置') && P7.red && /PWR ↔ Digital 重疊 30 × 28 mm：同一水平、不可以重疊：PWR 往右移 28 mm（或 Digital 往左移 28 mm）就分開/.test(P7.plan), P7);
+  await page.evaluate(() => jumpToGlobal('fr2_pw_x'));
+  ok('點擋計算提示裡的「PWR 板位置」→ 跳到 PWR 的間隔那一格', await page.evaluate(() => document.activeElement && document.activeElement.id === 'fr2rel-pw-amt'));
+  await setv('fr2rel-dg-amt', 29.5);
+  await setv('fr2_pw_mode', 'beside');
+  const P8 = await page.evaluate(() => ({ pw: fr2Layout(G).raw.pw, by: G.fr2_pw_by, gap: G.fr2_pw_gap, edge: G.fr2_pw_edge, off: G.fr2_pw_off }));
+  ok('換回「貼著 Digital 板」：板子不跳，換算成 Digital 右邊、間隔 2.5、PWR 下緣＝Digital 下緣、往上再移 −4', P8.pw.x0 === -44 && P8.pw.z0 === 32 && P8.by === 'right' && P8.gap === 2.5 && P8.edge === 'start' && P8.off === -4, P8);
+  await setv('fr2_pw_off', 0);
+  // 存檔：只存座標（畫面上的說法不存）；重開專案照座標重新說
+  const P9 = await page.evaluate(async () => { await cloudSaveProject(); const gp = window.__db.projects.F2.global_params;
+    const r = { has: ['fr2_dg_x', 'fr2_dg_z'].map(k => gp[k]), no: ['fr2_dg_side', 'fr2_ov', 'fr2_dg_gap', 'fr2_dg_align', 'fr2_pw_rside'].filter(k => k in gp) };
+    document.getElementById('fr2rel-dg-side').value = 'bottom'; fr2RelUI.dg.side = 'bottom';
+    await cloudLoadOne('F2'); r.side = document.getElementById('fr2rel-dg-side').value; r.dirty = projectIsDirty(); r.amt = document.getElementById('fr2rel-dg-amt').value; return r; });
+  ok('存檔只存座標（不存哪一邊、重疊、對齊）；重開專案照座標重新認（左邊、重疊 29.5）、不算未存修改', P9.has.join() === '-40,-175' && !P9.no.length && P9.side === 'left' && P9.amt === '29.5' && !P9.dirty, P9);
   // 兩面鰭片：各自的製程、air gap、拔模角
   await setv('fr2_front_tech', 'Die-casting Fin (0.90)');
   const N8 = await page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, R = calcResults;

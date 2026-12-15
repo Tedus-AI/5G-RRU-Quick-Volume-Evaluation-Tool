@@ -994,30 +994,21 @@ body.band-fr2 .fr1-only{display:none!important;}
 .sidebar .fr2-plan .sw.pw{background:#6a2c22;box-shadow:inset 0 0 0 1px #c46a52;}
 .sidebar .fr2-plan .sw.ant{background:transparent;box-shadow:inset 0 0 0 1px #d2ad52;}
 .sidebar .fr2-plan .sw.cn{background:#0b0d10;box-shadow:inset 0 0 0 1px #e6eef6;}
-/* 板子位置（座標）＋快速擺法＋小圖上的讀值（重疊、間隔、連接器）；小圖可以拖 Digital／PWR 板 */
+/* 板子位置（哪一邊＋重疊／間隔＋對齊＋再移；改了就生效）＋小圖上的讀值（重疊、間隔、連接器）；小圖可以拖 Digital／PWR 板 */
 .sidebar .fr2-pos-hint{font-size:.72rem;color:var(--sb-hint);line-height:1.45;margin:2px 0 0;}
+.sidebar .fr2-pos-read{font-size:.72rem;color:var(--sb-hint);line-height:1.45;margin:0 0 4px;}
+.sidebar .fr2-pos-read b{color:var(--sb-num);font-family:var(--num-font);font-weight:700;}
 .sidebar .fr2-plan svg .drag{cursor:grab;}
 .sidebar .fr2-plan svg.dragging,.sidebar .fr2-plan svg.dragging .drag{cursor:grabbing;}
 .sidebar .fr2-plan .rd{margin:4px 0 0;padding:0;list-style:none;font-size:.72rem;color:var(--sb-label);line-height:1.5;}
 .sidebar .fr2-plan .rd li b{color:var(--sb-num);font-family:var(--num-font);font-weight:700;}
 .sidebar .fr2-plan .rd li.is-bad{color:var(--sb-bad);} .sidebar .fr2-plan .rd li.is-warn{color:var(--sb-warn);}
 .sidebar .fr2-plan .drag-tip{font-size:.7rem;color:var(--sb-hint);margin-top:2px;}
-.sidebar details.fr2-preset{border:1px solid var(--sb-line);border-radius:8px;background:var(--sb-card);padding:4px 8px 6px;}
-.sidebar details.fr2-preset>summary{cursor:pointer;font-size:.76rem;font-weight:700;color:var(--sb-text);padding:2px 0;}
-.sidebar details.fr2-preset:not([open]) .fr2-preset-body{display:none!important;}
-.sidebar .fr2-preset-body{display:grid;grid-template-columns:minmax(0,1fr) 72px;column-gap:8px;row-gap:4px;align-items:center;margin-top:4px;}
-.sidebar .fr2-preset-body>*{grid-column:1/-1;min-width:0;}
-.sidebar .fr2-preset-body>label:not(.sb-full){grid-column:1;margin:0;}
-.sidebar .fr2-preset-body>label:not(.sb-full)+input{grid-column:2;}
 /* 板子位置可以是負的小數（−179.5）：拿掉上下箭頭，72px 才放得下（鍵盤 ↑↓ 照樣可以加減） */
 .sidebar input.sb-signed{appearance:textfield;-moz-appearance:textfield;}
 .sidebar input.sb-signed::-webkit-inner-spin-button,.sidebar input.sb-signed::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
-.sidebar .fr2-preset-btn{margin-top:4px;padding:6px 10px;border:none;border-radius:999px;background:#fff;color:#0d2a45;font-weight:700;font-size:.76rem;cursor:pointer;}
-.sidebar .fr2-preset-btn:hover{background:#e3f0fb;}
-.sidebar .fr2-preset-msg{font-size:.72rem;color:var(--sb-hint);line-height:1.45;}
-.sidebar .fr2-preset-msg.is-bad{color:var(--sb-bad);} .sidebar .fr2-preset-msg.is-ok{color:var(--sb-ok);}
 .sidebar .fr2-draft.is-off{display:none!important;}
-/* FR2 排列的擺法（renderFr2Side 依參數切 body 的 class）：平對接／疊板、PWR 分板（貼著 Digital／自由位置）／合板 */
+/* FR2 排列的擺法（renderFr2Side 依參數切 body 的 class）：平對接／疊板、PWR 分板（貼著 Digital／相對 RF 板）／合板 */
 body.band-fr2:not(.fr2-flat) .sidebar .fr2-flat-only,body.band-fr2.fr2-flat .sidebar .fr2-stack-only{display:none!important;}
 body.band-fr2:not(.fr2-pw-beside) .sidebar .fr2-pwb-only{display:none!important;}
 body.band-fr2:not(.fr2-pw-free) .sidebar .fr2-pwf-only{display:none!important;}
@@ -1211,32 +1202,33 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <div class="fr2-order" id="fr2-order" title="上下順序；每片板子的熱往哪一面在下面「熱往哪一面」設定（計算、3D 都照它）">疊的順序（上 → 下）：前蓋（上蓋）→ <b>RF</b> → <b>Digital＋PWR</b>（同一水平）→ 後殼（下方 heatsink）</div>
     <label class="sb-full fr2-flat-only" title="fr2_flat_face：平對接時哪一面是同一個面（板厚不同時另一面不齊）。連接器在這一面、往外凸「連接器高度」">對齊的面（同一個面）</label>
     <select id="fr2_flat_face" class="fr2-flat-only" onchange="recalc()"><option value="rear">後殼那一面（背面）</option><option value="front">天線面（正面）</option></select>
-    <div class="fr2-pos-hint" title="每片板子的位置＝它的左下角離 RF 板左下角（從天線面看、I/O 端朝下）。下緣＝往上幾 mm（負＝比 RF 板下緣更靠 I/O 端）；左緣＝往右幾 mm（負＝比 RF 板左緣更左）。照機構圖填，什麼擺法都可以；也可以用底下的「快速擺法」算出來，或直接拖小圖上的 Digital 板">位置＝板子左下角離 RF 板左下角（負＝往下／往左）</div>
-    <div class="row2"><div><label title="fr2_dg_x：Digital 板下緣離 RF 板下緣，往上為正（負＝比 RF 板更靠 I/O 端）">Digital 下緣 (mm)</label><input type="number" id="fr2_dg_x" class="sb-signed" step="0.5" onchange="recalc()"></div><div><label title="fr2_dg_z：Digital 板左緣離 RF 板左緣，往右為正（負＝比 RF 板更左）">Digital 左緣 (mm)</label><input type="number" id="fr2_dg_z" class="sb-signed" step="0.5" onchange="recalc()"></div></div>
-    <label class="sb-full" title="fr2_pw_mode：PWR 是另一片板子還是跟 Digital 合板。分板時兩片通常有一邊對齊（都有 I/O）；例外時用偏移或自由位置">PWR 板</label>
-    <select id="fr2_pw_mode" onchange="recalc()"><option value="beside">分板・貼著 Digital 對齊</option><option value="free">分板・自由位置</option><option value="merged">跟 Digital 合板</option></select>
-    <label class="sb-full fr2-pwb-only" title="fr2_pw_by：PWR 板在 Digital 板的哪一邊（同一水平）">PWR 在 Digital 哪邊</label>
-    <select id="fr2_pw_by" class="fr2-pwb-only" onchange="recalc()"><option value="right">右邊</option><option value="left">左邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
-    <label class="fr2-pwb-only" title="fr2_pw_gap：PWR 板跟 Digital 板之間的間隔">間隔 (mm)</label><input type="number" id="fr2_pw_gap" class="fr2-pwb-only" step="0.5" min="0" onchange="recalc()">
-    <label class="sb-full fr2-pwb-only" title="fr2_pw_edge：跟 Digital 板哪一邊對齊（兩片都有 I/O → 通常是 I/O 端＝下緣）。PWR 在 Digital 左右邊時是下緣／上緣；在上下方時是左緣／右緣">對齊的邊</label>
-    <select id="fr2_pw_edge" class="fr2-pwb-only" onchange="recalc()"><option value="start">下緣（I/O 端）或左緣</option><option value="end">上緣或右緣</option><option value="center">置中</option></select>
-    <label class="fr2-pwb-only" title="fr2_pw_off：對齊之後再錯開多少（往上／往右為正；例外時用，平常 0）">偏移 (mm)</label><input type="number" id="fr2_pw_off" class="fr2-pwb-only sb-signed" step="0.5" onchange="recalc()">
-    <div class="row2 fr2-pwf-only"><div><label title="fr2_pw_x：PWR 板下緣離 RF 板下緣，往上為正">PWR 下緣 (mm)</label><input type="number" id="fr2_pw_x" class="sb-signed" step="0.5" onchange="recalc()"></div><div><label title="fr2_pw_z：PWR 板左緣離 RF 板左緣，往右為正">PWR 左緣 (mm)</label><input type="number" id="fr2_pw_z" class="sb-signed" step="0.5" onchange="recalc()"></div></div>
-    <div class="fr2-pos-hint fr2-pwm-only" title="合板：沒有 PWR 板；PWR 分類的元件放在 Digital 板上，熱跟著 Digital 板（個別元件可在元件設定的「走哪一面」改）">合板：PWR 的元件在 Digital 板上，熱跟著 Digital 板</div>
     <div class="fr2-plan" id="fr2-plan" aria-live="polite"></div>
-    <details class="fr2-preset" id="fr2-preset">
-      <summary title="照「往哪一邊＋重疊（或間隔）＋對齊」算出 Digital 板的位置；按「套用」才會改">快速擺法（Digital）</summary>
-      <div class="fr2-preset-body">
-      <label class="sb-full" title="fr2_dg_side：Digital 板在 RF 板的哪一邊（從天線面看、I/O 端朝下）">Digital 在 RF 哪邊</label>
-      <select id="fr2_dg_side"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
-      <label class="fr2-stack-only" title="fr2_ov：疊板時 Digital 板跟 RF 板重疊多少（沿那個方向量；板對板連接器在這一段）">跟 RF 重疊 (mm)</label><input type="number" id="fr2_ov" class="fr2-stack-only" step="1" min="0">
-      <label class="fr2-flat-only" title="fr2_dg_gap：平對接時 Digital 板跟 RF 板之間的間隔（0＝貼齊）">跟 RF 間隔 (mm)</label><input type="number" id="fr2_dg_gap" class="fr2-flat-only" step="0.5" min="0">
-      <label class="sb-full" title="fr2_dg_align：沿那一邊怎麼對齊 RF 板（在左右邊時是上下對齊；在上下方時是左右對齊）">沿邊對齊</label>
-      <select id="fr2_dg_align"><option value="center">置中</option><option value="start">下緣（I/O 端）或左緣</option><option value="end">上緣或右緣</option></select>
-      <button type="button" class="fr2-preset-btn" id="fr2-preset-apply" onclick="fr2PresetApply()" title="照上面的設定算出 Digital 板的位置，寫進「Digital 下緣／左緣」">套用（填入 Digital 位置）</button>
-      <div class="fr2-preset-msg" id="fr2-preset-msg" aria-live="polite"></div>
-      </div>
-    </details>
+    <label class="sb-sub" title="Digital 板放在哪裡：在 RF 板的哪一邊＋跟 RF 重疊多少（平對接是間隔）＋哪一條邊跟 RF 對齊＋對齊之後再移多少。改了就生效；也可以直接拖上面小圖的 Digital 板（這幾格會跟著變）">Digital 板位置（相對 RF 板）</label>
+    <label class="sb-full" title="Digital 板在 RF 板的哪一邊（從天線面看、I/O 端朝下）。換一邊＝板子搬到那一邊（重疊量、對齊照舊）">Digital 在 RF 板哪一邊</label>
+    <select id="fr2rel-dg-side" onchange="fr2RelEdit('dg','side')"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
+    <label id="fr2rel-dg-amt-lab">跟 RF 重疊 (mm)</label><input type="number" id="fr2rel-dg-amt" class="sb-signed" step="0.5" onchange="fr2RelEdit('dg','amt')">
+    <label class="sb-full" title="Digital 板的哪一條邊跟 RF 板的同一條邊對齊（選了就對齊；不對齊的再用下面一格移）">對齊哪一條邊</label>
+    <select id="fr2rel-dg-align" onchange="fr2RelEdit('dg','align')"><option value="start">下緣</option><option value="end">上緣</option><option value="center">中線</option></select>
+    <label id="fr2rel-dg-off-lab">往上再移 (mm)</label><input type="number" id="fr2rel-dg-off" class="sb-signed" step="0.5" onchange="fr2RelEdit('dg','off')">
+    <div class="fr2-pos-read" id="fr2rel-dg-read"></div>
+    <input type="hidden" id="fr2_dg_x"><input type="hidden" id="fr2_dg_z">
+    <label class="sb-sub" title="fr2_pw_mode：PWR 是另一片板子還是跟 Digital 合板。分板時可以貼著 Digital 板（兩片通常有一邊對齊，都有 I/O），也可以直接用 RF 板定位（PWR 跟 Digital 沒有對齊關係時）">PWR 板位置</label>
+    <select id="fr2_pw_mode" onchange="fr2PwModeChange()"><option value="beside">分板・貼著 Digital 板</option><option value="free">分板・相對 RF 板定位</option><option value="merged">跟 Digital 合板</option></select>
+    <label class="sb-full fr2-pwb-only" title="fr2_pw_by：PWR 板在 Digital 板的哪一邊（同一水平）">PWR 在 Digital 板哪一邊</label>
+    <select id="fr2_pw_by" class="fr2-pwb-only" onchange="recalc()"><option value="right">右邊</option><option value="left">左邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
+    <label class="fr2-pwb-only" title="fr2_pw_gap：PWR 板跟 Digital 板之間空多少（0＝貼齊）">跟 Digital 間隔 (mm)</label><input type="number" id="fr2_pw_gap" class="fr2-pwb-only" step="0.5" min="0" onchange="recalc()">
+    <label class="sb-full fr2-pwb-only" title="fr2_pw_edge：PWR 板的哪一條邊跟 Digital 板的同一條邊對齊（兩片都有 I/O → 通常是 I/O 端＝下緣）">對齊哪一條邊</label>
+    <select id="fr2_pw_edge" class="fr2-pwb-only" onchange="recalc()"><option value="start">下緣</option><option value="end">上緣</option><option value="center">中線</option></select>
+    <label class="fr2-pwb-only" id="fr2_pw_off_lab" title="fr2_pw_off：對齊之後再移多少（例外時用，平常 0）">往上再移 (mm)</label><input type="number" id="fr2_pw_off" class="fr2-pwb-only sb-signed" step="0.5" onchange="recalc()">
+    <label class="sb-full fr2-pwf-only" title="PWR 板在 RF 板的哪一邊（從天線面看、I/O 端朝下）。Digital 板怎麼動，PWR 都留在這裡">PWR 在 RF 板哪一邊</label>
+    <select id="fr2rel-pw-side" class="fr2-pwf-only" onchange="fr2RelEdit('pw','side')"><option value="left">左邊</option><option value="right">右邊</option><option value="top">上方（遠離 I/O 端）</option><option value="bottom">下方（I/O 端）</option></select>
+    <label class="fr2-pwf-only" id="fr2rel-pw-amt-lab">跟 RF 間隔 (mm)</label><input type="number" id="fr2rel-pw-amt" class="fr2-pwf-only sb-signed" step="0.5" onchange="fr2RelEdit('pw','amt')">
+    <label class="sb-full fr2-pwf-only" title="PWR 板的哪一條邊跟 RF 板的同一條邊對齊（選了就對齊；不對齊的再用下面一格移）">對齊哪一條邊</label>
+    <select id="fr2rel-pw-align" class="fr2-pwf-only" onchange="fr2RelEdit('pw','align')"><option value="start">下緣</option><option value="end">上緣</option><option value="center">中線</option></select>
+    <label class="fr2-pwf-only" id="fr2rel-pw-off-lab">往上再移 (mm)</label><input type="number" id="fr2rel-pw-off" class="fr2-pwf-only sb-signed" step="0.5" onchange="fr2RelEdit('pw','off')">
+    <div class="fr2-pos-read fr2-pwf-only" id="fr2rel-pw-read"></div>
+    <input type="hidden" id="fr2_pw_x"><input type="hidden" id="fr2_pw_z">
+    <div class="fr2-pos-hint fr2-pwm-only" title="合板：沒有 PWR 板；PWR 分類的元件放在 Digital 板上，熱跟著 Digital 板（個別元件可在元件設定的「走哪一面」改）">合板：PWR 的元件在 Digital 板上，熱跟著 Digital 板</div>
     <label class="sb-sub" title="板子的熱源（元件）朝哪一面散熱器：決定元件放在板子哪一面、凸台從哪一面長出來、熱算進哪一面（哪一面有熱進來，那一面才長鰭片）。個別元件可以在元件設定的「走哪一面」改">熱往哪一面</label>
     <div class="fr2-pos-hint fr2-single-only" title="單面散熱：前蓋不散熱 → 三片板子的熱都往後殼（下方 heatsink）；元件設定的「走哪一面」也用不到（改成雙面散熱才出現）">單面散熱：三片板子的熱都往後殼（下方 heatsink）</div>
     <label class="sb-full fr2-dual-only" title="fr2_rf_sink：RF 板的熱源（BF IC 等元件）朝哪一面散熱器。前蓋＝上蓋（天線面那一側）、後殼＝下方 heatsink">RF 板</label>
@@ -2144,10 +2136,6 @@ const DEFAULT_CONFIG = {
     "fr2_flat_face": "rear",
     "fr2_dg_x": -40.0,
     "fr2_dg_z": -175.0,
-    "fr2_dg_side": "left",
-    "fr2_ov": 25.0,
-    "fr2_dg_gap": 2.0,
-    "fr2_dg_align": "center",
     "fr2_pw_mode": "beside",
     "fr2_pw_by": "right",
     "fr2_pw_gap": 2.5,
@@ -3387,21 +3375,23 @@ function renderBandBanner(){
 //   整機架構 fr2_arch（使用者定義 2026-12）＝雙面／單面散熱 × 疊板／平對接（'dual-stack'／'dual-flat'／'single-stack'／'single-flat'，Fr2Calc.archOf）：
 //     疊板＝Digital 在 RF 板底下、重疊那一段有板對板連接器；平對接＝同一層、不重疊，fr2_flat_face 那一面對齊；
 //     單面＝熱全部往後殼、前蓋不散熱（fr2_front_mat：'plastic' 整片塑膠天線罩／'metal' 金屬蓋＋塑膠窗）；
-//   fr2_dg_x／z＝Digital 板左下角離 RF 板左下角（往上／往右，負＝往下／往左），計算照它；fr2_dg_side／fr2_ov／fr2_dg_gap／fr2_dg_align 只是「快速擺法」（按「套用」才算出座標）；
-//   PWR：fr2_pw_mode＝'beside' 另一片、貼著 Digital 的一邊對齊（fr2_pw_by／gap／edge／off；兩片都有 I/O → 通常 I/O 端對齊）／'free' 自由座標（fr2_pw_x／z）／'merged' 跟 Digital 合板。
+//   fr2_dg_x／z＝Digital 板左下角離 RF 板左下角（往上／往右，負＝往下／往左），計算照它（存的也是它）；
+//     參數控制台用「在 RF 板哪一邊＋重疊／間隔＋對齊哪一條邊＋再移」來填（fr2RelEdit／fr2RelRender，Fr2Calc.relPlace／relOf；四格是畫面上的說法、不存）；
+//   PWR：fr2_pw_mode＝'beside' 另一片、貼著 Digital 的一邊對齊（fr2_pw_by／gap／edge／off；兩片都有 I/O → 通常 I/O 端對齊）／
+//        'free' 相對 RF 板定位（存 fr2_pw_x／z；畫面同 Digital 那四格）／'merged' 跟 Digital 合板。
 //   舊資料（存過 fr2_dg_side、沒有座標）載入時照原本的擺法轉成座標（PWR＝自由座標），結果不變（loadGlobalsForProject）。
 // 兩面鰭片（使用者定義 2026-12：上蓋、下殼可能用不同製程）：fr2_rear_*／fr2_front_*＝製程、air gap、鰭片厚度、拔模角，各自一組（FR1 的 Gap／Fin_t／製程／拔模角 FR2 不用）。
 const FR2_FIN_KEYS=['fr2_rear_tech','fr2_rear_gap','fr2_rear_fin_t','fr2_rear_draft','fr2_front_tech','fr2_front_gap','fr2_front_fin_t','fr2_front_draft'];
 const FR2_GLOBAL_KEYS=['fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_arch','fr2_front_mat','fr2_flat_face','fr2_dg_x','fr2_dg_z',
-  'fr2_dg_side','fr2_ov','fr2_dg_gap','fr2_dg_align','fr2_pw_mode','fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off','fr2_pw_x','fr2_pw_z','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink',
+  'fr2_pw_mode','fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off','fr2_pw_x','fr2_pw_z','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink',
   'fr2_b2b','fr2_cav_f','fr2_fc_t','fr2_cav_r','fr2_ant_L','fr2_ant_W','fr2_ant_dx','fr2_ant_dz','fr2_scan_az','fr2_scan_el','fr2_scan_mg',
   'fr2_rad_gap','fr2_rad_t','fr2_rad_density','fr2_hp_n','fr2_hp_qmax'].concat(FR2_FIN_KEYS);
-const FR2_SELECT_KEYS=['fr2_arch','fr2_front_mat','fr2_flat_face','fr2_dg_side','fr2_dg_align','fr2_pw_mode','fr2_pw_by','fr2_pw_edge','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink','fr2_rear_tech','fr2_front_tech'];
-// 「快速擺法」的設定（只在按「套用」時用，不影響計算）＋目前擺法用不到的參數 → 不列入出廠預設提示、不檢查
-const FR2_PRESET_KEYS=['fr2_dg_side','fr2_ov','fr2_dg_gap','fr2_dg_align'];
+const FR2_SELECT_KEYS=['fr2_arch','fr2_front_mat','fr2_flat_face','fr2_pw_mode','fr2_pw_by','fr2_pw_edge','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink','fr2_rear_tech','fr2_front_tech'];
+// 舊版「快速擺法」存的 key（2026-12 PR 5 之前的專案才有）：不再寫、只在載入舊專案轉成座標時讀（fr2MigrateGlobals）；那時沒存的用這組
+const FR2_LEGACY_DEF={fr2_dg_side:'left',fr2_ov:25,fr2_dg_gap:2,fr2_dg_align:'center'};
+// 目前擺法用不到的參數 → 不列入出廠預設提示、不檢查
 function fr2KeyIdle(k,p){
   p=p||G;const st=Fr2Calc.stackOf(p),pm=Fr2Calc.pwMode(p),single=Fr2Calc.coolOf(p)==='single',plastic=Fr2Calc.frontMat(p)==='plastic';
-  if(FR2_PRESET_KEYS.includes(k))return true;
   if(k==='fr2_flat_face')return st!=='flat';
   if(k==='fr2_front_mat')return !single;
   // 單面散熱：熱全部往後殼 → 三片板子的「熱往哪一面」、前蓋的鰭片用不到；整片塑膠罩 → 前腔、前蓋厚、掃描角（塑膠窗與斜切）也用不到
@@ -3635,6 +3625,7 @@ function renderFr2Side(){
   fr2PlanWire();
   const lay=fr2Layout(G),f0=v=>isFinite(v)?(+v).toFixed(0):'—',f1=v=>isFinite(v)?(+v).toFixed(1):'—';
   const pl=document.getElementById('fr2-plan');if(pl&&!fr2Drag)pl.innerHTML=fr2PlanHtml(lay,G);
+  fr2RelRender();
   fr2FinUI();
   if(lay.err.length||!lay.housing){dv.innerHTML='<div class="dd-row"><span>整機長 × 寬</span><b>—</b></div><div class="dd-sum">'+_vEsc((lay.err[0]||{why:'參數還沒填完'}).why)+'</div>';}
   else{
@@ -3686,7 +3677,7 @@ function fr2MoveTBase(){
 
 /* 參數控制台「排列」底下的平面排列小圖＋讀值（使用者回報 2026-12：看不出怎麼擺；排列要通吃）：
    從天線面看、I/O 端朝下（白線）。疊板＝RF 畫在最上層、半透明；平對接＝三片同一層。
-   Digital 板可以直接拖（PWR 自由位置時也可以；放開才重算，0.5 mm 一格、靠近別片板子的邊會吸過去）；PWR 貼著 Digital 時跟著動。
+   Digital 板可以直接拖（PWR 相對 RF 板定位時也可以；放開才重算，0.5 mm 一格、靠近別片板子的邊會吸過去）；PWR 貼著 Digital 時跟著動。
    有錯誤（例：PWR 跟 Digital 重疊）也畫得出來（Fr2Calc.layout 的 raw），重疊的地方畫紅色。
    只有圖形、沒有 SVG 文字（字都在下面的 HTML 讀值裡；側欄的對比契約只認 HTML 文字）；顏色＝3D 上三片板子的顏色 */
 const FR2_SNAP_PX=7;
@@ -3704,7 +3695,7 @@ function fr2PlanHtml(lay,p){
   const L=bx1-bx0,W=bz1-bz0,pad=Math.max(L,W)*0.04,sw=Math.max(L,W)/180,f=v=>(+v).toFixed(2),f1=v=>(Math.round(v*10)/10).toString();
   const R=(q,fill,stroke,ex)=>q?'<rect x="'+f(pad+q.z0-bz0)+'" y="'+f(pad+bx1-q.x1)+'" width="'+f(q.z1-q.z0)+'" height="'+f(q.x1-q.x0)+'" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+f(sw)+'"'+(ex||'')+'/>':'';
   const H=q=>q&&lay.housing?{x0:q.x0+bx0,x1:q.x1+bx0,z0:q.z0+bz0,z1:q.z1+bz0}:null;   // 外殼座標 → 相對 RF 板
-  // 拖曳：Digital（PWR 貼著 Digital 時一起動）；PWR 自由位置時也可以拖。data-snap＝吸附用的候選位置（相對 RF 板的左下角）
+  // 拖曳：Digital（PWR 貼著 Digital 時一起動）；PWR 相對 RF 板定位時也可以拖。data-snap＝吸附用的候選位置（相對 RF 板的左下角）
   const snapOf=b=>{const me=raw[b],Lb=me.x1-me.x0,Wb=me.z1-me.z0,oth=bs.filter(r=>r!==me);
     return JSON.stringify({xs:oth.flatMap(o=>[o.x0,o.x1,o.x0-Lb,o.x1-Lb]),zs:oth.flatMap(o=>[o.z0,o.z1,o.z0-Wb,o.z1-Wb])});};
   const dgMove=' data-move="dg"',pwMove=pm==='beside'?' data-move="dg"':pm==='free'?' data-move="pw"':'';
@@ -3729,13 +3720,17 @@ function fr2PlanHtml(lay,p){
   const c=lay.conn,cTxt=c?'連接器在 RF '+E[c.edge]+(c.onMid?'、RF 中線上':'（中線不在範圍裡 → 夾進來）'):'';
   let r='';
   if(!flat)r+=rd?li('RF ↔ Digital 重疊 '+B(rd.x1-rd.x0)+' × '+B(rd.z1-rd.z0)+' mm'+(cTxt?' · '+cTxt:'')):li('RF ↔ Digital 沒有重疊：放不下板對板連接器（並排請改成平對接）','is-warn');
-  else r+=rd?li('RF ↔ Digital 重疊 '+B(rd.x1-rd.x0)+' × '+B(rd.z1-rd.z0)+' mm：平對接不可以重疊','is-bad')
+  else r+=rd?li('RF ↔ Digital 重疊 '+B(rd.x1-rd.x0)+' × '+B(rd.z1-rd.z0)+' mm：平對接不可以重疊'+fr2SepTxt(raw.rf,raw.dg,'Digital'),'is-bad')
             :c?li('RF ↔ Digital 間隔 '+B(c.gap)+' mm · '+cTxt.replace('連接器在','連接器跨在')):li('RF ↔ Digital 沒有相對的板邊：連接器接不起來','is-warn');
   if(pm==='merged')r+=li('PWR 跟 Digital 合板（PWR 的元件在 Digital 板上）');
   else if(raw.pw){
-    r+=dp?li('PWR ↔ Digital 重疊 '+B(dp.x1-dp.x0)+' × '+B(dp.z1-dp.z0)+' mm：同一水平、不可以重疊','is-bad')
+    r+=dp?li('PWR ↔ Digital 重疊 '+B(dp.x1-dp.x0)+' × '+B(dp.z1-dp.z0)+' mm：同一水平、不可以重疊'+fr2SepTxt(raw.dg,raw.pw,'PWR','Digital'),'is-bad')
          :li('PWR ↔ Digital 間隔 '+B(fr2RectGap(raw.dg,raw.pw))+' mm（'+fr2AlignTxt(raw.dg,raw.pw)+'）');
-    if(rp)r+=flat?li('PWR ↔ RF 重疊 '+B(rp.x1-rp.x0)+' × '+B(rp.z1-rp.z0)+' mm：平對接不可以重疊','is-bad'):li('PWR 有 '+B(rp.x1-rp.x0)+' × '+B(rp.z1-rp.z0)+' mm 在 RF 板底下','is-warn');
+    // PWR 跟 RF 板的關係一律寫出來（使用者：PWR 也要能對 RF 板校準位置）
+    const SW={left:'左邊',right:'右邊',top:'上方',bottom:'下方'};
+    if(rp)r+=flat?li('PWR ↔ RF 重疊 '+B(rp.x1-rp.x0)+' × '+B(rp.z1-rp.z0)+' mm：平對接不可以重疊'+fr2SepTxt(raw.rf,raw.pw,'PWR'),'is-bad')
+                 :li('PWR 有 '+B(rp.x1-rp.x0)+' × '+B(rp.z1-rp.z0)+' mm 在 RF 板底下'+fr2SepTxt(raw.rf,raw.pw,'PWR').replace('就分開','就離開 RF 板'),'is-warn');
+    else r+=li('PWR 離 RF 板 '+B(fr2RectGap(raw.rf,raw.pw))+' mm（在 RF '+SW[Fr2Calc.relSide(raw.rf,raw.pw,'')]+'）');
   }
   return s+'<div class="cap"><span>上方＝遠離 I/O 端</span><span>下方＝I/O 端（白線）</span></div>'+
     '<div class="lg"><span><i class="sw rf"></i>RF'+(flat?'':'（最上層）')+'</span><span><i class="sw dg"></i>'+(pm==='merged'?'Digital（含 PWR）':'Digital')+'</span>'+(raw.pw?'<span><i class="sw pw"></i>PWR</span>':'')+
@@ -3772,16 +3767,85 @@ function fr2PlanUp(){
   if(!d.moved){renderFr2Side();return;}
   const ex=document.getElementById('fr2_'+d.b+'_x'),ez=document.getElementById('fr2_'+d.b+'_z');
   if(ex)ex.value=d.x;if(ez)ez.value=d.z;
+  if(fr2RelUI[d.b])fr2RelUI[d.b].redetect=true;   // 拖完：位置欄位重新認「對齊哪一條邊」（吸到邊上＝對齊、再移 0）
   recalc();
 }
-/* 快速擺法（Digital）：照「哪一邊＋重疊（疊板）／間隔（平對接）＋對齊」算出 Digital 板的位置，按「套用」才寫進兩格（UX 慣例 4：click-to-apply） */
-function fr2PresetApply(){
+/* ── 板子位置欄位（使用者定義 2026-12：快速擺法跟座標合成一組、改了就生效；PWR 可以相對 RF 板定位；對齊的選項寫出誰對誰）：
+   存的是座標（fr2_dg_x／z、fr2_pw_x／z，hidden），畫面用「在 RF 板哪一邊＋重疊／間隔＋對齊哪一條邊＋再移」來說（Fr2Calc.relPlace／relOf，一對一）。
+   哪一邊、對齊哪一條邊只是畫面上的說法（fr2RelUI，不存）：換專案重新認（伸出最多的那一邊、剛好對齊的那一條邊，沒有就下緣／左緣）；
+   改其中一格 → 照四格算出座標 → recalc；拖完小圖重新認對齊。疊板時 Digital 寫「重疊」、平對接寫「間隔」；PWR 一律寫「間隔」（負＝伸進 RF 板底下） */
+const FR2_REL={
+  dg:{who:'Digital',x:'fr2_dg_x',z:'fr2_dg_z',L:'fr2_dg_L',W:'fr2_dg_W',gap:p=>Fr2Calc.stackOf(p)==='flat'},
+  pw:{who:'PWR',x:'fr2_pw_x',z:'fr2_pw_z',L:'fr2_pw_L',W:'fr2_pw_W',gap:()=>true}};
+var fr2RelUI={dg:{},pw:{}};
+function fr2RelReset(){fr2RelUI={dg:{},pw:{}};}
+function fr2RelEl(b,k){return document.getElementById('fr2rel-'+b+'-'+k);}
+function fr2RfRect(p){const L=_num(p.fr2_rf_L),W=_num(p.fr2_rf_W);return L>0&&W>0?Fr2Calc.rect(0,L,0,W):null;}
+function fr2RelRect(b,p){const d=FR2_REL[b],L=_num(p[d.L]),W=_num(p[d.W]),x=_num(p[d.x]),z=_num(p[d.z]);
+  return L>0&&W>0&&isFinite(x)&&isFinite(z)?Fr2Calc.rect(x,x+L,z,z+W):null;}
+const fr2LR=side=>side==='left'||side==='right';
+/* 對齊的選項：沿 side 那一邊、who 的哪一條邊＝ref 的同一條邊（左右邊的板子是上下對齊；上下方的板子是左右對齊） */
+function fr2AlignOpts(sel,side,who,ref){
+  if(!sel)return;const lr=fr2LR(side),e0=lr?'下緣':'左緣',e1=lr?'上緣':'右緣';
+  const t={start:who+' '+e0+'＝'+ref+' '+e0,end:who+' '+e1+'＝'+ref+' '+e1,center:who+' 中線＝'+ref+' 中線'};
+  [...sel.options].forEach(o=>{if(t[o.value]&&o.textContent!==t[o.value])o.textContent=t[o.value];});
+  sel.title=who+' 板的哪一條邊跟 '+ref+' 板的同一條邊對齊'+(lr?'（在左右邊：上下對齊；下緣＝I/O 端）':'（在上下方：左右對齊）');
+}
+function fr2OffLab(lab,side){
+  if(!lab)return;const lr=fr2LR(side);lab.textContent=lr?'往上再移 (mm)':'往右再移 (mm)';
+  lab.title='對齊之後再移多少：'+(lr?'正＝往上（遠離 I/O 端）、負＝往下（I/O 端）':'正＝往右、負＝往左')+'；有對齊就是 0';
+}
+function fr2RelEdit(b,what){
   readGlobals();
-  const r=Fr2Calc.dgPreset(G),msg=document.getElementById('fr2-preset-msg');
-  if(r.err){if(msg){msg.className='fr2-preset-msg is-bad';msg.textContent=r.err.why;}return;}
-  document.getElementById('fr2_dg_x').value=r.x;document.getElementById('fr2_dg_z').value=r.z;
+  const d=FR2_REL[b],ui=fr2RelUI[b],rf=fr2RfRect(G),L=_num(G[d.L]),W=_num(G[d.W]);
+  const side=fr2RelEl(b,'side').value,align=fr2RelEl(b,'align').value,prev=ui.side;
+  const amt=parseFloat(fr2RelEl(b,'amt').value);let off=parseFloat(fr2RelEl(b,'off').value);
+  ui.side=side;ui.align=align;
+  if(what==='align')off=0;                                   // 選了對齊哪一條邊＝就對齊
+  if(what==='side'&&prev&&fr2LR(prev)!==fr2LR(side))off=0;   // 換到另一個方向（左右 ⇄ 上下）：沿邊的位置重來
+  if(!rf||!(L>0&&W>0)||!isFinite(amt)){recalc();return;}    // 尺寸沒填完／清空了 → 位置不動（重畫時放回原值）
+  if(!isFinite(off))off=0;
+  const r=Fr2Calc.relPlace(rf,L,W,side,d.gap(G)?-amt:amt,align,off),q=v=>+(+v).toFixed(3);
+  document.getElementById(d.x).value=q(r.x0);document.getElementById(d.z).value=q(r.z0);
   recalc();
-  if(msg){msg.className='fr2-preset-msg is-ok';msg.textContent='已填入：Digital 下緣 '+r.x+'、左緣 '+r.z+' mm';}
+}
+/* 每次重算：照座標重新說一次（哪一邊照舊，除非那一邊已經沒有伸出去；對齊照舊，拖完小圖重新認） */
+function fr2RelRender(){
+  const rf=fr2RfRect(G),n=v=>String(+(+v).toFixed(2));
+  ['dg','pw'].forEach(b=>{
+    const d=FR2_REL[b],ui=fr2RelUI[b],r=fr2RelRect(b,G),gap=d.gap(G);
+    const sel=fr2RelEl(b,'side'),al=fr2RelEl(b,'align'),amt=fr2RelEl(b,'amt'),off=fr2RelEl(b,'off'),rd=fr2RelEl(b,'read'),lab=fr2RelEl(b,'amt-lab');
+    if(!sel)return;
+    if(lab){lab.textContent=gap?'跟 RF 間隔 (mm)':'跟 RF 重疊 (mm)';
+      lab.title=!gap?'Digital 板伸進 RF 板底下多少（垂直於那一邊量；板對板連接器在這一段）；負＝沒碰到 RF 板（中間空出來）'
+        :d.who+' 板跟 RF 板之間空多少（垂直於那一邊量；0＝貼齊）；負＝'+(b==='pw'&&Fr2Calc.stackOf(G)==='stack'?'伸進 RF 板底下':'跟 RF 板重疊（同一層、不可以）');}
+    if(!rf||!r){amt.value='';off.value='';if(rd)rd.textContent='先填好板子的長寬';return;}
+    ui.side=Fr2Calc.relSide(rf,r,ui.side);
+    if(ui.redetect||!ui.align){ui.align=Fr2Calc.relAlign(rf,r,ui.side)||ui.align||'start';ui.redetect=false;}
+    const o=Fr2Calc.relOf(rf,r,ui.side,ui.align);
+    sel.value=ui.side;fr2AlignOpts(al,ui.side,d.who,'RF');al.value=ui.align;fr2OffLab(fr2RelEl(b,'off-lab'),ui.side);
+    amt.value=n(gap?-o.ov:o.ov);off.value=n(o.off);   // 改完（change）才重算 → 這裡寫回的是整理過的值（清空的放回原值）
+    if(rd)rd.innerHTML='座標（'+d.who+' 左下角離 RF 左下角）：往上 <b>'+n(r.x0)+'</b>、往右 <b>'+n(r.z0)+'</b> mm';
+  });
+  // 貼著 Digital 那一組：對齊的選項跟著「在 Digital 板哪一邊」寫出誰對誰
+  const by=(document.getElementById('fr2_pw_by')||{}).value||'right';
+  fr2AlignOpts(document.getElementById('fr2_pw_edge'),by,'PWR','Digital');fr2OffLab(document.getElementById('fr2_pw_off_lab'),by);
+}
+/* 換 PWR 的擺法：板子留在原地（貼著 Digital ⇄ 相對 RF 板：照現在的位置換成另一種說法）；合板沒有 PWR 板 */
+function fr2PwModeChange(){
+  const to=document.getElementById('fr2_pw_mode').value,raw=(fr2Layout(G)||{}).raw||{},pw=raw.pw,dg=raw.dg;
+  const S=(id,v)=>{const el=document.getElementById(id);if(el)el.value=v;},q=v=>+(+v).toFixed(3);
+  if(pw&&to==='free'){S('fr2_pw_x',q(pw.x0));S('fr2_pw_z',q(pw.z0));fr2RelUI.pw={redetect:true};}
+  else if(pw&&dg&&to==='beside'){
+    const by=Fr2Calc.relSide(dg,pw,G.fr2_pw_by),edge=Fr2Calc.relAlign(dg,pw,by)||(Fr2Calc.EDGES.includes(G.fr2_pw_edge)?G.fr2_pw_edge:'start'),o=Fr2Calc.relOf(dg,pw,by,edge);
+    if(-o.ov>=0){S('fr2_pw_by',by);S('fr2_pw_edge',edge);S('fr2_pw_gap',q(-o.ov));S('fr2_pw_off',q(o.off));}   // 現在壓在 Digital 上 → 用原本的設定
+  }
+  recalc();
+}
+/* 兩片板子重疊時：最少要移多少、往哪裡才分開（移 b；或反過來移 a） */
+function fr2SepTxt(a,b,nb,na){
+  const c=[['往右',a.z1-b.z0,'往左'],['往左',b.z1-a.z0,'往右'],['往上',a.x1-b.x0,'往下'],['往下',b.x1-a.x0,'往上']].sort((u,v)=>u[1]-v[1])[0],m=(Math.round(c[1]*10)/10);
+  return '：'+nb+' '+c[0]+'移 '+m+' mm'+(na?'（或 '+na+' '+c[2]+'移 '+m+' mm）':' ')+'就分開';
 }
 
 /* ── FR2 兩面鰭片（使用者定義 2026-12：上蓋、下殼各自的製程、air gap、厚度、拔模角）：拔模角只在 Die-casting 出現；
@@ -4082,18 +4146,22 @@ function listBadGlobals(p,comps){
   if(hot('Copper Coin'))GLOBAL_REQ_COIN.forEach(k=>{if(!pos(k))bad.push({key:k,why:'須大於 0（有 Copper Coin 元件）'});else if(k==='Voiding'&&parseFloat(p[k])>1)bad.push({key:k,why:'須在 0～1 之間'});});
   return bad;
 }
-function globalLabel(id){const el=document.getElementById(id),l=el&&el.previousElementSibling;return (l&&l.tagName==='LABEL'?l.textContent.trim():'')||id;}
+/* FR2 板子位置存的是座標（hidden）：錯誤標在「跟 RF 重疊／間隔」那一格、名稱寫「Digital 板位置」 */
+const FR2_KEY_VIEW={fr2_dg_x:'fr2rel-dg-amt',fr2_dg_z:'fr2rel-dg-amt',fr2_pw_x:'fr2rel-pw-amt',fr2_pw_z:'fr2rel-pw-amt',fr2_pw_side:'fr2_pw_mode'};
+const FR2_KEY_NAME={fr2_dg_x:'Digital 板位置',fr2_dg_z:'Digital 板位置',fr2_pw_x:'PWR 板位置',fr2_pw_z:'PWR 板位置',fr2_pw_side:'PWR 板位置'};
+function gViewId(k){return FR2_KEY_VIEW[k]||k;}
+function globalLabel(id){if(FR2_KEY_NAME[id])return FR2_KEY_NAME[id];const el=document.getElementById(id),l=el&&el.previousElementSibling;return (l&&l.tagName==='LABEL'?l.textContent.trim():'')||id;}
 function badGlobalsHtml(bad){
   if(!bad||!bad.length)return '';
   return '<div class="cg-h">參數控制台（'+bad.length+' 個參數）</div><div class="cg-sub">清空的欄位不會當成 0 來算（那會算出偏樂觀的結果）。請填入實際值。</div><ul class="cg-list">'+
     bad.map(b=>'<li><a href="javascript:void(0)" onclick="jumpToGlobal(\''+b.key+'\')">'+_vEsc(globalLabel(b.key))+'</a>：'+_vEsc(b.why)+'</li>').join('')+'</ul>';
 }
 function markBadGlobals(bad){
-  const set=new Set((bad||[]).map(b=>b.key));
+  const set=new Set((bad||[]).map(b=>gViewId(b.key)));
   document.querySelectorAll('#sidebar input[type=number],#sidebar select').forEach(el=>{const on=set.has(el.id);el.classList.toggle('sb-bad',on);if(on)el.setAttribute('aria-invalid','true');else el.removeAttribute('aria-invalid');});
 }
 function jumpToGlobal(id){
-  const el=document.getElementById(id);if(!el)return;
+  const el=document.getElementById(gViewId(id));if(!el)return;
   if(document.body.classList.contains('sidebar-collapsed'))setSidebarCollapsed(false);
   const body=el.closest('.section-body');if(body&&body.classList.contains('collapsed')){const t=body.previousElementSibling;if(t)toggleSection(t);}
   el.scrollIntoView({block:'center'});el.focus();el.classList.add('cell-flash');setTimeout(()=>el.classList.remove('cell-flash'),1600);
@@ -6213,11 +6281,12 @@ function loadGlobalsForProject(saved){
   keys.forEach(k=>{if(has(def,k))G[k]=def[k];});     // 全部退回出廠預設
   for(const k in gp)G[k]=gp[k];                      // 套上專案存過的值（含本工具不認識的 key）
   const mig=fr2MigrateGlobals(gp);                   // FR2 舊資料 → 新的參數（結果不變）
+  fr2RelReset();                                      // 板子位置欄位的說法（哪一邊、對齊哪一條邊）照這個專案的座標重新認
   syncGlobalsToInputs(keys);
   // 不列入提示：板厚兩個值由 migrateThickGlobals 依元件回推（有自己的橫幅）；
   // 自訂鰭片係數是開關，出廠預設＝「不使用自訂、沿用製程預設係數」，不是猜出來的值。
   // 頻段用不到的參數也不提示（FR1 專案不提 FR2 的疊板參數；FR2 專案不提 PCB 長寬、屏蔽罩、濾波器）—— setProjBand 要先跑
-  const quiet=k=>k==='t_PCB'||k==='Coin_T_Setting'||/^fin_(custom|eta|kfin)_/.test(k)||mig.includes(k)||(isFr2()?FR1_ONLY_KEYS.includes(k)||fr2KeyIdle(k):FR2_GLOBAL_KEYS.includes(k));
+  const quiet=k=>k==='t_PCB'||k==='Coin_T_Setting'||k==='fr2_dg_z'||k==='fr2_pw_z'||/^fin_(custom|eta|kfin)_/.test(k)||mig.includes(k)||(isFr2()?FR1_ONLY_KEYS.includes(k)||fr2KeyIdle(k):FR2_GLOBAL_KEYS.includes(k));
   return keys.filter(k=>!has(gp,k)&&has(def,k)&&!quiet(k)&&document.getElementById(k));
 }
 /* FR2 舊資料的轉換（載入時，只改畫面；按「儲存專案」才寫回）—— 結果跟原本一樣：
@@ -6227,7 +6296,8 @@ function loadGlobalsForProject(saved){
 function fr2MigrateGlobals(gp){
   const has=k=>Object.prototype.hasOwnProperty.call(gp,k),out=[];
   if(has('fr2_dg_side')&&!has('fr2_dg_x')){
-    const pr=Fr2Calc.presetPos(Object.assign({},G,{fr2_pw_align:gp.fr2_pw_align}));
+    const leg={};Object.keys(FR2_LEGACY_DEF).forEach(k=>{leg[k]=has(k)?gp[k]:FR2_LEGACY_DEF[k];});
+    const pr=Fr2Calc.presetPos(Object.assign({},G,leg,{fr2_pw_align:gp.fr2_pw_align}));
     if(pr.dg&&pr.pw){Object.assign(G,{fr2_dg_x:pr.dg.x,fr2_dg_z:pr.dg.z,fr2_pw_mode:'free',fr2_pw_x:pr.pw.x,fr2_pw_z:pr.pw.z,fr2_arch:'dual-stack'});
       out.push('fr2_dg_x','fr2_dg_z','fr2_pw_mode','fr2_pw_x','fr2_pw_z','fr2_arch');}
   }
@@ -6248,12 +6318,14 @@ function syncGlobalsToInputs(keys){
 
 /* 「採用出廠預設的參數」橫幅（Tab0）。參數控制台可以有預設值，但要看得出哪些是預設。 */
 let _globalsNotes=null;
+const FR2_POS_PAIR={fr2_dg_x:'fr2_dg_z',fr2_pw_x:'fr2_pw_z'};   // 板子位置兩個座標在提示裡合成一項
 function setGlobalsNotes(fromDefault,savedGlobals){
   const none=!(savedGlobals&&typeof savedGlobals==='object'&&Object.keys(savedGlobals).length);   // 沒有或是空物件
   _globalsNotes=(fromDefault&&fromDefault.length)?{keys:fromDefault,none}:null;
 }
 function dismissGlobalsNotes(){_globalsNotes=null;renderGlobalsBanner();}
 function globalParamLabel(k){
+  if(FR2_KEY_NAME[k])return FR2_KEY_NAME[k]+'（左下角離 RF 左下角：往上, 往右）';
   const el=document.getElementById(k);if(!el)return k;
   let lab=el.previousElementSibling;
   if(!(lab&&lab.tagName==='LABEL'))lab=el.closest('label');
@@ -6270,7 +6342,7 @@ function renderGlobalsBanner(){
        '<br>請先確認 PCB 尺寸、防水邊距、環境溫度、鰭片與基板等參數，再看計算結果。';
   }else{
     h+='本專案<b>沒有存過以下 '+n.keys.length+' 個參數</b>，參數控制台已套用出廠預設值：'+
-       n.keys.map(k=>_vEsc(globalParamLabel(k))+' = <b>'+_vEsc(String(G[k]))+'</b>').join('、')+'。';
+       n.keys.map(k=>_vEsc(globalParamLabel(k))+' = <b>'+_vEsc(String(G[k])+(FR2_POS_PAIR[k]?', '+G[FR2_POS_PAIR[k]]:''))+'</b>').join('、')+'。';
   }
   h+='<div style="margin-top:8px;">確認沒問題請按「💾 儲存專案」寫回資料庫。 <button class="btn btn-sm" onclick="dismissGlobalsNotes()">知道了</button></div></div>';
   el.innerHTML=h;

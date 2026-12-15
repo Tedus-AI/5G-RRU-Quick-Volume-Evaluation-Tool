@@ -12,7 +12,8 @@
  *
  * 平面排列（使用者定義 2026-12：要「通吃」，不限於貼著 RF 板的某一邊）：Digital 板、PWR 板各自用座標擺 ——
  *   fr2_dg_x／fr2_dg_z、fr2_pw_x／fr2_pw_z＝那片板子的左下角離 RF 板左下角（從天線面看、I/O 端朝下）：x＝往上幾 mm、z＝往右幾 mm，
- *   負值＝往下／往左。參數控制台的「快速擺法」（往哪一邊伸出＋重疊＋對齊，presetPos）只是幫忙算出這四個值；沒有座標的舊資料照快速擺法算。
+ *   負值＝往下／往左。參數控制台用「在 RF 板哪一邊＋重疊／間隔＋對齊哪一條邊＋偏移」來填（relPlace／relOf，跟座標一對一），
+ *   PWR 也可以改成相對 Digital 板（貼著 Digital）；沒有座標的舊資料照舊的快速擺法（presetPos）算。
  *   板對板連接器在 RF 板跟 Digital 板重疊的那一條邊、RF 板的中線上（connector）。
  * 座標（mm）：x＝沿整機長度、0 在 I/O 端（吊掛時的下方）；z＝沿寬度、0 在左邊（從天線面看、I/O 端朝下）；
  *   y＝厚度方向、0 在 RF 板的天線面（天線陣列所在的平面），往前蓋（天線面）為正。
@@ -53,16 +54,46 @@
   function frontMat(p) { return coolOf(p) === 'single' && !(p && p.fr2_front_mat === 'metal') ? 'plastic' : 'metal'; }
   function flatFace(p) { return FACES.indexOf(p && p.fr2_flat_face) >= 0 ? p.fr2_flat_face : 'rear'; }
   // PWR 板怎麼擺（使用者定義 2026-12）：'beside'＝另一片、貼著 Digital 板的一邊、有一邊對齊（兩片都有 I/O → 通常 I/O 端對齊；偏移給例外）；
-  // 'free'＝另一片、自由座標（左下角離 RF 板左下角）；'merged'＝跟 Digital 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）。
+  // 'free'＝另一片、相對 RF 板定位（存的是左下角離 RF 板左下角的座標）；'merged'＝跟 Digital 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）。
   // 沒有這個 key（舊資料）＝自由座標（位置由舊的快速擺法算）
   var PW_MODES = ['beside', 'free', 'merged'], EDGES = ['start', 'center', 'end'];
   function pwMode(p) { return PW_MODES.indexOf(p && p.fr2_pw_mode) >= 0 ? p.fr2_pw_mode : 'free'; }
   /* PWR 板貼在 Digital 板的 by 那一邊、間隔 gap；沿那一邊 edge 對齊（start＝下緣／左緣、end＝上緣／右緣、center＝置中），
-     再偏移 off（往上／往右為正）。回傳 PWR 板的矩形（座標跟 Digital 同一套） */
-  function besideRect(dg, L2, W2, by, gap, edge, off) {
-    var al = function (a0, a1, len) { return (edge === 'end' ? a1 - len : edge === 'center' ? (a0 + a1 - len) / 2 : a0) + (off || 0); };
-    if (by === 'left' || by === 'right') { var x0 = al(dg.x0, dg.x1, L2), z0 = by === 'left' ? dg.z0 - gap - W2 : dg.z1 + gap; return rect(x0, x0 + L2, z0, z0 + W2); }
-    var z1 = al(dg.z0, dg.z1, W2), xb = by === 'bottom' ? dg.x0 - gap - L2 : dg.x1 + gap; return rect(xb, xb + L2, z1, z1 + W2);
+     再偏移 off（往上／往右為正）。回傳 PWR 板的矩形（座標跟 Digital 同一套）＝ relPlace(Digital, …, 伸進 −gap) */
+  function besideRect(dg, L2, W2, by, gap, edge, off) { return relPlace(dg, L2, W2, by, -gap, edge, off); }
+  /* 相對定位（使用者定義 2026-12：參數控制台的位置只留一組欄位、改了就生效；PWR 也可以相對 RF 板定位）：
+     一片板子（長 L、寬 W）相對參考板 ref 的說法 ⇄ 矩形。
+       side ＝ 在 ref 的哪一邊（left／right／top＝上方、遠離 I/O 端／bottom＝下方、I/O 端）；
+       ov   ＝ 伸進 ref 範圍多少（垂直於那一邊量；負＝跟 ref 之間空出 −ov 的間隔）；
+       align＝ 沿那一邊哪一條邊對齊 ref 的同一條邊：'start'＝下緣（I/O 端）／左緣、'end'＝上緣／右緣、'center'＝中線；
+       off  ＝ 對齊之後再移多少（往上／往右為正）。
+     任何位置都說得出來（四個值跟左下角座標一對一）；relOf 是反過來算 */
+  function relPlace(ref, L, W, side, ov, align, off) {
+    var al = function (a0, a1, len) { return (align === 'end' ? a1 - len : align === 'center' ? (a0 + a1 - len) / 2 : a0) + (off || 0); };
+    if (side === 'left' || side === 'right') { var x0 = al(ref.x0, ref.x1, L), z0 = side === 'left' ? ref.z0 + ov - W : ref.z1 - ov; return rect(x0, x0 + L, z0, z0 + W); }
+    var z1 = al(ref.z0, ref.z1, W), xb = side === 'bottom' ? ref.x0 + ov - L : ref.x1 - ov; return rect(xb, xb + L, z1, z1 + W);
+  }
+  function relOf(ref, r, side, align) {
+    var lr = side === 'left' || side === 'right';
+    var ov = side === 'left' ? r.z1 - ref.z0 : side === 'right' ? ref.z1 - r.z0 : side === 'bottom' ? r.x1 - ref.x0 : ref.x1 - r.x0;
+    var a0 = lr ? ref.x0 : ref.z0, a1 = lr ? ref.x1 : ref.z1, len = lr ? r.x1 - r.x0 : r.z1 - r.z0, v = lr ? r.x0 : r.z0;
+    var base = align === 'end' ? a1 - len : align === 'center' ? (a0 + a1 - len) / 2 : a0;
+    return { ov: round(ov, 3), off: round(v - base, 3) };
+  }
+  /* 用哪一邊來說：目前選的那一邊板子本來就有伸出去 → 照舊（使用者選的說法不亂改）；沒有 → 伸出最多的那一邊；整片在 ref 範圍裡 → 照舊 */
+  function relSide(ref, r, cur) {
+    var out = { left: ref.z0 - r.z0, right: r.z1 - ref.z1, bottom: ref.x0 - r.x0, top: r.x1 - ref.x1 };
+    var ok = SIDES.indexOf(cur) >= 0;
+    if (ok && out[cur] > 1e-6) return cur;
+    var best = ok ? cur : 'left', m = 1e-6;
+    SIDES.forEach(function (s) { if (out[s] > m) { m = out[s]; best = s; } });
+    return best;
+  }
+  /* 沿 side 那一邊，r 跟 ref 剛好對齊的是哪一條邊（沒有 → null；兩條都齊時先認 start） */
+  function relAlign(ref, r, side) {
+    var lr = side === 'left' || side === 'right', e = function (u, v) { return Math.abs(u - v) < 0.05; };
+    var a0 = lr ? r.x0 : r.z0, a1 = lr ? r.x1 : r.z1, b0 = lr ? ref.x0 : ref.z0, b1 = lr ? ref.x1 : ref.z1;
+    return e(a0, b0) ? 'start' : e(a1, b1) ? 'end' : e(a0 + a1, b0 + b1) ? 'center' : null;
   }
 
   function num(v) { var n = parseFloat(v); return isFinite(n) ? n : NaN; }
@@ -82,13 +113,7 @@
   /* 一片板子放在 RF 板的哪一邊（RF 板 = [0,Lrf]×[0,Wrf]）。
      ov＝跟 RF 板重疊多少（垂直於那一邊的方向；PWR 板＝0，邊貼邊）；
      align＝沿那一邊怎麼對齊：'center'、'start'（x=0 的 I/O 端或 z=0 的左邊）、'end' */
-  function placeBoard(Lrf, Wrf, side, L2, W2, ov, align) {
-    var along = function (len, full) { return align === 'start' ? 0 : align === 'end' ? full - len : (full - len) / 2; };
-    if (side === 'left') { var x0 = along(L2, Lrf); return rect(x0, x0 + L2, ov - W2, ov); }
-    if (side === 'right') { var x1 = along(L2, Lrf); return rect(x1, x1 + L2, Wrf - ov, Wrf - ov + W2); }
-    if (side === 'bottom') { var z0 = along(W2, Wrf); return rect(ov - L2, ov, z0, z0 + W2); }
-    var z1 = along(W2, Wrf); return rect(Lrf - ov, Lrf - ov + L2, z1, z1 + W2);   // top
-  }
+  function placeBoard(Lrf, Wrf, side, L2, W2, ov, align) { return relPlace(rect(0, Lrf, 0, Wrf), L2, W2, side, ov, align, 0); }
   function opposite(s) { return { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[s]; }
   /* PWR 板沿邊怎麼對齊（自動）：Digital 在相鄰（垂直）的那一邊 → 靠 Digital 那一端（PWR 多半就近供電給 Digital）；
      Digital 在對面 → 置中 */
@@ -98,20 +123,6 @@
     return dgSide === 'left' ? 'start' : 'end';
   }
   var ALIGNS = ['center', 'start', 'end'];
-  /* 參數控制台的「快速擺法」（Digital）：往 RF 板的哪一邊（fr2_dg_side）＋疊板＝重疊 fr2_ov／平對接＝間隔 fr2_dg_gap ＋沿邊對齊（fr2_dg_align）。
-     回傳 { x, z }（Digital 左下角離 RF 板左下角）或 { err }；按「套用」才寫進 fr2_dg_x／fr2_dg_z */
-  function dgPreset(p) {
-    var g = function (k) { return num(p[k]); }, side = String(p.fr2_dg_side || ''), flat = stackOf(p) === 'flat';
-    var Lrf = g('fr2_rf_L'), Wrf = g('fr2_rf_W'), Ldg = g('fr2_dg_L'), Wdg = g('fr2_dg_W');
-    if ([Lrf, Wrf, Ldg, Wdg].some(function (v) { return !(v > 0); })) return { err: { key: 'fr2_rf_L', why: '先填好 RF、Digital 板的長寬' } };
-    if (SIDES.indexOf(side) < 0) return { err: { key: 'fr2_dg_side', why: '請選 Digital 板在 RF 板的哪一邊' } };
-    var amt = flat ? g('fr2_dg_gap') : g('fr2_ov');
-    if (!(amt >= 0)) return { err: { key: flat ? 'fr2_dg_gap' : 'fr2_ov', why: '須 ≥ 0' } };
-    var nDg = (side === 'left' || side === 'right') ? Wdg : Ldg, nRf = (side === 'left' || side === 'right') ? Wrf : Lrf;
-    if (!flat && (amt >= nDg || amt >= nRf)) return { err: { key: 'fr2_ov', why: '重疊 ' + amt + ' mm 不可大於等於板子在那個方向的尺寸（Digital ' + nDg + '／RF ' + nRf + ' mm）' } };
-    var r = placeBoard(Lrf, Wrf, side, Ldg, Wdg, flat ? -amt : amt, ALIGNS.indexOf(p.fr2_dg_align) >= 0 ? p.fr2_dg_align : 'center');
-    return { x: round(r.x0, 3), z: round(r.z0, 3) };
-  }
   /* 舊資料（沒有座標）的擺法：Digital 往 RF 板的哪一邊伸出（fr2_dg_side）＋重疊（fr2_ov）＋沿邊怎麼對齊（fr2_dg_align，預設置中）；
      PWR 貼著 RF 板的哪一邊（fr2_pw_side，邊貼邊）＋沿邊怎麼對齊（fr2_pw_align；'auto'／沒填＝pwrAlign）。疊板（舊資料只有疊板）。
      載入舊專案時算一次、轉成座標（PWR＝自由座標）→ 結果跟原本一樣。
@@ -481,7 +492,7 @@
     SIDES: SIDES, SIDE_LABEL: SIDE_LABEL, FH_MAX: FH_MAX,
     SINKS: SINKS, BOARD_SINK_DEF: BOARD_SINK_DEF, BOARD_KEY: BOARD_KEY, boardSink: boardSink, boardOfCat: boardOfCat,
     rect: rect, area: area, inter: inter, expand: expand, inside: inside,
-    placeBoard: placeBoard, pwrAlign: pwrAlign, ALIGNS: ALIGNS, presetPos: presetPos, dgPreset: dgPreset,
+    placeBoard: placeBoard, pwrAlign: pwrAlign, ALIGNS: ALIGNS, presetPos: presetPos, relPlace: relPlace, relOf: relOf, relSide: relSide, relAlign: relAlign,
     ARCHS: ARCHS, archOf: archOf, coolOf: coolOf, frontMat: frontMat, STACKS: STACKS, FACES: FACES, FACE_LABEL: FACE_LABEL, stackOf: stackOf, flatFace: flatFace, PW_MODES: PW_MODES, EDGES: EDGES, pwMode: pwMode, besideRect: besideRect,
     CONN_LEN: CONN_LEN, CONN_WID: CONN_WID, CONN_BITE: CONN_BITE, CONN_GAP_WARN: CONN_GAP_WARN, connector: connector, connectorFlat: connectorFlat, layout: layout,
     finCenters: finCenters, capAt: capAt, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert,
