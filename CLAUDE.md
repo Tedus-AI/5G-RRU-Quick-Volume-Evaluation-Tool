@@ -24,7 +24,7 @@
   "projects": {
     "<project_id>": {
       // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線／熱管參數＋每片板子的熱往哪一面 fr2_rf_sink／fr2_dg_sink／fr2_pw_sink＋
-      //            整機架構 fr2_arch（雙面／單面散熱 × 疊板／平對接）＋前蓋材質 fr2_front_mat＋板子位置 fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片 fr2_rear_*／fr2_front_*，
+      //            整機架構 fr2_arch（雙面／單面散熱 × 疊板／平對接）＋前蓋材質 fr2_front_mat＋板子位置 fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片與安全係數 fr2_rear_*／fr2_front_*，
       //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
@@ -303,15 +303,15 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - **`global_params` 的 FR2 key**（`FR2_GLOBAL_KEYS`，出廠預設在 `DEFAULT_CONFIG`）：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、
   架構與排列（見「排列通吃」）`fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
   `fr2_rf_sink`／`fr2_dg_sink`／`fr2_pw_sink`（`'front'`／`'rear'`，預設 rear／front／front）、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_ant_L／W`、`fr2_ant_dx／dz`、
-  `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft`、`fr2_front_tech／gap／fin_t／draft`（`FR2_FIN_KEYS`）。
-  ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）與舊快速擺法的 `fr2_dg_side`／`fr2_ov`／`fr2_dg_gap`／`fr2_dg_align` 已不在清單（不寫；只有舊資料轉換時讀，沒存的用 `FR2_LEGACY_DEF`，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle` FR2 不用（`FR1_FIN_KEYS`）。
+  `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft／margin`、`fr2_front_tech／gap／fin_t／draft／margin`（`FR2_FIN_KEYS`；`margin`＝那一面的安全係數，見下方「兩面各自的安全係數」）。
+  ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）與舊快速擺法的 `fr2_dg_side`／`fr2_ov`／`fr2_dg_gap`／`fr2_dg_align` 已不在清單（不寫；只有舊資料轉換時讀，沒存的用 `FR2_LEGACY_DEF`，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle`、單一的 `Margin` FR2 不用（`FR1_FIN_KEYS`／`FR1_ONLY_KEYS`；側欄藏起來、FR2 不檢查）。
   - `readGlobals` 讀數字欄（`FR2_NUM_KEYS`）與下拉（`FR2_SELECT_KEYS`）；`_buildProjectFields`／`projScreenDigest` 用 `bandGlobalKeys()`（FR2 專案多寫／多比 FR2 的 key，FR1 專案不寫、不比）；
     `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設、再 `fr2MigrateGlobals`（舊資料轉換），出廠預設提示依頻段過濾（FR2 不提 PCB 長寬與 FR1 的鰭片、目前擺法用不到的參數 `fr2KeyIdle`、板子位置的 z（跟 x 合成一項）；FR1 不提 `fr2_*`）。
   - **新增 FR2 參數**：加進 `FR2_GLOBAL_KEYS`＋`DEFAULT_CONFIG`＋側欄 HTML；會進分母或決定幾何的加進 `FR2_REQ_POS`／`FR2_REQ_NONNEG`／`FR2_REQ_FIN`（可以是負的）；只在某種擺法用到的加進 `fr2KeyIdle`。
 - **FR2 不檢查 FR1 專用的參數**（`listBadGlobalsFr2`：PCB 長寬、屏蔽罩、濾波器清空也照算）；RF／Digital 板厚沒有 AI-Thermal 的分類板厚時才要求 `t_PCB > 0`。
-- **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的鰭片規格（`fin_tech`、`fin_t`、`gap`、
+- **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的安全係數 `margin` 與鰭片規格（`fin_tech`、`fin_t`、`gap`、
   `eta_process`、`k_fin`、`draft_deg`、`aspect_ratio`）、鰭片高、片數、h、η、熱負載、允許溫升、瓶頸、`T_sink`；`window_mm`＝塑膠窗；`board_sink`＝每片板子的熱往哪一面、`sink_overrides`＝改走另一面的元件數；
-  `layout_mm`＝Digital／PWR 板左下角離 RF 板左下角、`connector`＝連接器的位置（外殼座標）與高度。⚠ 頂層不再有單一的 `fin_tech`／`fin_t`／`gap`（兩面可以不同）。熱網路工具要支援 FR2 時讀 `band === 'FR2'` 與 `rear`／`front`。
+  `layout_mm`＝Digital／PWR 板左下角離 RF 板左下角、`connector`＝連接器的位置（外殼座標）與高度。⚠ 頂層不再有單一的 `fin_tech`／`fin_t`／`gap`／`margin`（兩面可以不同）。熱網路工具要支援 FR2 時讀 `band === 'FR2'` 與 `rear`／`front`。
 - 契約測試：`tests/fr2.test.js`（[A] FR1 不受影響 … [L] 詳細分析 [M] 熱往哪一面 [N] 排列通吃＋兩面鰭片）、`tests/fr2-calc.unit.test.js`（[I] 排列通吃）。
 
 #### 熱往哪一面：實際疊構＋板子的熱源朝向＋元件覆寫（使用者定義 2026-12，PR 4）⚠️
@@ -427,9 +427,16 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   套用只改那一面）；那一面不需要鰭片／沒有熱 → 直接說不用選。敏感度分析（`renderTab4` → `saDataFr2`）：兩面各一組 ① air gap（`saGapHtml`／`saWidenHtml` 的 id 加 `-rear`／`-front`，
   ① 延伸的機殼加寬 `saWidenApply(dw, gap, k)`、整機寬 `saHousingW`）；② 熱耗、③ 環溫是單一散熱器的模型 → FR2 寫「還不支援」。
   順手修：最低流阻比低於建議下限時原本寫「仍高於建議 6.5」→ `arFindTag` 寫「低於建議 4.5（鰭片很矮）」（FR1 也用）。
+- **兩面各自的安全係數**（`fr2_rear_margin`／`fr2_front_margin`，使用者定義 2026-12）：兩面各自依自己的瓶頸元件設計，瓶頸的重要性不同 ——
+  例：後殼是 BF IC（接近規格會影響發射功率 → 留多一點）、前蓋是 CPU（耐溫高、不影響發射 → 同一個係數會留太多）→ 參數控制台「1. 環境與係數」在 FR2 換成
+  「後殼安全係數」「前蓋安全係數」兩格（FR1 的「設計安全係數」藏起來；單面散熱時前蓋那一格藏起來、不檢查）。
+  - 計算：`fr2SinkP(p, k)` 把 `fr2_<k>_margin` 換成 `Margin` 給 `fr2SolveSink`（設計負載 `TP`＝這一面的熱量 × 這一面的係數、散熱器溫度 `THB`＝環溫＋允許溫升 ÷ 這一面的係數）；
+    只影響那一面的鰭片。`Total_Power`＝兩面的 `TP` 相加；熱管的每支負載用後殼的 `TP`。說明文字一律寫哪一面的係數（`fr2SF(p, k)`：體積推導、卡片、熱源分佈、熱管提醒）。
+  - 舊 FR2 專案（只有一個 `Margin`）→ `fr2MigrateGlobals` ③ 兩面都用原本那一個（結果不變、不列入出廠預設提示、不算未存修改）。
+  - ⚠ 模型假設兩面之間不互相傳熱（實機前蓋、後殼在外框接在一起，有一點熱會流到另一面）：一面的係數留得很少、跑得很熱時，另一面實際上會分到一點熱 —— 兩面的係數差很多時留意。
 - 3D（`viewer3dFr2.js`）：每列 `board`（工具算的）決定放在哪一片板子；合板 → `LAY.boards.pw`＝null、PWR 部件是空的、工具列 PWR 鈕藏起來、熱場 PWR 那一層不啟用；
   平對接 → 板子的 y 照 `lay.ys`、RF↔Digital 熱不互通、連接器照 `lay.conn.y0／y1`；疊板分頁、模型樹、游標提示、PDF 的文字隨擺法變（`isFlat`／`hasPw`）。
-- 契約測試：`tests/fr2.test.js` [N]（含位置欄位、PWR 相對 RF 板）／[O]（架構下拉）、`tests/fr2-calc.unit.test.js` [I]／[J]（架構）／[K]（相對定位）、`tests/fr2-3d.test.js` [M]。
+- 契約測試：`tests/fr2.test.js` [N]（含位置欄位、PWR 相對 RF 板）／[O]（架構下拉）／[P]（兩面各自的安全係數）、`tests/fr2-calc.unit.test.js` [I]／[J]（架構）／[K]（相對定位）、`tests/fr2-3d.test.js` [M]。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 

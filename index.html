@@ -1156,7 +1156,9 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
   <div class="section-title" onclick="toggleSection(this)">1. 環境與係數</div>
   <div class="section-body">
     <label title="T_amb：環境溫度">環境溫度 (°C)</label><input type="number" id="T_amb" step="1" onchange="recalc()">
-    <label title="Margin：散熱器依「熱負載 × 安全係數」設計">設計安全係數</label><input type="number" id="Margin" step="0.1" onchange="recalc()">
+    <label class="fr1-only" title="Margin：散熱器依「熱負載 × 安全係數」設計">設計安全係數</label><input type="number" id="Margin" class="fr1-only" step="0.1" onchange="recalc()">
+    <label class="fr2-only" title="fr2_rear_margin：後殼（下方 heatsink）依「這一面的熱負載 × 安全係數」設計，只影響後殼的鰭片。前蓋、後殼各自依自己的瓶頸元件設計，安全係數也各自設定（例：後殼是 BF IC，接近規格會影響發射功率 → 留多一點；前蓋是 CPU，耐溫高 → 留少一點）">後殼安全係數</label><input type="number" id="fr2_rear_margin" class="fr2-only" step="0.05" onchange="recalc()">
+    <label class="fr2-only fr2-dual-only" title="fr2_front_margin：前蓋（上蓋）依「這一面的熱負載 × 安全係數」設計，只影響前蓋的鰭片（單面散熱時前蓋不散熱、用不到）">前蓋安全係數</label><input type="number" id="fr2_front_margin" class="fr2-only fr2-dual-only" step="0.05" onchange="recalc()">
     <label class="sb-full fr1-only">鰭片製程</label>
     <select id="fin_tech_selector_v2" class="fr1-only" onchange="recalc()"><option value="Embedded Fin (0.95)">Embedded Fin</option><option value="Die-casting Fin (0.90)">Die-casting Fin</option></select>
     <!-- 各製程獨立的自訂係數（η_process 有效效率係數 + K_FIN 鰭片導熱係數）。留白＝沿用製程預設值 -->
@@ -2143,6 +2145,8 @@ const DEFAULT_CONFIG = {
     "fr2_pw_off": 0.0,
     "fr2_pw_x": -40.0,
     "fr2_pw_z": 27.5,
+    "fr2_rear_margin": 1.0,
+    "fr2_front_margin": 1.0,
     "fr2_rear_tech": "Embedded Fin (0.95)",
     "fr2_rear_gap": 11.6,
     "fr2_rear_fin_t": 1.2,
@@ -2399,7 +2403,7 @@ function marginRange(i){const L=MARGIN_LEVELS;return i===0?'<'+L[0].lt:i===L.len
    高度是環境條件（灰）；其餘四段是熱路徑，用同一色相由淺到深（validate_palette --ordinal 驗過）。 */
 const BUDGET_SEGS = [
   {key:'h',   label:'高度',   color:'#94a3b8', tip:'元件高度造成的局部溫升（高度 × 0.03 °C/mm）'},
-  {key:'hsk', label:'散熱器', color:'#6da7ec', tip:'散熱器相對環溫的溫升＝瓶頸的允許溫升 ÷ 安全係數（所有元件共用）'},
+  {key:'hsk', label:'散熱器', color:'#6da7ec', tip:'散熱器相對環溫的溫升＝瓶頸的允許溫升 ÷ 安全係數（同一顆散熱器上的元件共用；FR2 前蓋、後殼各自一顆、各自的安全係數）'},
   {key:'tim', label:'介面',   color:'#2a78d6', tip:'單顆功耗 × 介面熱阻 R_TIM'},
   {key:'int', label:'基板',   color:'#1c5cab', tip:'單顆功耗 × 基板熱阻 R_int（Via／銅塊）'},
   {key:'jc',  label:'Rjc',    color:'#0d366b', tip:'單顆功耗 × Rjc（以 Tc 判定的元件不含這段）'}
@@ -3381,7 +3385,8 @@ function renderBandBanner(){
 //        'free' 相對 RF 板定位（存 fr2_pw_x／z；畫面同 Digital 那四格）／'merged' 跟 Digital 合板。
 //   舊資料（存過 fr2_dg_side、沒有座標）載入時照原本的擺法轉成座標（PWR＝自由座標），結果不變（loadGlobalsForProject）。
 // 兩面鰭片（使用者定義 2026-12：上蓋、下殼可能用不同製程）：fr2_rear_*／fr2_front_*＝製程、air gap、鰭片厚度、拔模角，各自一組（FR1 的 Gap／Fin_t／製程／拔模角 FR2 不用）。
-const FR2_FIN_KEYS=['fr2_rear_tech','fr2_rear_gap','fr2_rear_fin_t','fr2_rear_draft','fr2_front_tech','fr2_front_gap','fr2_front_fin_t','fr2_front_draft'];
+// 安全係數也各自一組（fr2_rear_margin／fr2_front_margin；使用者定義 2026-12：兩面的瓶頸元件不同 —— 後殼 BF IC 接近規格會影響發射功率、前蓋 CPU 耐溫高 → 餘裕要分開留）；FR1 的 Margin FR2 不用。
+const FR2_FIN_KEYS=['fr2_rear_tech','fr2_rear_gap','fr2_rear_fin_t','fr2_rear_draft','fr2_rear_margin','fr2_front_tech','fr2_front_gap','fr2_front_fin_t','fr2_front_draft','fr2_front_margin'];
 const FR2_GLOBAL_KEYS=['fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_arch','fr2_front_mat','fr2_flat_face','fr2_dg_x','fr2_dg_z',
   'fr2_pw_mode','fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off','fr2_pw_x','fr2_pw_z','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink',
   'fr2_b2b','fr2_cav_f','fr2_fc_t','fr2_cav_r','fr2_ant_L','fr2_ant_W','fr2_ant_dx','fr2_ant_dz','fr2_scan_az','fr2_scan_el','fr2_scan_mg',
@@ -3395,7 +3400,7 @@ function fr2KeyIdle(k,p){
   if(k==='fr2_flat_face')return st!=='flat';
   if(k==='fr2_front_mat')return !single;
   // 單面散熱：熱全部往後殼 → 三片板子的「熱往哪一面」、前蓋的鰭片用不到；整片塑膠罩 → 前腔、前蓋厚、掃描角（塑膠窗與斜切）也用不到
-  if(single&&(['fr2_rf_sink','fr2_dg_sink','fr2_pw_sink'].includes(k)||/^fr2_front_(tech|gap|fin_t|draft)$/.test(k)))return true;
+  if(single&&(['fr2_rf_sink','fr2_dg_sink','fr2_pw_sink'].includes(k)||/^fr2_front_(tech|gap|fin_t|draft|margin)$/.test(k)))return true;
   if(plastic&&['fr2_cav_f','fr2_fc_t','fr2_scan_az','fr2_scan_el','fr2_scan_mg'].includes(k))return true;
   if(['fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off'].includes(k))return pm!=='beside';
   if(['fr2_pw_x','fr2_pw_z'].includes(k))return pm!=='free';
@@ -3405,7 +3410,7 @@ function fr2KeyIdle(k,p){
 // FR1 專用、FR2 不用的參數（FR2 專案的預設值提示不列）：PCB 尺寸、屏蔽罩、濾波器＋單一散熱器的鰭片（FR2 兩面各自一組）
 const FR1_FIN_KEYS=['Gap','Fin_t','Draft_Angle','fin_tech_selector_v2'];
 const FR2_NUM_KEYS=FR2_GLOBAL_KEYS.filter(k=>!FR2_SELECT_KEYS.includes(k));
-const FR1_ONLY_KEYS=['L_pcb','W_pcb','H_shield','H_filter','filter_density','shielding_density'].concat(FR1_FIN_KEYS);
+const FR1_ONLY_KEYS=['L_pcb','W_pcb','H_shield','H_filter','filter_density','shielding_density','Margin'].concat(FR1_FIN_KEYS);
 function bandGlobalKeys(){return isFr2()?PROJECT_GLOBAL_KEYS.concat(FR2_GLOBAL_KEYS):PROJECT_GLOBAL_KEYS;}
 const FR2_SINK_SHORT={rear:'後殼',front:'前蓋'};
 const FR2_SINK_FULL={rear:'後殼（下方 heatsink）',front:'前蓋（上蓋）'};
@@ -3456,7 +3461,9 @@ function fr2Thick(p){
 }
 function fr2Layout(p){return Fr2Calc.layout(p,fr2Thick(p));}
 /* 一面散熱器的鰭片參數（後殼 rear／前蓋 front 各自一組）→ 換成 FR1 的參數名稱給 fr2SolveSink、finEffective、DRC 用（同一套公式） */
-const FR2_SINK_FIN={rear:{tech:'fr2_rear_tech',gap:'fr2_rear_gap',t:'fr2_rear_fin_t',draft:'fr2_rear_draft'},front:{tech:'fr2_front_tech',gap:'fr2_front_gap',t:'fr2_front_fin_t',draft:'fr2_front_draft'}};
+const FR2_SINK_FIN={rear:{tech:'fr2_rear_tech',gap:'fr2_rear_gap',t:'fr2_rear_fin_t',draft:'fr2_rear_draft',margin:'fr2_rear_margin'},front:{tech:'fr2_front_tech',gap:'fr2_front_gap',t:'fr2_front_fin_t',draft:'fr2_front_draft',margin:'fr2_front_margin'}};
+/* 這一面的安全係數（FR2：前蓋、後殼各自一個） */
+function fr2SF(p,k){return _num(p[FR2_SINK_FIN[k].margin]);}
 /* 一面的鰭片規格（畫面、3D、rru_result 共用）：製程名稱、係數、air gap、厚度、拔模角、fin pitch */
 function fr2FinOf(p,k){
   const q=fr2SinkP(p,k),fe=finEffective(q);
@@ -3464,11 +3471,11 @@ function fr2FinOf(p,k){
 }
 function fr2SinkP(p,k){
   const K=FR2_SINK_FIN[k],d=_num(p[K.draft]);
-  return {...p,Gap:_num(p[K.gap]),Fin_t:_num(p[K.t]),fin_tech_selector_v2:String(p[K.tech]||'Embedded Fin (0.95)'),Draft_Angle:d>=0.1?d:1.25};
+  return {...p,Gap:_num(p[K.gap]),Fin_t:_num(p[K.t]),fin_tech_selector_v2:String(p[K.tech]||'Embedded Fin (0.95)'),Draft_Angle:d>=0.1?d:1.25,Margin:_num(p[K.margin])>0?_num(p[K.margin]):1};   // 安全係數沒填只會發生在用不到的那一面（單面散熱的前蓋）：用得到的那一面清空會先被 listBadGlobalsFr2 擋下
 }
 
 /* FR2 的參數檢查（擋計算；同 FR1 的 listBadGlobals：清空的欄位不當 0 算） */
-const FR2_REQ_POS=['Margin','t_base','fr2_rear_gap','fr2_rear_fin_t','fr2_front_gap','fr2_front_fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_f','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_rad_t','fr2_rad_density'];
+const FR2_REQ_POS=['fr2_rear_margin','fr2_front_margin','t_base','fr2_rear_gap','fr2_rear_fin_t','fr2_front_gap','fr2_front_fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_f','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_rad_t','fr2_rad_density'];
 const FR2_REQ_NONNEG=['fr2_b2b','fr2_pw_gap','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_gap','fr2_hp_n'];
 const FR2_REQ_FIN=['fr2_dg_x','fr2_dg_z','fr2_pw_x','fr2_pw_z','fr2_pw_off'];   // 板子位置、偏移：可以是負的，但要填（目前擺法用不到的不檢查：fr2KeyIdle）
 function listBadGlobalsFr2(p,comps){
@@ -3586,10 +3593,11 @@ function computeAllFr2(params,comps){
   if(rearB.includes('rf')&&rearB.includes('dg')){const o=Fr2Calc.inter(lay.rf,lay.dg);if(o)srcA-=Fr2Calc.area(o);}   // 疊板重疊的那一段只算一次
   const srcName=rearB.map(b=>fr2BoardName(b,p)).join('＋')||'—';
   const fRest=Math.max(0,1-srcA/(L*W)),hpN=_num(p.fr2_hp_n);
-  const hp={n:hpN,qmax:_num(p.fr2_hp_qmax),share:fRest,perPipe:hpN>0?R.Q*p.Margin*fRest/hpN:NaN,src:rearB};
+  const sfR=fr2SF(p,'rear');
+  const hp={n:hpN,qmax:_num(p.fr2_hp_qmax),share:fRest,perPipe:hpN>0?R.TP*fRest/hpN:NaN,src:rearB};
   if(R.Q>0){
     if(!(hpN>0))warn.push('後殼沒有熱管：模型把後殼當均溫（熱管把熱攤到整個後殼），沒有熱管時 '+srcName+' 板範圍外的鰭片幫不太上忙 → 後殼的結果偏樂觀');
-    else if(hp.perPipe>hp.qmax)warn.push('熱管可能不夠：後殼有 '+(fRest*100).toFixed(0)+'% 的面積在熱源（'+srcName+' 板）範圍外，後殼熱負載 '+(R.Q*p.Margin).toFixed(1)+' W'+(p.Margin!==1?'（× 安全係數 '+fmtSF(p.Margin)+'）':'')+' 的這一部分要靠熱管送過去 ＝ 每支 '+hp.perPipe.toFixed(1)+' W，超過每支 Qmax '+vrN(hp.qmax)+' W');
+    else if(hp.perPipe>hp.qmax)warn.push('熱管可能不夠：後殼有 '+(fRest*100).toFixed(0)+'% 的面積在熱源（'+srcName+' 板）範圍外，後殼熱負載 '+R.TP.toFixed(1)+' W'+(sfR!==1?'（× 後殼安全係數 '+fmtSF(sfR)+'）':'')+' 的這一部分要靠熱管送過去 ＝ 每支 '+hp.perPipe.toFixed(1)+' W，超過每支 Qmax '+vrN(hp.qmax)+' W');
     // 熱源板子的下緣離外殼底部（I/O 端）還有一大段 → 熱管要把熱往下送（反重力）
     const srcX0=rearB.length?Math.min(...rearB.map(b=>lay[b].x0)):0,below=srcX0-_num(p.Btm);
     if(hpN>0&&rearB.length&&below>0.25*L)warn.push(srcName+' 板（熱往後殼）的下緣離外殼底部還有 '+below.toFixed(0)+' mm：熱管要把熱往下（I/O 端）送＝反重力，Qmax 請用反重力方向的規格');
@@ -3601,7 +3609,7 @@ function computeAllFr2(params,comps){
   const drcMsgs=[R,F].filter(sk=>sk.drc).map(sk=>FR2_SINK_SHORT[sk.kind]+'：'+String(sk.drc).replace(/^⛔\s*/,''));
   const drcW=[R,F].filter(sk=>sk.drc_warn).map(sk=>FR2_SINK_SHORT[sk.kind]+'：'+sk.drc_warn).join('<br>');
   const TWS=R.Q+F.Q;
-  return {Total_Power:TWS*p.Margin,Min_dT_Allowed:MDA,Bottleneck_Name:bn?bn.Component:'None',Area_req:R.Area_req,Fin_Height:FHr,Volume_L:VL,total_weight_kg:tw,
+  return {Total_Power:R.TP+F.TP,Min_dT_Allowed:MDA,Bottleneck_Name:bn?bn.Component:'None',Area_req:R.Area_req,Fin_Height:FHr,Volume_L:VL,total_weight_kg:tw,
     h_value:R.h_value,h_conv:R.h_conv,h_rad:R.h_rad,Bottleneck_Tj_Margin:bn?Math.round(bn.Tj_Margin*10)/10:0,Fin_Count:R.nf,rows,L_hsk:L,W_hsk:W,RRU_Height:H,
     aspect_ratio:R.aspect_ratio,drc_failed:drcMsgs.length>0,drc_msg:drcMsgs.length?'⛔ '+drcMsgs.join('；'):'',drc_warn:drcW,
     hs_weight_kg:wRear+wFront,shield_weight_kg:wWall,filter_weight_kg:0,shielding_weight_kg:0,pcb_weight_kg:wPcb,eff:R.eff,eta_fin:R.eta_fin,
@@ -4980,9 +4988,9 @@ function riskNotes(r,i,top,R,g){
   const a=r.Allowed_dT,f=v=>v.toFixed(1),sf=_num(g.Margin),lines=[];
   if(a<0)lines.push({warn:true,runs:[{t:'允許溫升 '+f(a)+' °C：內部溫降 '+f(r.Drop)+' °C 已超過「限溫 − 局部環溫」'+f(_num(r['Limit(C)'])-r.Loc_Amb)+' °C，散熱器壓到環溫也救不了 → 先改善 Rjc／TIM／基板或降功耗'}]});
   if(R.fr2&&r.Sink){   // FR2：兩顆散熱器各自依自己的瓶頸設計（#2 可能在另一面）
-    const sk=R.fr2[r.Sink],nm=fr2SinkLabel(r.Sink),sh=FR2_SINK_SHORT[r.Sink];
+    const sk=R.fr2[r.Sink],nm=fr2SinkLabel(r.Sink),sh=FR2_SINK_SHORT[r.Sink],sf=fr2SF(g,r.Sink);
     if(sk.bn===r){
-      if(a>=0)lines.push({runs:[{t:nm+'依這顆設計',b:true},{t:'：'+sh+'溫升 '+f(sk.THB-g.T_amb)+' °C ＝ 允許溫升 '+f(a)+' ÷ 安全係數 '+fmtSF(sf)+(sf===1?'，未預留餘裕':sf<1?'（< 1：散熱器偏小）':'')}]});
+      if(a>=0)lines.push({runs:[{t:nm+'依這顆設計',b:true},{t:'：'+sh+'溫升 '+f(sk.THB-g.T_amb)+' °C ＝ 允許溫升 '+f(a)+' ÷ '+sh+'安全係數 '+fmtSF(sf)+(sf===1?'，未預留餘裕':sf<1?'（< 1：散熱器偏小）':'')}]});
       if(sk.next){const gain=Math.max(sk.next.Allowed_dT,0)-Math.max(a,0);lines.push({runs:[{t:'只改善這顆，'+sh+'最多多 '},{t:f(gain)+' °C',b:true},{t:' 可用，之後換 '+sk.next.Component+' 成為'+sh+'瓶頸'}]});}
     }else if(a>=0&&sk.bn){
       lines.push({runs:[{t:nm+'：允許溫升 '},{t:f(a)+' °C',b:true},{t:'，比'+sh+'瓶頸 '+sk.bn.Component+' 多 '+f(a-sk.bn.Allowed_dT)+' °C'}]});
@@ -5152,14 +5160,14 @@ function fr2CompData(R){
   return {height, hTotal:R.RRU_Height, weight, wTotal:R.total_weight_kg};
 }
 function fr2SinkStepsHtml(sk,R,g){
-  const f1=v=>isFinite(v)?(+v).toFixed(1):'—',sf=_num(g.Margin),sfOn=isFinite(sf)&&sf!==1,lay=R.fr2.lay,fn=(R.fr2.fin&&R.fr2.fin[sk.kind])||fr2FinOf(g,sk.kind),fe=fn.fe;
+  const f1=v=>isFinite(v)?(+v).toFixed(1):'—',sf=fr2SF(g,sk.kind),sfOn=isFinite(sf)&&sf!==1,lay=R.fr2.lay,fn=(R.fr2.fin&&R.fr2.fin[sk.kind])||fr2FinOf(g,sk.kind),fe=fn.fe;
   let h='<div><div class="vr-fr2-sink-t">'+fr2SinkLabel(sk.kind,g)+'<span>'+(sk.kind==='rear'?'下方 heatsink；熱管把熱攤到整個後殼（視為均溫）':'上蓋；天線前方是塑膠窗，窗旁的鰭片照掃描角斜切')+'</span></div>';
   if(!(sk.Q>0))return h+'<div class="vr-step"><div class="sn">'+(sk.kind==='front'&&fr2Single(g)?'單面散熱：前蓋不散熱（'+(Fr2Calc.frontMat(g)==='plastic'?'整片塑膠天線罩':'金屬平板＋塑膠窗')+'），熱全部往後殼。':'沒有熱往這一面 → 不長鰭片（'+(sk.kind==='front'?'前蓋只是平板':'後殼只有基板')+'）。')+'</div></div></div>';
   const step=(no,label,v,u,note,fx,tip)=>'<div class="vr-step"'+(tip?' title="'+_vEsc(tip)+'"':'')+'><div><span class="no">'+no+'</span><span class="sl">'+label+'</span></div>'+
     '<div class="sv">'+v+'<small>'+u+'</small></div><div class="sn">'+_vEsc(note)+'</div>'+(fx?'<div class="sf">'+_vEsc(fx)+'</div>':'')+'</div>';
   const bn=sk.bn,pitch=fn.pitch;
   h+='<div class="vr-steps">';
-  h+=step(1,'熱負載',f1(sk.Q),'W',sk.hot+' 顆發熱元件合計',sfOn?'依 ×'+fmtSF(sf)+' ＝ '+f1(sk.Q*sf)+' W 設計':'安全係數 1.0：沒有預留餘裕');
+  h+=step(1,'熱負載',f1(sk.Q),'W',sk.hot+' 顆發熱元件合計',sfOn?'依'+FR2_SINK_SHORT[sk.kind]+'安全係數 ×'+fmtSF(sf)+' ＝ '+f1(sk.Q*sf)+' W 設計':FR2_SINK_SHORT[sk.kind]+'安全係數 1.0：沒有預留餘裕');
   h+=step(2,'允許溫升',f1(sk.minAllowed),'°C','由 '+(bn?bn.Component:'—')+' 決定',bn?'限溫 '+vrN(bn['Limit(C)'])+' − 局部環溫 '+f1(bn.Loc_Amb)+' − 內部溫降 '+f1(bn.Drop):'');
   if(sk.drc){
     h+=step(3,'所需散熱面積','—','',String(sk.drc).replace(/^⛔\s*/,''),'');
@@ -5229,8 +5237,12 @@ function vrPowerHtml(R,g){
   const d=vrPowerData(R);
   if(!d.rows.length)return '';
   const sf=_num(g.Margin), sfOn=isFinite(sf)&&sf!==1;
+  // FR2：前蓋、後殼各自的安全係數 → 寫出各自的係數與合計的設計負載
+  const fr2Sf=R.fr2?['rear','front'].filter(k=>R.fr2[k].Q>0).map(k=>FR2_SINK_SHORT[k]+' ×'+fmtSF(fr2SF(g,k))):null;
+  const sfTxt=R.fr2?(fr2Sf.length&&Math.abs(R.Total_Power-d.total)>1e-9?' · 散熱器依 '+fr2Sf.join('、')+' ＝ '+R.Total_Power.toFixed(1)+' W 設計':'')
+                   :(sfOn?' · 散熱器依 ×'+fmtSF(sf)+' ＝ '+(d.total*sf).toFixed(1)+' W 設計':'');
   let h='<section class="vr-panel vr-power"><div class="vr-head lite"><span class="vr-title">熱源分佈</span><span class="vr-hsub">合計 '+d.total.toFixed(1)+' W · '+d.rows.length+' 顆發熱元件'+
-        (sfOn?' · 散熱器依 ×'+fmtSF(sf)+' ＝ '+(d.total*sf).toFixed(1)+' W 設計':'')+'</span></div>'+
+        sfTxt+'</span></div>'+
         '<div class="vr-split">'+d.cats.map(c=>'<span style="flex:'+c.w.toFixed(4)+' 1 0;background:'+c.color+'" title="'+c.label+' '+c.w.toFixed(1)+' W（'+c.pct.toFixed(1)+'%）"></span>').join('')+'</div>'+
         '<div class="vr-legend">'+d.cats.map(c=>'<span><i style="background:'+c.color+'"></i><b>'+c.label+'</b> '+c.w.toFixed(1)+' W · '+c.pct.toFixed(1)+'%</span>').join('')+'</div>'+
         '<div class="vr-list" style="--vr-c3:78px;--vr-c4:50px">';
@@ -6291,7 +6303,8 @@ function loadGlobalsForProject(saved){
 }
 /* FR2 舊資料的轉換（載入時，只改畫面；按「儲存專案」才寫回）—— 結果跟原本一樣：
    ① 平面排列：存過快速擺法（fr2_dg_side…）、沒有座標 → 照原本的擺法算出 Digital／PWR 板的座標（PWR＝自由位置；舊資料都是疊板）；
-   ② 鰭片：沒有存過兩面各自的鰭片（fr2_rear_gap…）→ 兩面都用原本那一組（Gap、Fin_t、製程、拔模角）。
+   ② 鰭片：沒有存過兩面各自的鰭片（fr2_rear_gap…）→ 兩面都用原本那一組（Gap、Fin_t、製程、拔模角）；
+   ③ 安全係數：沒有存過兩面各自的係數（fr2_rear_margin）→ 兩面都用原本的 Margin。
    回傳轉換過的 key（不列入出廠預設提示：它們不是預設值，是從專案原本的值換算的） */
 function fr2MigrateGlobals(gp){
   const has=k=>Object.prototype.hasOwnProperty.call(gp,k),out=[];
@@ -6301,6 +6314,8 @@ function fr2MigrateGlobals(gp){
     if(pr.dg&&pr.pw){Object.assign(G,{fr2_dg_x:pr.dg.x,fr2_dg_z:pr.dg.z,fr2_pw_mode:'free',fr2_pw_x:pr.pw.x,fr2_pw_z:pr.pw.z,fr2_arch:'dual-stack'});
       out.push('fr2_dg_x','fr2_dg_z','fr2_pw_mode','fr2_pw_x','fr2_pw_z','fr2_arch');}
   }
+  // ③ 安全係數：沒有存過兩面各自的係數 → 兩面都用原本那一個（Margin），結果不變
+  if(!has('fr2_rear_margin')&&has('Margin')&&_num(gp.Margin)>0){['rear','front'].forEach(k=>{G[FR2_SINK_FIN[k].margin]=_num(gp.Margin);out.push(FR2_SINK_FIN[k].margin);});}
   if(!has('fr2_rear_gap')&&(has('Gap')||has('Fin_t')||has('fin_tech_selector_v2')||has('Draft_Angle'))){
     ['rear','front'].forEach(k=>{const K=FR2_SINK_FIN[k];
       if(has('Gap'))G[K.gap]=gp.Gap;if(has('Fin_t'))G[K.t]=gp.Fin_t;if(has('fin_tech_selector_v2'))G[K.tech]=gp.fin_tech_selector_v2;if(has('Draft_Angle')&&_num(gp.Draft_Angle)>=0.1)G[K.draft]=gp.Draft_Angle;
@@ -6667,7 +6682,7 @@ function rruDesignResultFr2(g,comps){
   if(st!=='ok')out.design_why=RRU_RESULT_WHY[st]+(st==='drc'&&R.drc_msg?'：'+String(R.drc_msg).replace(/^⛔\s*/,''):'');
   if(st==='blocked'||st==='nohot'||!R.fr2)return out;
   // 兩面各自的鰭片規格（使用者定義 2026-12：上蓋、下殼可能用不同製程）：fin_tech、fin_t、gap、eta_process、k_fin、draft_deg 放在 rear／front 裡
-  const sink=sk=>{const fn=fr2FinOf(g,sk.kind);return {heat_W:r3(sk.Q),allowed_dT:isFinite(sk.minAllowed)?r3(sk.minAllowed):null,bottleneck:sk.bn?sk.bn.Component:null,
+  const sink=sk=>{const fn=fr2FinOf(g,sk.kind);return {heat_W:r3(sk.Q),margin:fr2SF(g,sk.kind),allowed_dT:isFinite(sk.minAllowed)?r3(sk.minAllowed):null,bottleneck:sk.bn?sk.bn.Component:null,
     fin_tech:fn.isDC?'Die-casting':'Embedded',fin_t:r3(fn.fin_t),gap:r3(fn.gap),eta_process:fn.fe.eta_process,k_fin:fn.fe.k_fin,coef_custom:!!g['fin_custom_'+fn.fe.key],
     draft_deg:fn.isDC?fn.draft:undefined,aspect_ratio:isFinite(sk.aspect_ratio)?r3(sk.aspect_ratio):undefined,
     fin_height:isFinite(sk.FH)?r3(sk.FH):null,fin_count:sk.nf,h:r3(sk.h_value),h_conv:r3(sk.h_conv),h_rad:r3(sk.h_rad),eta_fin:r3(sk.eta_fin),T_sink:r3(sk.THB),
@@ -6675,7 +6690,7 @@ function rruDesignResultFr2(g,comps){
   const lay=R.fr2.lay;
   Object.assign(out,{
     L_hsk:r3(R.L_hsk),W_hsk:r3(R.W_hsk),H_rru:r3(R.RRU_Height),t_base:r3(g.t_base),fc_t:r3(g.fr2_fc_t),
-    heat_W:r3(vrHeatLoad(R)),margin:g.Margin,T_amb:g.T_amb,volume_L:r3(R.Volume_L),
+    heat_W:r3(vrHeatLoad(R)),T_amb:g.T_amb,volume_L:r3(R.Volume_L),   // 安全係數兩面各自一個 → 在 rear／front 的 margin
     window_mm:lay&&lay.win?{L:r3(lay.win.x1-lay.win.x0),W:r3(lay.win.z1-lay.win.z0),area:r3(lay.A_win)}:null,
     rear:sink(R.fr2.rear),front:sink(R.fr2.front),
     arch:Fr2Calc.archOf(g),front_mat:Fr2Calc.frontMat(g),   // 整機架構（雙面／單面 × 疊板／平對接）、前蓋材質（單面散熱時可以是整片塑膠罩）
