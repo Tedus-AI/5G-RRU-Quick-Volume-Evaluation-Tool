@@ -1247,7 +1247,7 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <span id="fr2-tbase-slot" hidden></span>
     <label class="sb-sub" title="陣列在 RF 板的天線面上；偏移＝陣列中心離 RF 板中心（＋＝往上／往右）。掃描角決定金屬前蓋上的塑膠窗大小（整片塑膠罩時用不到）">天線陣列與掃描角</label>
     <div class="row2"><div><label title="fr2_ant_L：天線陣列沿長度的尺寸（等天線 team 的 2D pattern 圖之前先手填外框）">陣列長 (mm)</label><input type="number" id="fr2_ant_L" step="1" onchange="recalc()"></div><div><label title="fr2_ant_W：天線陣列沿寬度的尺寸">陣列寬 (mm)</label><input type="number" id="fr2_ant_W" step="1" onchange="recalc()"></div></div>
-    <div class="row2"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿長度（＋＝往上，遠離 I/O 端）">偏移・長 (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="recalc()"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿寬度（＋＝往右）">偏移・寬 (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="recalc()"></div></div>
+    <div class="row2"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿長度（＋＝往上，遠離 I/O 端）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・長 (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="recalc()"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿寬度（＋＝往右）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・寬 (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="recalc()"></div></div>
     <div class="row2 fr2-fmetal-only"><div><label title="fr2_scan_az：水平（方位）掃描角 ±，沿整機寬度">水平掃描 ± (°)</label><input type="number" id="fr2_scan_az" step="1" min="0" onchange="recalc()"></div><div><label title="fr2_scan_el：垂直（仰角）掃描角 ±，沿整機長度">垂直掃描 ± (°)</label><input type="number" id="fr2_scan_el" step="1" min="0" onchange="recalc()"></div></div>
     <label class="fr2-fmetal-only" title="fr2_scan_mg：掃描角再加幾度當餘裕；塑膠窗大小與窗旁鰭片的斜切都用「掃描角＋餘裕」">角度餘裕 (°)</label><input type="number" id="fr2_scan_mg" class="fr2-fmetal-only" step="1" min="0" onchange="recalc()">
     <label class="sb-sub" title="天線前方、掃描角範圍內不可以有金屬 → 那一塊前蓋是塑膠天線罩">塑膠天線罩</label>
@@ -3922,7 +3922,8 @@ function fr2NotYetHtml(what){
      { bf: { sub:[a,b]（每顆負責的天線單元，預設 4 × 8）, wall（分隔牆厚 mm，預設 3）, split:false（不分組才寫）,
              axis:'tb'（上下各半才寫；預設左右各半）, rot90:true（本體原地轉 90° 才寫）,
              rowPitch／colPitch（上下相鄰兩列／左右相鄰兩行的中心距 mm，自己填才寫；預設＝子陣列大小）,
-             edgeB／edgeL（整組位置：最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣 mm，自己填才寫；預設置中）,
+             （整組位置不存在這裡：BF IC 永遠置中在天線陣列，3D 頁改「整組位置」＝改參數控制台的天線陣列偏移 fr2_ant_dx／dz；
+               2026-12 #146 存過的 edgeB／edgeL 在 recalc 時轉成陣列偏移、拿掉，見 bfPosMigrate）,
              grid:[列, 行, 方向]（手動指定排法才寫） },
        hgtFree: { <_cid>: true }（元件表按 ✂、BF IC 的高度改成自己填）,
        posW: { <_cid>: [每顆橫向 mm（元件中心距那一片板子的左緣）或 null＝自動] }, turn: { <_cid>: [每顆 0／90] }（3D 頁拖曳、⟳）,
@@ -3933,7 +3934,7 @@ var bfPlanNow=null;     // 這一次 recalc 的 BF IC 排法（元件表、3D �
 const L3F_KEYS=['bf','hgtFree','posW','turn','sink','posL'];
 function l3fHas(){const L=layout3dFr2;if(!L)return false;return L3F_KEYS.some(k=>L[k]&&typeof L[k]==='object'&&Object.keys(L[k]).length>0);}
 function l3fTidy(){if(layout3dFr2){L3F_KEYS.forEach(k=>{if(layout3dFr2[k]&&!Object.keys(layout3dFr2[k]).length)delete layout3dFr2[k];});if(!l3fHas())layout3dFr2=null;}}
-function bfOpts(){const b=(layout3dFr2&&layout3dFr2.bf)||{};return {sub:b.sub,wall:b.wall,split:b.split,axis:b.axis,grid:b.grid,rot90:b.rot90,rowPitch:b.rowPitch,colPitch:b.colPitch,edgeB:b.edgeB,edgeL:b.edgeL};}
+function bfOpts(){const b=(layout3dFr2&&layout3dFr2.bf)||{};return {sub:b.sub,wall:b.wall,split:b.split,axis:b.axis,grid:b.grid,rot90:b.rot90,rowPitch:b.rowPitch,colPitch:b.colPitch};}
 function bfHgtFree(c){const H=layout3dFr2&&layout3dFr2.hgtFree;return !!(H&&c&&c._cid&&H[c._cid]===true);}
 /* 本體大小（排法檢查用）：AI-Thermal TH/ME 頁的元件大小 → 沒有就不檢查 */
 function bfBodyOf(c){
@@ -3961,8 +3962,38 @@ function fr2BfPlan(p,comps){
     return {comp:c,cid:c._cid,chips:ch,grp,topX:top,hgt:isFinite(top)?Math.round((top-(_num(p.Btm)||0))*10)/10:NaN};});
   return {lay,plan,rows:per,N};
 }
+/* BF IC 整組位置＝天線陣列的位置（使用者 2026-12：「改了 BF IC 位置，天線陣列要跟著跑；掃描角決定的塑膠窗也要連動」）。
+   BF IC 永遠置中在天線陣列 → 3D 頁的「離 RF 板下緣／左緣」改的是參數控制台的天線陣列偏移（fr2_ant_dx／dz，單一事實來源）；
+   陣列一移，塑膠窗（陣列＋掃描角）、窗旁的前鰭片、掃描範圍檢查都由 Fr2Calc.layout 跟著算。
+   bfPosInfo：目前離板邊多少、陣列偏移、可填的範圍（陣列不可以超出 RF 板）。 */
+function bfPosInfo(bp){
+  const pl=bp&&bp.plan,lay=bp&&bp.lay;if(!pl||!pl.ok||!lay||!lay.rf||!lay.arr)return null;
+  const r2=v=>Math.round(v*100)/100,B=pl.edgeB,L=pl.edgeL;
+  return {edgeB:B,edgeL:L,dx:_num(G.fr2_ant_dx)||0,dz:_num(G.fr2_ant_dz)||0,
+    rangeB:[r2(B+lay.rf.x0-lay.arr.x0),r2(B+lay.rf.x1-lay.arr.x1)],rangeL:[r2(L+lay.rf.z0-lay.arr.z0),r2(L+lay.rf.z1-lay.arr.z1)]};
+}
+/* 整組位置（離 RF 板下緣／左緣，mm）→ 陣列偏移：v＝null → 置中（偏移 0）；數字 → 偏移 ＋（v − 目前）。超出範圍夾回去。寫進參數控制台的欄位與 G */
+function bfPosApply(k,v,info){
+  const key=k==='edgeB'?'fr2_ant_dx':'fr2_ant_dz',cur=k==='edgeB'?'dx':'dz',rg=k==='edgeB'?'rangeB':'rangeL',side=k==='edgeB'?'edgeB':'edgeL';
+  let off=0;
+  if(v!=null){if(!info||!isFinite(v))return;const w=Math.min(Math.max(v,info[rg][0]),info[rg][1]);off=Math.round((info[cur]+w-info[side])*100)/100;}
+  if(Object.is(off,-0))off=0;
+  const el=document.getElementById(key);if(el)el.value=String(off);
+  G[key]=off;
+}
+/* 舊資料（#146 存在 layout3d_fr2.bf 的 edgeB／edgeL：只移 BF IC、陣列不動）→ 換成陣列偏移、拿掉（只改畫面，存檔才寫回；不算未存修改） */
+function bfPosMigrate(){
+  const b=layout3dFr2&&layout3dFr2.bf;if(!b||(!('edgeB' in b)&&!('edgeL' in b)))return;
+  const okN=v=>typeof v==='number'&&isFinite(v),eB=b.edgeB,eL=b.edgeL;
+  delete b.edgeB;delete b.edgeL;l3fTidy();
+  if(!isFr2()||(!okN(eB)&&!okN(eL)))return;
+  const info=bfPosInfo(fr2BfPlan(G,components));if(!info)return;
+  if(okN(eB))bfPosApply('edgeB',eB,info);
+  if(okN(eL))bfPosApply('edgeL',eL,info);
+}
 /* recalc 時（computeAll 之前）：BF IC 的元件相對高度＝最上面那一列（沒按 ✂ 的） */
 function applyBfHeightsFr2(){
+  bfPosMigrate();
   bfPlanNow=isFr2()?fr2BfPlan(G,components):null;
   const bp=bfPlanNow;if(!bp||!bp.plan||!bp.plan.ok)return;
   bp.rows.forEach(r=>{if(bfHgtFree(r.comp)||!isFinite(r.hgt))return;if(_num(r.comp['Height(mm)'])!==r.hgt)r.comp['Height(mm)']=r.hgt;});
@@ -5451,13 +5482,14 @@ function build3dDataFr2(){
     rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,bn:R.Bottleneck_Name,
     rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
     edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{}),posL:CompMerge.clone((layout3dFr2&&layout3dFr2.posL)||{})},
-    bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),
+    bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),pos:bfPosInfo(bp),
       rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,grp:r.grp,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
   };
 }
 /* FR2 3D 的調整（viewer3dFr2.js → hooks.onEdit）：
    { bf }＝BF IC 排法設定 → layout3d_fr2.bf；{ posW, turn }＝元件橫向位置（距那一片板子左緣，每顆 mm 或 null）／轉向（每顆 0／90）→ layout3d_fr2.posW／turn（以 _cid 為 key）；
-   { hgt: { <_cid>: mm } }＝元件相對高度 → 寫回元件設定的 Height(mm)（BF IC 的高度是自動帶的：沒按 ✂ 的不收）。然後重算。 */
+   { hgt: { <_cid>: mm } }＝元件相對高度 → 寫回元件設定的 Height(mm)（BF IC 的高度是自動帶的：沒按 ✂ 的不收）。
+   { bfPos: { edgeB?, edgeL? } }＝BF IC 整組位置（mm；null＝置中）→ 參數控制台的天線陣列偏移（陣列、塑膠窗跟著移，見 bfPosInfo）。然後重算。 */
 function l3fArr(o,ok){const out={};Object.keys(o||{}).forEach(k=>{const a=o[k];if(!Array.isArray(a))return;const b=a.map(v=>ok(v)?v:null);if(b.some(v=>v!=null&&v!==0))out[k]=b;});return out;}
 function r3fOnEdit(E){
   if(!E||typeof E!=='object')return;
@@ -5470,9 +5502,12 @@ function r3fOnEdit(E){
     if(E.bf.rot90===true)b.rot90=true;
     const okN=v=>typeof v==='number'&&isFinite(v);
     ['rowPitch','colPitch'].forEach(k=>{if(okN(E.bf[k])&&E.bf[k]>0)b[k]=Math.round(E.bf[k]*100)/100;});
-    ['edgeB','edgeL'].forEach(k=>{if(okN(E.bf[k]))b[k]=Math.round(E.bf[k]*100)/100;});
     if(Array.isArray(E.bf.grid)&&E.bf.grid.length>=2)b.grid=E.bf.grid.slice(0,3).map(v=>Math.round(+v));
     layout3dFr2=layout3dFr2||{};layout3dFr2.bf=b;l3fTidy();
+  }
+  if(E.bfPos&&typeof E.bfPos==='object'){   // 先用目前的排法量（列距改了也是下一次才換）
+    const info=bfPosInfo(bfPlanNow);
+    ['edgeB','edgeL'].forEach(k=>{if(!(k in E.bfPos))return;const v=E.bfPos[k];if(v===null)bfPosApply(k,null,info);else if(typeof v==='number'&&isFinite(v))bfPosApply(k,v,info);});
   }
   if(E.posW&&typeof E.posW==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.posW=l3fArr(E.posW,v=>typeof v==='number'&&isFinite(v));l3fTidy();}
   if(E.turn&&typeof E.turn==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.turn=l3fArr(E.turn,v=>v===90||v===0);l3fTidy();}

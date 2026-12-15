@@ -17,7 +17,7 @@
  *   [J] 整機架構（fr2_arch）：雙面／單面散熱 × 疊板／平對接；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋
  *   [L] BF IC 分組（使用者定義 2026-12）：H／V 極化各一半＝左右各半（預設）或上下各半（哪一半是 H 不指定）、
  *       上下各半的分隔牆沿寬度、分不了兩組的說明
- *   [M] BF IC 調整：原地轉 90°、列距／行距（整排、整列一起調）、整組離 RF 板邊（預設置中）、重疊／超出 RF 板的提醒
+ *   [M] BF IC 調整：原地轉 90°、列距／行距（整排、整列一起調）、整組永遠置中在天線陣列（離 RF 板邊是量出來的）、重疊／超出 RF 板的提醒
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -324,12 +324,12 @@ console.log('\n[L] BF IC 分組：H／V 極化各一半，左右或上下（使�
      JSON.stringify(F.bfPlan(32, arr, { pol: 'VH' }).chips) === JSON.stringify(P.chips));
 }
 
-console.log('\n[M] BF IC 調整：原地轉 90°、列距／行距（整排、整列一起調）、整組離 RF 板邊（使用者定義 2026-12）');
+console.log('\n[M] BF IC 調整：原地轉 90°、列距／行距（整排、整列一起調）、整組跟著天線陣列（使用者定義 2026-12）');
 {
   const arr = F.rect(100, 212, 20, 500), ref = F.rect(80, 280, 0, 520), body = { l: 9, w: 7 };
   const P = F.bfPlan(32, arr, { ref, body });
   ok('預設：中心距＝子陣列（28 × 60）、自動；整組置中（最下面那一列中心離 RF 板下緣 34、最左邊那一行離左緣 48.5）',
-     P.pitchX === 28 && P.pitchZ === 60 && P.pitchAuto.X && P.pitchAuto.Z && P.edgeAuto.B && P.edgeAuto.L && near(P.edgeB, 34) && near(P.edgeL, 48.5), P);
+     P.pitchX === 28 && P.pitchZ === 60 && P.pitchAuto.X && P.pitchAuto.Z && near(P.edgeB, 34) && near(P.edgeL, 48.5), P);
   ok('預設的位置跟沒給 ref 一樣（置中在天線陣列）', JSON.stringify(P.chips) === JSON.stringify(F.bfPlan(32, arr, { body }).chips));
   ok('本體長邊沿寬度（子陣列寬 60 > 長 28）：bx 7、bz 9', P.bodyAlongZ === true && P.bx === 7 && P.bz === 9);
   const R = F.bfPlan(32, arr, { ref, body, rot90: true });
@@ -344,23 +344,24 @@ console.log('\n[M] BF IC 調整：原地轉 90°、列距／行距（整排、�
   ok('分隔牆跟著：在兩組中間、長度＝整組（最上列 ＋ 半個列距 ～ 最下列 − 半個列距）', near((Q.wallRect.z0 + Q.wallRect.z1) / 2, (q(0, 3).z + q(0, 4).z) / 2) &&
      near(Q.wallRect.x1, q(0, 0).x + 15) && near(Q.wallRect.x0, q(3, 0).x - 15), Q.wallRect);
   ok('說明：列距／行距是自己填的 → 不一定在子陣列正後方', Q.note.some(x => /自己填的/.test(x)) && !P.note.some(x => /自己填的/.test(x)));
-  const E = F.bfPlan(32, arr, { ref, body, edgeB: 30, edgeL: 20 });
-  ok('整組位置：最下面那一列中心離 RF 板下緣 30、最左邊那一行離左緣 20；整組平移（間距不變）', near(E.edgeB, 30) && near(E.edgeL, 20) && !E.edgeAuto.B && !E.edgeAuto.L &&
-     near(Math.min(...E.chips.map(c => c.x)), 80 + 30) && near(Math.min(...E.chips.map(c => c.z)), 0 + 20) &&
-     E.chips.every((c, i) => near(c.x - P.chips[i].x, E.chips[0].x - P.chips[0].x) && near(c.z - P.chips[i].z, E.chips[0].z - P.chips[0].z)));
-  ok('只填下緣 → 左右照樣置中', near(F.bfPlan(32, arr, { ref, edgeB: 30 }).edgeL, 48.5));
-  ok('高度跟著位置：topX＝最上面那一列（30 ＋ 3 × 28 ＋ 80）', near(E.topX, 80 + 30 + 3 * 28), E.topX);
-  ok('分隔牆跟著整組平移', near(E.wallRect.z0 - P.wallRect.z0, E.chips[0].z - P.chips[0].z) && near(E.wallRect.x0 - P.wallRect.x0, E.chips[0].x - P.chips[0].x));
-  const Tb = F.bfPlan(32, arr, { ref, axis: 'tb', edgeB: 10, rowPitch: 20 });
-  ok('上下各半＋位置＋列距：最下面那一列離下緣 10、兩組之間 20＋3、牆在兩組中間', near(Tb.edgeB, 10) &&
+  // 整組永遠置中在天線陣列（使用者 2026-12：改了 BF IC 位置，天線陣列要跟著跑 → 位置不是 bfPlan 的輸入，移的是陣列）
+  const arr2 = F.rect(76, 188, 0, 480), E = F.bfPlan(32, arr2, { ref, body });
+  ok('天線陣列往下 24、往左 20 → 整組一起平移（間距、分隔牆都跟著），量出來的位置＝34 − 24、48.5 − 20', near(E.edgeB, 10) && near(E.edgeL, 28.5) &&
+     E.chips.every((c, i) => near(c.x - P.chips[i].x, -24) && near(c.z - P.chips[i].z, -20)) && near(E.wallRect.z0 - P.wallRect.z0, -20) && near(E.topX, P.topX - 24));
+  ok('舊的 edgeB／edgeL 選項不作用（位置一律跟著天線陣列）', JSON.stringify(F.bfPlan(32, arr, { ref, edgeB: 5, edgeL: 5 }).chips) === JSON.stringify(P.chips) && !('edgeAuto' in P));
+  const Tb = F.bfPlan(32, arr, { ref, axis: 'tb', rowPitch: 20 });
+  ok('上下各半＋列距：兩組之間 20＋3、牆在兩組中間、整組中心＝陣列中心',
      near(Tb.chips.find(c => c.row === 1 && c.col === 0).x - Tb.chips.find(c => c.row === 2 && c.col === 0).x, 23) &&
-     near((Tb.wallRect.x0 + Tb.wallRect.x1) / 2, (Tb.chips.find(c => c.row === 1 && c.col === 0).x + Tb.chips.find(c => c.row === 2 && c.col === 0).x) / 2), Tb.wallRect);
+     near((Tb.wallRect.x0 + Tb.wallRect.x1) / 2, (Tb.chips.find(c => c.row === 1 && c.col === 0).x + Tb.chips.find(c => c.row === 2 && c.col === 0).x) / 2) &&
+     near((Math.min(...Tb.chips.map(c => c.x)) + Math.max(...Tb.chips.map(c => c.x))) / 2, 156), Tb.wallRect);
   ok('本體比中心距大 → 提醒會重疊（建議寫到轉 90°）：本體沿長度 7、列距 7.5 → 重疊', F.bfPlan(32, arr, { ref, body, rowPitch: 7.5 }).warn.some(x => /會重疊.*轉 90°/.test(x)));
   ok('轉 90° 會改變重疊與否：12 × 7、列距 10 → 沒轉不重疊（沿長度 7）、轉了重疊（沿長度 12）',
      !F.bfPlan(32, arr, { ref, body: { l: 12, w: 7 }, rowPitch: 10 }).warn.some(x => /會重疊/.test(x)) && F.bfPlan(32, arr, { ref, body: { l: 12, w: 7 }, rowPitch: 10, rot90: true }).warn.some(x => /會重疊/.test(x)));
-  ok('超出 RF 板 → 提醒（以本體算：沿寬度 9 → 半邊 4.5）', F.bfPlan(32, arr, { ref, body, edgeL: 4 }).warn.some(x => /超出 RF 板（以本體算）/.test(x)) &&
-     !F.bfPlan(32, arr, { ref, body, edgeL: 5 }).warn.some(x => /超出/.test(x)) && F.bfPlan(32, arr, { ref, edgeL: -1 }).warn.some(x => /以中心算/.test(x)));
-  ok('沒有 ref → 位置照預設（edgeB／edgeL 不作用、NaN）', JSON.stringify(F.bfPlan(32, arr, { edgeB: 5 }).chips) === JSON.stringify(F.bfPlan(32, arr).chips) && isNaN(F.bfPlan(32, arr).edgeB));
+  // 最左邊那一行中心離左緣 48.5（陣列 z 20～500）→ 陣列往左 44.5 ＝ 4、44.5 ＝ 4.5（本體沿寬度 9 → 半邊 4.5）
+  const arrL = d => F.rect(100, 212, 20 - d, 500 - d);
+  ok('超出 RF 板 → 提醒（以本體算：沿寬度 9 → 半邊 4.5）', F.bfPlan(32, arrL(44.5), { ref, body }).warn.some(x => /超出 RF 板（以本體算）/.test(x)) &&
+     !F.bfPlan(32, arrL(43.5), { ref, body }).warn.some(x => /超出/.test(x)) && F.bfPlan(32, arrL(49.5), { ref }).warn.some(x => /以中心算/.test(x)));
+  ok('沒有 ref → 量不到位置（NaN）、不檢查超出', isNaN(F.bfPlan(32, arr).edgeB) && !F.bfPlan(32, arrL(49.5)).warn.some(x => /超出/.test(x)));
   ok('列距／行距不合理（0、負、非數字）→ 自動', F.bfPlan(32, arr, { rowPitch: 0, colPitch: -3 }).pitchAuto.X && F.bfPlan(32, arr, { rowPitch: 'x' }).pitchX === 28);
 }
 

@@ -412,7 +412,8 @@
            數量是奇數、要分的那個方向是奇數或最後一列不滿 → 不分組、不畫牆（說明）。
          每顆帶 grp（0＝左／上、1＝右／下；不分組＝null）。
        - 使用者調整（2026-12）：rot90＝本體原地轉 90°（中心不動）；rowPitch／colPitch＝上下相鄰兩列／左右相鄰兩行的中心距（整排、整列一起調；
-         空白＝子陣列大小）；edgeB／edgeL＝整組位置：最下面那一列／最左邊那一行的中心離 RF 板（ref）下緣／左緣（空白＝置中，跟著天線陣列）。
+         空白＝子陣列大小）。整組永遠置中在天線陣列（每顆在它負責的天線單元後方）：整組要移 → 移天線陣列（參數控制台的天線陣列偏移，
+         使用者 2026-12：「改了 BF IC 位置，天線陣列要跟著跑」）。回傳的 edgeB／edgeL＝最下面那一列／最左邊那一行的中心離 RF 板（ref）下緣／左緣（量出來的）。
        - 元件相對高度：最上面那一列（離 I/O 端最遠）→ 工具自動帶入（偏保守）。
      座標同 layout（外殼座標，mm）：x＝長度（0 在 I/O 端）、z＝寬度（從天線面看，0 在左）。 */
   var BF_SUB = [4, 8], BF_WALL = 3;
@@ -429,9 +430,9 @@
     return (Array.isArray(v) && Math.round(v[0]) >= 1 && Math.round(v[1]) >= 1) ? [Math.round(v[0]), Math.round(v[1])] : BF_SUB.slice();
   }
   /* N 顆 BF IC 排在天線陣列 arr 底下。o＝{ sub:[a,b], wall, split(預設 true), axis('lr' 預設／'tb'), grid:[列, 行, 方向?]（手動指定，可省）,
-                                          body:{l,w}（本體，可省）, rot90, rowPitch, colPitch, ref（RF 板，整組位置與超出板子的檢查用）, edgeB, edgeL }
+                                          body:{l,w}（本體，可省）, rot90, rowPitch, colPitch, ref（RF 板：量整組位置、超出板子的檢查） }
      回傳 { ok, r, c, sx, sz（每顆負責的單元：沿長度 × 沿寬度）, px, pz（天線單元間距）, tileX, tileZ, empty, split, axis, groups, wall, wallRect,
-           rot90, bodyAlongZ（本體長邊沿寬度）, bx, bz, pitchX, pitchZ, pitchAuto:{X,Z}, edgeB, edgeL, edgeAuto:{B,L},
+           rot90, bodyAlongZ（本體長邊沿寬度）, bx, bz, pitchX, pitchZ, pitchAuto:{X,Z}, edgeB, edgeL（量出來的，沒有 ref＝NaN）,
            chips:[{x, z, row, col, grp}]（由上往下、由左往右）, topX, elemRows, elemCols, cands, warn, note }
      groups（分組時）＝[{ grp, side（'左'／'右'／'上'／'下'）, n }]。 */
   var BF_AXES = ['lr', 'tb'], BF_AXIS_LABEL = { lr: '左右各半', tb: '上下各半' };
@@ -494,12 +495,8 @@
     }
     var mn = function (k) { return out.chips.reduce(function (m, ch) { return Math.min(m, ch[k]); }, Infinity); };
     var mx = function (k) { return out.chips.reduce(function (m, ch) { return Math.max(m, ch[k]); }, -Infinity); };
-    // 整組位置：最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣（沒填＝置中）
+    // 整組位置（量出來的）：最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣。整組永遠置中在天線陣列 → 要移就移陣列
     var ref = o.ref && fin(o.ref.x0) && fin(o.ref.x1) && fin(o.ref.z0) && fin(o.ref.z1) ? o.ref : null;
-    var setB = !!ref && fin(o.edgeB), setL = !!ref && fin(o.edgeL);
-    var sx = setB ? ref.x0 + o.edgeB - mn('x') : 0, sz = setL ? ref.z0 + o.edgeL - mn('z') : 0;
-    if (sx || sz) out.chips.forEach(function (ch) { ch.x += sx; ch.z += sz; });
-    out.edgeAuto = { B: !setB, L: !setL };
     out.edgeB = ref ? mn('x') - ref.x0 : NaN; out.edgeL = ref ? mn('z') - ref.z0 : NaN;
     out.topX = mx('x');
     if (split) {
@@ -516,10 +513,10 @@
     if (ref) {
       var hx = body ? out.bx / 2 : 0, hz = body ? out.bz / 2 : 0;
       var outB = out.chips.some(function (ch) { return ch.x - hx < ref.x0 - 1e-6 || ch.x + hx > ref.x1 + 1e-6 || ch.z - hz < ref.z0 - 1e-6 || ch.z + hz > ref.z1 + 1e-6; });
-      if (outB) out.warn.push('有 BF IC 超出 RF 板' + (body ? '（以本體算）' : '（以中心算）') + '：請確認整組位置、列距／行距');
+      if (outB) out.warn.push('有 BF IC 超出 RF 板' + (body ? '（以本體算）' : '（以中心算）') + '：請確認整組位置（天線陣列偏移）、列距／行距');
     }
-    if (!out.pitchAuto.X || !out.pitchAuto.Z || setB || setL)
-      out.note.push('列距／行距或整組位置是自己填的 → BF IC 不一定在它負責的天線單元正後方（天線單元照舊跟著陣列）');
+    if (!out.pitchAuto.X || !out.pitchAuto.Z)
+      out.note.push('列距／行距是自己填的 → BF IC 不一定在它負責的天線單元正後方（整組照樣置中在天線陣列）');
     if (wantSplit && !split) {
       var two = (tb ? '上下' : '左右') + '兩組（H／V 極化各一半）';
       if (N % 2) out.note.push('BF IC ' + N + ' 顆是奇數，不能平均分成' + two + ' → 不分組、不畫分隔牆');

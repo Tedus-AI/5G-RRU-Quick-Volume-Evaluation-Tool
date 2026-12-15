@@ -20,7 +20,7 @@
  *   [M] 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）與平對接（同一層、對齊一面、連接器跨在兩片之間）、單面散熱・整片塑膠罩（沒有金屬前蓋）
  *   [N] BF IC 分組（H／V 極化各一半，哪一半是 H 不指定）：上下各半（牆沿寬度、高度跟著變）、排法小圖與圖例、存檔還原、
  *       舊資料的 pol 清掉、兩列照順序各自一組（高度各自算）
- *   [O] BF IC 調整：原地轉 90°、列距／行距（兩格）、整組離 RF 板邊（預設置中）、亂打放回、清空回自動、存檔還原、回到置中、回到預設
+ *   [O] BF IC 調整：原地轉 90°、列距／行距（兩格）、整組離 RF 板邊（預設置中）、亂打放回、清空回自動、存檔還原、每一格的「自動／置中」鈕、回到預設
  *   [P] 一列多顆（DDR × 4）：每一顆在 3D 自己的長度位置（layout3d_fr2.posL，只改 3D、溫度不變）、比元件相對高度高的提醒＋一鍵改、
  *       方向鍵只動這一顆、清空回到跟著、存檔還原、整列 ↺
  *
@@ -567,10 +567,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   const bfInst = () => page.evaluate(() => RRU3DFR2.dbg.LAY().inst.filter(o => o.bf).map(o => ({ x: o.x, z: o.z, rot: o.rot, bL: o.bL, bW: o.bW, row: o.bf.row, col: o.bf.col })));
   const O0 = await page.evaluate(() => ({ px: document.querySelector('#f3d-bf-px').placeholder, pz: document.querySelector('#f3d-bf-pz').placeholder,
     eb: document.querySelector('#f3d-bf-eb').placeholder, el: document.querySelector('#f3d-bf-el').placeholder, vals: ['px', 'pz', 'eb', 'el'].map(k => document.querySelector('#f3d-bf-' + k).value).join('|'),
-    side: document.querySelector('#f3d-bf').textContent, pl: bfPlanNow.plan, rf: calcResults.fr2.lay.rf }));
+    btn: ['px', 'pz', 'eb', 'el'].map(k => { const b = document.querySelector('#f3d-bf-' + k + '-auto'); return b ? b.textContent + ':' + b.getAttribute('aria-pressed') : '-'; }).join('|'),
+    pl: bfPlanNow.plan, rf: calcResults.fr2.lay.rf }));
   const B0 = await bfInst();
-  ok('預設：四格空白，placeholder＝目前的值（列距 28、行距 60、置中時的位置）、標「自動／置中」', O0.vals === '|||' && +O0.px === 28 && +O0.pz === 60 &&
-     near(+O0.eb, O0.pl.edgeB, 0.051) && near(+O0.el, O0.pl.edgeL, 0.051) && O0.pl.edgeAuto.B && O0.pl.edgeAuto.L && /mm · 自動/.test(O0.side) && /mm · 置中/.test(O0.side), { O0: Object.assign({}, O0, { pl: 0, side: 0 }) });
+  ok('預設：四格空白，placeholder＝目前的值（列距 28、行距 60、置中時的位置）；每一格右邊一顆「自動／置中」鈕、一開始就在、亮著（aria-pressed）', O0.vals === '|||' && +O0.px === 28 && +O0.pz === 60 &&
+     near(+O0.eb, O0.pl.edgeB, 0.051) && near(+O0.el, O0.pl.edgeL, 0.051) && O0.btn === '自動:true|自動:true|置中:true|置中:true', { O0: Object.assign({}, O0, { pl: 0 }) });
   await setInp('#f3d-bf-rot', true); await page.waitForTimeout(400);
   const O1 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), along: bfPlanNow.plan.bodyAlongZ, dirty: projectIsDirty() }));
   const B1 = await bfInst();
@@ -583,34 +584,74 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
      near(at(B2, 0, 0).x - at(B2, 1, 0).x, 30) && near(at(B2, 0, 1).z - at(B2, 0, 0).z, 50) && near(at(B2, 0, 4).z - at(B2, 0, 3).z, 53), O2.bf);
   ok('高度跟著（最上面那一列）、分隔牆跟著整組', near(O2.h, Math.round((O2.pl.topX - O2.btm) * 10) / 10, 1e-9) && near((O2.w.z0 + O2.w.z1) / 2, (at(B2, 0, 3).z + at(B2, 0, 4).z) / 2) &&
      near(O2.w.x1, at(B2, 0, 0).x + 15), { h: O2.h, w: O2.w });
-  await setInp('#f3d-bf-eb', '30'); await page.waitForTimeout(300); await setInp('#f3d-bf-el', '25'); await page.waitForTimeout(400);
+  // 整組位置＝天線陣列偏移（使用者 2026-12：改了 BF IC 位置，天線陣列要跟著跑；掃描角決定的塑膠窗也要連動）
+  const lay0 = await page.evaluate(() => { const l = calcResults.fr2.lay; return { arr: l.arr, win: l.winFull, A: l.A_win, dx: G.fr2_ant_dx, dz: G.fr2_ant_dz, front: calcResults.fr2.front && calcResults.fr2.front.FH }; });
+  const RG = await page.evaluate(() => RRU3DFR2.dbg.P().bf.pos);   // 可填的範圍（陣列不可以超出 RF 板）：測試資料的陣列幾乎跟 RF 板一樣寬 → 左緣只能動一點
+  const EL = Math.round((RG.rangeL[0] + RG.edgeL) / 2);
+  await setInp('#f3d-bf-eb', '30'); await page.waitForTimeout(300); await setInp('#f3d-bf-el', String(EL)); await page.waitForTimeout(400);
   const O3 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), rf: calcResults.fr2.lay.rf, h: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'], pl: bfPlanNow.plan, btm: G.Btm,
-    svg: (document.querySelector('#f3d-bf svg.bf-map') || {}).textContent || '', center: !!document.querySelector('#f3d-bf-center'), side: document.querySelector('#f3d-bf').textContent }));
-  const B3 = await bfInst();
-  ok('離 RF 板下緣 30、左緣 25 → 存進 bf；3D 最下面那一列中心＝RF 板下緣＋30、最左邊那一行中心＝左緣＋25；間距不變',
-     O3.bf === '{"rot90":true,"rowPitch":30,"colPitch":50,"edgeB":30,"edgeL":25}' && near(Math.min(...B3.map(o => o.x)), O3.rf.x0 + 30) && near(Math.min(...B3.map(o => o.z)), O3.rf.z0 + 25) &&
-     near(at(B3, 0, 0).x - at(B3, 1, 0).x, 30) && near(at(B3, 0, 4).z - at(B3, 0, 3).z, 53), O3.bf);
-  ok('高度跟著位置走；小圖的尺寸線寫 30 與 25；出現「回到置中」', near(O3.h, Math.round((O3.pl.topX - O3.btm) * 10) / 10, 1e-9) && /^30(\.0)?25(\.0)?/.test(O3.svg) && O3.center, { h: O3.h, svg: O3.svg });
+    arr: calcResults.fr2.lay.arr, win: calcResults.fr2.lay.winFull, dx: G.fr2_ant_dx, dz: G.fr2_ant_dz, ix: document.getElementById('fr2_ant_dx').value, iz: document.getElementById('fr2_ant_dz').value,
+    arr3: RRU3DFR2.dbg.P().lay.arr, svg: (document.querySelector('#f3d-bf svg.bf-map') || {}).textContent || '', dirty: projectIsDirty(),
+    vals: ['eb', 'el'].map(k => document.querySelector('#f3d-bf-' + k).value).join('|'),
+    btn: ['px', 'pz', 'eb', 'el'].map(k => document.querySelector('#f3d-bf-' + k + '-auto').getAttribute('aria-pressed')).join('|') }));
+  const B3 = await bfInst(), sx = O3.arr.x0 - lay0.arr.x0, sz = O3.arr.z0 - lay0.arr.z0;
+  ok('離 RF 板下緣 30、左緣 ' + EL + ' → 寫進參數控制台的天線陣列偏移（欄位也是），不存在 bf；最下面那一列中心＝RF 板下緣＋30、最左邊那一行＝左緣＋' + EL + '；間距不變',
+     O3.bf === '{"rot90":true,"rowPitch":30,"colPitch":50}' && near(Math.min(...B3.map(o => o.x)), O3.rf.x0 + 30, 0.011) && near(Math.min(...B3.map(o => o.z)), O3.rf.z0 + EL, 0.011) &&
+     near(at(B3, 0, 0).x - at(B3, 1, 0).x, 30) && near(at(B3, 0, 4).z - at(B3, 0, 3).z, 53) && near(O3.dx, lay0.dx + sx, 0.011) && near(O3.dz, lay0.dz + sz, 0.011) &&
+     +O3.ix === O3.dx && +O3.iz === O3.dz && O3.vals === '30|' + EL && O3.dirty, { bf: O3.bf, dx: O3.dx, dz: O3.dz, vals: O3.vals, RG });
+  ok('天線陣列跟著移（BF IC 照舊置中在陣列）、塑膠窗（陣列＋掃描角）一起移同樣多、3D 的陣列也是', Math.abs(sx) > 1 && Math.abs(sz) > 1 &&
+     near(O3.win.x0 - lay0.win.x0, sx) && near(O3.win.z0 - lay0.win.z0, sz) && near(O3.win.x1 - lay0.win.x1, sx) && near(O3.arr3.x0, O3.arr.x0) &&
+     near((Math.min(...B3.map(o => o.x)) + Math.max(...B3.map(o => o.x))) / 2, (O3.arr.x0 + O3.arr.x1) / 2) && near((Math.min(...B3.map(o => o.z)) + Math.max(...B3.map(o => o.z))) / 2, (O3.arr.z0 + O3.arr.z1) / 2),
+     { sx, sz, win0: lay0.win, win: O3.win });
+  ok('高度跟著位置走；小圖的尺寸線寫 30 與 ' + EL + '；四顆「自動／置中」鈕都暗掉（可以按）', near(O3.h, Math.round((O3.pl.topX - O3.btm) * 10) / 10, 1e-9) && new RegExp('^30(\\.0)?' + EL + '(\\.0)?').test(O3.svg) && O3.btn === 'false|false|false|false', { h: O3.h, svg: O3.svg, btn: O3.btn });
   await setInp('#f3d-bf-px', '-5'); await page.waitForTimeout(300);
   const O4 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), v: document.querySelector('#f3d-bf-px').value }));
   ok('列距填 0 或負的 → 放回原值、不寫入', O4.bf === O3.bf && O4.v === '30', O4);
+  await setInp('#f3d-bf-eb', '999'); await page.waitForTimeout(300);
+  const O4b = await page.evaluate(() => ({ dx: G.fr2_ant_dx, v: document.querySelector('#f3d-bf-eb').value, warn: [...document.querySelectorAll('#f3d-bf .warn')].map(x => x.textContent).join(' '), rg: RRU3DFR2.dbg.P().bf.pos.rangeB }));
+  ok('超出範圍（陣列會超出 RF 板）→ 放回原值、不寫入、提醒可填的範圍', O4b.dx === O3.dx && +O4b.v === 30 && /離 RF 板下緣只能填 .*～.* mm（再多天線陣列就超出 RF 板）/.test(O4b.warn) && O4b.rg[1] < 999, O4b);
   await setInp('#f3d-bf-eb', ''); await page.waitForTimeout(400);
-  const O5 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), auto: bfPlanNow.plan.edgeAuto }));
-  ok('清空「離 RF 板下緣」→ 那一個方向回到置中（edgeB 拿掉）', O5.bf === '{"rot90":true,"rowPitch":30,"colPitch":50,"edgeL":25}' && O5.auto.B && !O5.auto.L, O5);
+  const O5 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), dx: G.fr2_ant_dx, dz: G.fr2_ant_dz, warn: document.querySelectorAll('#f3d-bf .warn').length, on: document.querySelector('#f3d-bf-eb-auto').getAttribute('aria-pressed') }));
+  ok('清空「離 RF 板下緣」→ 陣列沿長度回到 RF 板中間（偏移・長 0）、寬度不變；提醒收掉', O5.dx === 0 && O5.dz === O3.dz && O5.bf === O3.bf && O5.on === 'true', O5);
   const O6 = await page.evaluate(async () => {
     window.__writes = []; await cloudSaveProject();
     const w = window.__writes.find(x => x.c === 'projects' && x.id === 'F2');
     layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3); await new Promise(r => setTimeout(r, 400));
-    return { saved: w && JSON.stringify(w.f.layout3d_fr2.bf), back: JSON.stringify(layout3dFr2.bf), dirty: projectIsDirty(), rot: document.querySelector('#f3d-bf-rot').checked,
-      vals: ['px', 'pz', 'eb', 'el'].map(k => document.querySelector('#f3d-bf-' + k).value).join('|') };
+    return { saved: w && JSON.stringify(w.f.layout3d_fr2.bf), gdx: w && w.f.global_params.fr2_ant_dx, gdz: w && w.f.global_params.fr2_ant_dz, back: JSON.stringify(layout3dFr2.bf), dirty: projectIsDirty(),
+      rot: document.querySelector('#f3d-bf-rot').checked, vals: ['px', 'pz', 'eb', 'el'].map(k => document.querySelector('#f3d-bf-' + k).value).join('|'), dz: G.fr2_ant_dz };
   });
-  ok('存檔、重新載入：轉向、列距／行距、位置都還原（欄位也是）、不是未存修改', O6.saved === O5.bf && O6.back === O6.saved && !O6.dirty && O6.rot && O6.vals === '30|50||25', O6);
-  await page.evaluate(() => document.querySelector('#f3d-bf-center').click()); await page.waitForTimeout(400);
-  const O7 = await page.evaluate(() => JSON.stringify(layout3dFr2.bf));
-  ok('「回到置中」→ 位置兩格都拿掉（其他設定留著）', O7 === '{"rot90":true,"rowPitch":30,"colPitch":50}', O7);
+  ok('存檔：陣列偏移寫進 global_params、bf 沒有位置；重新載入：轉向、列距／行距、位置都還原（欄位也是）、不是未存修改',
+     O6.saved === O5.bf && O6.gdx === 0 && O6.gdz === O5.dz && O6.back === O6.saved && !O6.dirty && O6.rot && O6.vals === '30|50||' + EL && O6.dz === O5.dz && O6.dz !== 0, O6);
+  await page.evaluate(() => RRU3DFR2.dbg.setTab('bf')); await page.waitForTimeout(200);
+  await page.click('#f3d-bf-el-auto'); await page.waitForTimeout(400);
+  const O7 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), dz: G.fr2_ant_dz, el: document.querySelector('#f3d-bf-el').value, on: document.querySelector('#f3d-bf-el-auto').getAttribute('aria-pressed'), dirty: projectIsDirty(),
+    arr: calcResults.fr2.lay.arr }));
+  ok('按「離 RF 板左緣」旁的「置中」→ 陣列沿寬度回到 RF 板中間（偏移・寬 0）、鈕亮起來、算未存修改（其他設定留著）',
+     O7.bf === O5.bf && O7.dz === 0 && O7.el === '' && O7.on === 'true' && O7.dirty && near(O7.arr.z0, lay0.arr.z0), O7);
+  // 打到一半（還沒送出）就按同一格的「置中」→ 放棄打的數字（使用者回報：打了 60、「置中」要一直能按）
+  await page.click('#f3d-bf-eb'); await page.keyboard.type('60');
+  await page.click('#f3d-bf-eb-auto'); await page.waitForTimeout(400);
+  const O7b = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), dx: G.fr2_ant_dx, v: document.querySelector('#f3d-bf-eb').value, on: document.querySelector('#f3d-bf-eb-auto').getAttribute('aria-pressed') }));
+  ok('「離 RF 板下緣」打了 60 還沒送出、按旁邊的「置中」→ 不寫入 60、格子清空、維持置中', O7b.bf === O7.bf && O7b.dx === 0 && O7b.v === '' && O7b.on === 'true', O7b);
+  // 別格打到一半再按「自動」→ 別格照常送出、這一格回到自動
+  await page.click('#f3d-bf-pz', { clickCount: 3 }); await page.keyboard.type('55');
+  await page.click('#f3d-bf-px-auto'); await page.waitForTimeout(400);
+  const O7c = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2.bf), pz: document.querySelector('#f3d-bf-pz').value, px: document.querySelector('#f3d-bf-px').value, pl: bfPlanNow.plan.pitchAuto }));
+  ok('行距打了 55 還沒送出、按「列距」旁的「自動」→ 行距 55 照常寫入、列距回到自動', O7c.bf === '{"rot90":true,"colPitch":55}' && O7c.pz === '55' && O7c.px === '' && O7c.pl.X && !O7c.pl.Z, O7c);
+  // 舊資料（#146 存在 bf 的 edgeB／edgeL：只移 BF IC、陣列不動）→ 轉成陣列偏移
+  const LT = Math.round((RG.rangeL[0] + RG.edgeL) / 2) + 1;   // 舊資料的左緣（在可填的範圍裡）
+  const O7d = await page.evaluate(async (LT) => {
+    layout3dFr2.bf.edgeB = 20; layout3dFr2.bf.edgeL = LT; recalc(); await new Promise(r => setTimeout(r, 300));
+    const pl = bfPlanNow.plan, rf = calcResults.fr2.lay.rf;
+    return { bf: JSON.stringify(layout3dFr2.bf), eB: pl.edgeB, eL: pl.edgeL, dx: G.fr2_ant_dx, dz: G.fr2_ant_dz, ix: document.getElementById('fr2_ant_dx').value };
+  }, LT);
+  ok('舊資料的 edgeB 20／edgeL ' + LT + ' → 換成陣列偏移（量出來的位置＝20、' + LT + '），bf 裡拿掉', O7d.bf === '{"rot90":true,"colPitch":55}' && near(O7d.eB, 20, 0.011) && near(O7d.eL, LT, 0.011) && +O7d.ix === O7d.dx && O7d.dx !== 0 && O7d.dz !== 0, O7d);
+  const O7e = await page.evaluate(async () => { layout3dFr2.bf.edgeB = 5000; recalc(); await new Promise(r => setTimeout(r, 300));
+    return { eB: bfPlanNow.plan.edgeB, rg: RRU3DFR2.dbg.P().bf.pos.rangeB, blocked: !!calcResults.blocked, bf: JSON.stringify(layout3dFr2.bf) }; });
+  ok('舊資料的位置超出範圍 → 夾到範圍邊上（陣列不超出 RF 板、照樣算得出來）', near(O7e.eB, O7e.rg[1], 0.011) && !O7e.blocked && O7e.bf === O7d.bf, O7e);
   await page.evaluate(() => document.querySelector('#f3d-bf-reset').click()); await page.waitForTimeout(400);
-  const O8 = await page.evaluate(() => ({ bf: layout3dFr2 && layout3dFr2.bf, pl: bfPlanNow.plan }));
-  ok('回到預設 → BF IC 設定全部清掉（轉向、間距、位置）', !O8.bf && !O8.pl.rot90 && O8.pl.pitchAuto.X && O8.pl.pitchAuto.Z && O8.pl.edgeAuto.B && O8.pl.edgeAuto.L, O8.bf);
+  const O8 = await page.evaluate(() => ({ bf: layout3dFr2 && layout3dFr2.bf, pl: bfPlanNow.plan, dx: G.fr2_ant_dx, dz: G.fr2_ant_dz }));
+  ok('回到預設 → BF IC 設定全部清掉（轉向、間距），陣列回到 RF 板中間', !O8.bf && !O8.pl.rot90 && O8.pl.pitchAuto.X && O8.pl.pitchAuto.Z && O8.dx === 0 && O8.dz === 0, O8);
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   console.log('\n[P] 一列多顆：每一顆在 3D 自己的長度位置（只改 3D，溫度照元件相對高度）');
