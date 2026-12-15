@@ -363,8 +363,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const svg1 = pl.innerHTML; inp.value = z0; inp.dispatchEvent(new Event('change')); recalc();
     return { rects: (svg0.match(/<rect /g) || []).length, changed: svg0 !== svg1, lab, order, cap: pl.querySelector('.cap').textContent, txt: (svg0.match(/<text/g) || []).length };
   });
-  ok('排列：整機架構（雙面／單面 × 疊板／平對接）、Digital 下緣／左緣（座標）、PWR 板（分板／合板）、快速擺法、疊的順序寫出來',
-     /整機架構/.test(K.lab) && /Digital 下緣/.test(K.lab) && /Digital 左緣/.test(K.lab) && /PWR 板/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
+  ok('排列：整機架構（雙面／單面 × 疊板／平對接）、Digital 板位置（哪一邊＋跟 RF 重疊＋對齊哪一條邊＋再移）、PWR 板位置（分板／合板）、疊的順序寫出來',
+     /整機架構/.test(K.lab) && /Digital 板位置（相對 RF 板）/.test(K.lab) && /Digital 在 RF 板哪一邊/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /對齊哪一條邊/.test(K.lab) &&
+     /往(上|右)再移/.test(K.lab) && /PWR 板位置/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
   ok('平面排列小圖：外殼、三片板子、陣列、塑膠窗、連接器；改位置即時重畫；沒有 SVG 文字（字在 HTML）', K.rects >= 6 && K.changed && K.txt === 0 && /I\/O 端/.test(K.cap), K);
 
   console.log('\n[L] 實際疊構與熱往哪一面');
