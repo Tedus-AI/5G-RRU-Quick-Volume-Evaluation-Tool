@@ -116,6 +116,9 @@
    - PWR 的「自由位置」改成「**相對 RF 板定位**」（同一組四格、跟 RF 用「間隔」）：Digital 怎麼動 PWR 都留在原地；換擺法時板子不跳。
    - 重疊時小圖讀值寫出**最少往哪移多少就分開**；PWR 跟 RF 板的關係一律寫（離 RF 板幾 mm／有多少在 RF 板底下）。
 
+10. **上下蓋各自的安全係數**（使用者 2026-12：「後殼是 BF IC 為主要元件，安全係數會預留較高；前蓋是 CPU，耐溫比 BF IC 高、也不會因為接近規格而影響發射功率，
+    套用同一個係數會讓 margin 過多」）：參數控制台在 FR2 換成「後殼安全係數」「前蓋安全係數」兩格，各自只放大那一面的散熱器（鰭片高）；舊專案兩面都沿用原本的係數。
+
 決定（我做的、可以改）：平對接預設背面對齊；連接器大小照舊是示意；PWR 預設「貼著 Digital 右邊、間隔 2.5、I/O 端對齊」（出廠預設的 Digital 位置改成往 I/O 端多出 40 mm、PWR 35 × 150，像使用者的案子）。
 
 ## BF IC 的排法（使用者定義，2026-12）
@@ -206,7 +209,7 @@ H ＝ FH_r ＋ t_base ＋ cav_r ＋ t_rf ＋ max(cav_f ＋ fc_t ＋ FH_f, rad_ga
 - 讀 `projects[id].band`（AI-Thermal 寫；沒有 key＝FR1）。一般存檔不寫，複製專案與匯出專案原樣帶過去。
 - FR2 專用的 `global_params`：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、架構 `fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
   熱往哪一面 `fr2_rf_sink／dg_sink／pw_sink`、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、
-  `fr2_ant_L／W`、`fr2_ant_dx／dz`、`fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_*`／`fr2_front_*`（tech、gap、fin_t、draft）
+  `fr2_ant_L／W`、`fr2_ant_dx／dz`、`fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_*`／`fr2_front_*`（tech、gap、fin_t、draft、margin＝那一面的安全係數）
   （只有 FR2 專案寫；FR1 專案不寫、資料庫原本有的照 merge 保留；舊的 `fr2_pw_side` 不再寫，資料庫原本有的照 merge 保留）。
 - `layout3d_fr2`（只有本工具寫；以 `_cid` 為 key；AI-Thermal 原樣保留）：
   `{ bf: { sub:[a,b]（不是預設 4 × 8 才寫）, wall（不是 3 才寫）, split:false（不分組才寫）, grid:[列, 行, 方向]（手動排法才寫） }, hgtFree: { <_cid>: true } }`。

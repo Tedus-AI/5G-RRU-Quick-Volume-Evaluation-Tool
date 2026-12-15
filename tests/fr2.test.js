@@ -21,6 +21,7 @@
  *   [N] 排列通吃（使用者定義 2026-12）：板子位置（存座標；畫面用「哪一邊＋重疊／間隔＋對齊哪一條邊＋再移」一組欄位、改了就生效）＋小圖拖曳；連接器在 RF 中線、重疊的那一條邊；
  *       PWR 分板（貼著 Digital、一邊對齊＋偏移／相對 RF 板定位）／合板；平對接（同一層、不重疊、對齊一面、連接器跨在中間）；兩面各自的鰭片製程＋流阻比＋找最低流阻比；
  *       銅塊／錫片沒用到就藏起來；舊 FR2 專案轉換（結果不變）；敏感度分析兩面各一組 ①
+ *   [P] 上下蓋各自的安全係數（fr2_rear_margin／fr2_front_margin）：只影響那一面、說明文字寫各自的係數、舊專案沿用原本的 Margin
  *   [O] 整機架構下拉（雙面／單面散熱 × 疊板／平對接）：每一種只留要填的欄位；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋（不散熱）
  *
  * 執行：
@@ -607,6 +608,55 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await setv('fr2_front_mat', 'plastic'); await setv('fr2_arch', 'dual-stack');
   const O5 = await page.evaluate(() => ({ sinks: [...new Set(calcResults.rows.filter(r => r.SinkOvr).map(r => r.Sink))], ovr: calcResults.fr2.ovr }));
   ok('切回雙面：元件設定的「走哪一面」又生效（資料沒有被刪）', O5.ovr >= 1 && O5.sinks.join() === 'front', O5);
+
+  console.log('\n[P] 上下蓋各自的安全係數（使用者定義 2026-12：兩面的瓶頸元件不同 → 餘裕分開留）');
+  await page.evaluate(async () => { await cloudLoadOne('F2'); switchTab(0); });
+  const sfState = () => page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, R = calcResults;
+    return { vis: [vis('Margin'), vis('fr2_rear_margin'), vis('fr2_front_margin')], blocked: R.blocked, bad: (R.badGlobals || []).map(b => b.key + '｜' + globalLabel(b.key)),
+      rQ: R.fr2 && R.fr2.rear.Q, fQ: R.fr2 && R.fr2.front.Q, rTP: R.fr2 && R.fr2.rear.TP, fTP: R.fr2 && R.fr2.front.TP, rFH: R.fr2 && R.fr2.rear.FH, fFH: R.fr2 && R.fr2.front.FH, rAR: R.fr2 && R.fr2.rear.Area_req, fAR: R.fr2 && R.fr2.front.Area_req,
+      rTHB: R.fr2 && R.fr2.rear.THB, fTHB: R.fr2 && R.fr2.front.THB, rMDA: R.fr2 && R.fr2.rear.MDA, fMDA: R.fr2 && R.fr2.front.MDA, TP: R.Total_Power, T: _num(G.T_amb),
+      rowsOk: R.rows && R.fr2 ? R.rows.every(r => r.T_sink === (r.Sink === 'rear' ? R.fr2.rear.THB : R.fr2.front.THB)) : false }; });
+  const SF0 = await sfState();
+  ok('FR2：參數控制台只有「後殼安全係數」「前蓋安全係數」（FR1 那一個藏起來）', !SF0.vis[0] && SF0.vis[1] && SF0.vis[2] && !SF0.blocked && SF0.rQ > 0 && SF0.fQ > 0, SF0);
+  await setv('fr2_rear_margin', 1.2);
+  const SF1 = await sfState();
+  ok('後殼 ×1.2：後殼的設計負載＝後殼熱量 × 1.2、所需散熱面積變大；前蓋完全不變', near(SF1.rTP, SF0.rQ * 1.2) && SF1.rAR > SF0.rAR && SF1.rFH >= SF0.rFH && near(SF1.fTP, SF0.fQ) && near(SF1.fFH, SF0.fFH) && near(SF1.fTHB, SF0.fTHB), { SF0, SF1 });
+  ok('每一面的散熱器溫度＝環溫＋允許溫升 ÷ 這一面的安全係數；元件照自己那一面；Total_Power＝兩面設計負載相加',
+     near(SF1.rTHB, SF1.T + SF1.rMDA / 1.2) && near(SF1.fTHB, SF1.T + SF1.fMDA / 1.0) && SF1.rowsOk && near(SF1.TP, SF1.rTP + SF1.fTP), SF1);
+  await setv('fr2_front_margin', 1.3);
+  const SF2 = await sfState();
+  ok('前蓋 ×1.3：只動前蓋（鰭片變高；後殼的設計負載、鰭片高照舊）', near(SF2.fTP, SF0.fQ * 1.3) && SF2.fFH > SF0.fFH && near(SF2.rTP, SF1.rTP) && near(SF2.rFH, SF1.rFH), SF2);
+  await page.evaluate(() => { switchTab(2); });
+  const SF3 = await page.evaluate(() => ({ t: document.getElementById('tab2-result').textContent, pw: document.getElementById('tab2-charts').textContent,
+    rr: rruDesignResult(G, components), card: (() => { switchTab(1); return [...document.querySelectorAll('#tab1-risk .risk-card .rc-foot')].map(x => x.textContent).join(' | '); })() }));
+  ok('體積推導寫各自的係數：「依後殼安全係數 ×1.2」「依前蓋安全係數 ×1.3」；熱源分佈寫兩面的係數', /依後殼安全係數 ×1\.2/.test(SF3.t) && /依前蓋安全係數 ×1\.3/.test(SF3.t) &&
+     /散熱器依 後殼 ×1\.2、前蓋 ×1\.3/.test(SF3.pw), { t: SF3.t.slice(0, 400), pw: SF3.pw.slice(0, 200) });
+  ok('詳細分析的卡片：「÷ 後殼安全係數 1.2」／「÷ 前蓋安全係數 1.3」', /÷ (後殼安全係數 1\.2|前蓋安全係數 1\.3)/.test(SF3.card), SF3.card);
+  ok('rru_result：rear.margin 1.2、front.margin 1.3，頂層不再有單一的 margin', SF3.rr.rear.margin === 1.2 && SF3.rr.front.margin === 1.3 && !('margin' in SF3.rr), SF3.rr);
+  await page.evaluate(() => switchTab(0));
+  await setv('fr2_rear_margin', '');
+  const SF4 = await sfState();
+  ok('清空後殼安全係數 → 擋計算（名稱寫「後殼安全係數」）', SF4.blocked && SF4.bad.includes('fr2_rear_margin｜後殼安全係數'), SF4.bad);
+  await setv('fr2_rear_margin', 1.2);
+  await setv('fr2_arch', 'single-stack'); await setv('fr2_front_margin', '');
+  const SF5 = await sfState();
+  ok('單面散熱：前蓋安全係數藏起來、清空也不擋（前蓋不散熱）', !SF5.vis[2] && SF5.vis[1] && !SF5.blocked && near(SF5.TP, SF5.rTP) && SF5.fTP === 0, SF5);
+  await setv('fr2_arch', 'dual-stack'); await setv('fr2_front_margin', 1);
+  // 存檔＋舊專案（只有一個 Margin）→ 兩面都用原本那一個、結果不變
+  const SF6 = await page.evaluate(async () => { await cloudSaveProject(); const gp = window.__db.projects.F2.global_params;
+    const out = { saved: [gp.fr2_rear_margin, gp.fr2_front_margin] };
+    const old = JSON.parse(JSON.stringify(window.__db.projects.F2)); delete old.global_params.fr2_rear_margin; delete old.global_params.fr2_front_margin; old.global_params.Margin = 1.15;
+    old.project_name = '舊 FR2（一個安全係數）'; window.__db.projects.OLDSF = old;
+    await cloudLoadOne('OLDSF');
+    out.m = [G.fr2_rear_margin, G.fr2_front_margin]; out.notes = (_globalsNotes && _globalsNotes.keys) || []; out.dirty = projectIsDirty();
+    out.tp = [calcResults.fr2.rear.TP, calcResults.fr2.rear.Q * 1.15, calcResults.fr2.front.TP, calcResults.fr2.front.Q * 1.15];
+    return out; });
+  ok('存檔寫兩面各自的安全係數', SF6.saved.join() === '1.2,1', SF6.saved);
+  ok('舊 FR2 專案（只有一個 Margin 1.15）→ 兩面都用 1.15、結果不變；不列入出廠預設提示、不算未存修改',
+     SF6.m.join() === '1.15,1.15' && near(SF6.tp[0], SF6.tp[1]) && near(SF6.tp[2], SF6.tp[3]) && !SF6.notes.some(k => /margin/i.test(k)) && !SF6.dirty, SF6);
+  await page.evaluate(async () => { await cloudLoadOne('F1'); });
+  const SF7 = await sfState();
+  ok('FR1 專案：照舊只有一個「設計安全係數」', SF7.vis[0] && !SF7.vis[1] && !SF7.vis[2], SF7.vis);
 
   ok('沒有 JS 錯誤', !errors.length, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR1／FR2 分路：' + pass + ' 通過，' + fail + ' 失敗');
