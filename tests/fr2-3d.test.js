@@ -2,12 +2,12 @@
  * FR2 3D 模擬視圖（viewer3dFr2.js）＋ BF IC 排法／元件相對高度自動帶入 —— headless 驗證（需要 WebGL＋three.js）
  * ---------------------------------------------------------------------------
  * 使用者定義（2026-12）：BF IC（AI-Thermal 類型 BFIC，一列、數量＝顆數）跟著天線陣列排成格子（每顆在它負責的天線單元正後方，
- * 預設每顆 4 × 8 個單元）、左右兩組之間有 HSK 分隔牆；元件相對高度自動帶「最上面那一列」（元件表鎖定＋✂）。
+ * 預設每顆 4 × 8 個單元）、H／V 極化各一半（左右或上下兩組）之間有 HSK 分隔牆；元件相對高度自動帶「最上面那一列」（元件表鎖定＋✂）。
  *
  *   [A] 載入 FR2 專案：BF IC 排法（4 列 × 8 行、左右兩組）、元件相對高度＝最上面那一列（計算也用它）、元件表鎖定＋✂、載入後不是未存修改
  *   [B] ✂ 改成自己填 → layout3d_fr2.hgtFree、可以輸入、重算不會被蓋回；↺ 改回自動
  *   [C] 3D：FR1 的 3D 藏起來、FR2 檢視器建好；BF IC 32 顆在排法的位置、分隔牆、天線單元、鰭片片數＝計算、前蓋鰭片窗裡沒有＋窗旁斜切、熱管
- *   [D] 3D 側欄改 BF IC 設定（每顆負責的單元、排法、左右兩組、牆厚、回到預設）→ layout3d_fr2.bf → 重算（高度跟著變）、算未存修改
+ *   [D] 3D 側欄改 BF IC 設定（每顆負責的單元、排法、分組、牆厚、回到預設）→ layout3d_fr2.bf → 重算（高度跟著變）、算未存修改
  *   [E] 存檔寫 layout3d_fr2、重新載入還原；全部回到預設再存 → 寫 {} 清掉
  *   [F] 匯出／匯入專案檔帶著 layout3d_fr2
  *   [G] FR1 專案：照 FR1 的 3D、不寫 layout3d_fr2
@@ -18,6 +18,8 @@
  *   [L] 實際疊構（前蓋 → RF → Digital＋PWR → 後殼）與熱往哪一面：板子位置、爆炸順序、元件依自己走的那一面放、
  *       凸台／本體穿過另一片板子的提醒、熱往前蓋的凸台在天線掃描範圍的提醒、元件設定改走另一面、全部熱往後殼 → 前蓋不長鰭片
  *   [M] 合板（沒有 PWR 板，PWR 的元件在 Digital 板上）與平對接（同一層、對齊一面、連接器跨在兩片之間）、單面散熱・整片塑膠罩（沒有金屬前蓋）
+ *   [N] BF IC 分組（H／V 極化各一半）：上下各半（牆沿寬度、高度跟著變）、H 在哪一半對調、分組小圖與圖例、存檔還原、
+ *       名稱寫了 H／V 的兩列各自分到那個極化的那一組（高度各自算）、回到預設
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -147,7 +149,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   const C = await page.evaluate(() => {
     const b = RRU3DFR2.dbg.built(), P = RRU3DFR2.dbg.P(), pl = bfPlanNow.plan, f = calcResults.fr2;
     const vis = id => { const el = document.getElementById(id); return !!el && !el.hidden && el.getClientRects().length > 0; };
-    const chipsSame = P.bf.rows[0].chips.every((ch, i) => ch.x === pl.chips[i].x && ch.z === pl.chips[i].z);
+    const chipsSame = P.bf.rows[0].chips.length === pl.chips.length && pl.chips.every(ch => P.bf.rows[0].chips.some(q => q.x === ch.x && q.z === ch.z));   // 分組時依組別分給每一列（順序不同）
     return { fr1: vis('tab3-3d'), fr2: vis('tab3-fr2'), bf: b.bf, chipsSame, wall: b.wall, plWall: pl.wallRect, ant: b.ant, elem: pl.elemRows * pl.elemCols,
       rearFins: b.rearFins, rearNf: f.rear.nf, rearFH: f.rear.FH, frontFins: b.frontFins, frontNf: f.front.nf, frontFH: f.front.FH,
       inWin: b.frontInWin, cham: b.frontChamfer, win: !!f.lay.win, pipes: b.pipes, arr: f.lay.arr, hpN: f.hp.n, L: b.L, W: b.W, layL: f.lay.L, layW: f.lay.W,
@@ -161,7 +163,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('後殼／前蓋鰭片片數＝計算（有鰭片時）', C.rearFH > 0 && C.rearFins === C.rearNf && C.frontFH > 0 && C.frontFins === C.frontNf, C);
   ok('前蓋鰭片：塑膠窗裡沒有、窗旁照掃描角斜切（有斜切的取樣點）', C.win && C.inWin > 0 && C.cham > 0, C);
   ok('熱管 4 支、平均放在 BF IC 陣列的長度範圍裡', C.pipes.length === 4 && C.hpN === 4 && C.pipes.every(p => p.x > C.arr.x0 && p.x < C.arr.x1), C.pipes);
-  ok('側欄：BF IC 排列（4 列 × 8 行、天線單元、分組）與整機數字', /4 列 × 8 行/.test(C.side) && /16 × 64/.test(C.side) && /左右兩組/.test(C.side) && /外形 L × W × H/.test(C.sum), C.side.slice(0, 200));
+  ok('側欄：BF IC 排列（4 列 × 8 行、天線單元、分組）與整機數字', /4 列 × 8 行/.test(C.side) && /16 × 64/.test(C.side) && /左＝H、右＝V · 牆 3/.test(C.side) && /H 極化 · 左半 16 顆/.test(C.side) && /外形 L × W × H/.test(C.sum), C.side.slice(0, 200));
 
   console.log('\n[D] 3D 側欄改 BF IC 設定');
   const setInp = async (sel, v) => page.evaluate(([s, v]) => { const el = document.querySelector(s); if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, [sel, v]);
@@ -179,11 +181,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('排法選手動 → layout3d_fr2.bf.grid、標「手動」', D2r.grid.join() === D2 && D2r.manual && D2r.r + ',' + D2r.c + ',' === D2.slice(0, String(D2r.r).length + String(D2r.c).length + 2) && D2r.tag === 1, { D2, D2r });
   await page.evaluate(() => { const b = document.querySelector('#f3d-bf-reset'); b.click(); });
   await page.waitForTimeout(300);
-  await setInp('#f3d-bf-split', false);
+  await setInp('#f3d-bf-axis', 'none');
   await page.waitForTimeout(300);
   const D3 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2 && layout3dFr2.bf), split: bfPlanNow.plan.split, wall: RRU3DFR2.dbg.built().wall }));
   ok('不分組 → split:false、沒有分隔牆', D3.bf === '{"split":false}' && !D3.split && !D3.wall, D3);
-  await setInp('#f3d-bf-split', true); await page.waitForTimeout(200);
+  await setInp('#f3d-bf-axis', 'lr'); await page.waitForTimeout(200);
   await setInp('#f3d-bf-wall', '5'); await page.waitForTimeout(300);
   const D4 = await page.evaluate(() => ({ bf: JSON.stringify(layout3dFr2 && layout3dFr2.bf), w: RRU3DFR2.dbg.built().wall }));
   ok('牆厚 5 mm → bf.wall＝5、3D 的牆 5 mm', D4.bf === '{"wall":5}' && D4.w && near(D4.w.z1 - D4.w.z0, 5), D4);
@@ -488,6 +490,68 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('單面・整片塑膠罩：沒有金屬前蓋、沒有前蓋鰭片與凸台、天線罩蓋住整個前面', M3.plate === 0 && M3.ffin === 0 && M3.frontInst === 0 && M3.rad && Math.abs(M3.rad[0] - M3.L) < 1 && Math.abs(M3.rad[1] - M3.W) < 1, M3);
   ok('單面：標籤與疊板分頁寫「單面散熱」', /單面散熱/.test(M3.tag) && /單面散熱/.test(M3.stk), { tag: M3.tag });
   await page.evaluate(() => { switchTab(0); const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_arch', 'dual-stack'); S('fr2_dg_x', 170); S('fr2_dg_z', 0); recalc(); });
+
+  console.log('\n[N] BF IC 分組：H／V 極化各一半，左右或上下');
+  await page.evaluate(async () => { layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && document.querySelector('#f3d-bf-axis'), null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const N0 = await page.evaluate(() => ({ axis: document.querySelector('#f3d-bf-axis').value, pol: document.querySelector('#f3d-bf-pol') && document.querySelector('#f3d-bf-pol').value,
+    opts: [...document.querySelector('#f3d-bf-pol').options].map(o => o.textContent), h0: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'] }));
+  ok('預設：分組＝左右各半、H 在左半（右半＝V）', N0.axis === 'lr' && N0.pol === 'HV' && N0.opts.join() === '左半（右半＝V）,右半（左半＝V）', N0);
+  await setInp('#f3d-bf-axis', 'tb'); await page.waitForTimeout(300);
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.built().wall && RRU3DFR2.dbg.built().wall.z1 - RRU3DFR2.dbg.built().wall.z0 > 100, null, { timeout: 30000 });
+  const N1 = await page.evaluate(() => {
+    const pl = bfPlanNow.plan, w = RRU3DFR2.dbg.built().wall, A = calcResults.fr2.lay.arr, L = RRU3DFR2.dbg.LAY();
+    const svg = document.querySelector('#f3d-bf svg.bf-map'), rects = svg ? [...svg.querySelectorAll('rect')] : [];
+    const chip = L.inst.find(o => o.bf && o.bf.row === 3);
+    const tree = [...document.querySelectorAll('#f3d-tree li[data-part="wallbf"]')].map(x => x.textContent + ' ' + (x.title || '')).join(' ');
+    return { bf: JSON.stringify(layout3dFr2 && layout3dFr2.bf), axis: pl.axis, split: pl.split, topX: pl.topX, btm: G.Btm, h: components.rf.find(c => c.Component === 'ADMV49281')['Height(mm)'],
+      w: w && { x0: w.x0, x1: w.x1, z0: w.z0, z1: w.z1 }, A: { x0: A.x0, x1: A.x1, z0: A.z0, z1: A.z1 }, dirty: projectIsDirty(),
+      side: document.querySelector('#f3d-bf').textContent, polOpts: [...document.querySelector('#f3d-bf-pol').options].map(o => o.textContent),
+      rects: rects.length, hCol: rects.filter(r => r.getAttribute('fill') === '#5aa2ff').length, vCol: rects.filter(r => r.getAttribute('fill') === '#f5a524').length,
+      tip: chip ? RRU3DFR2.dbg.tipHtml(chip, 'comp') : '', tree };
+  });
+  ok('選「上下各半」→ layout3d_fr2.bf＝{axis:"tb"}、重算、算未存修改', N1.bf === '{"axis":"tb"}' && N1.axis === 'tb' && N1.split && N1.dirty, N1);
+  ok('3D 的分隔牆沿寬度（跨整個陣列）、在陣列長度的中線、厚 3 mm', N1.w && near(N1.w.x1 - N1.w.x0, 3) && near((N1.w.x0 + N1.w.x1) / 2, (N1.A.x0 + N1.A.x1) / 2) && near(N1.w.z0, N1.A.z0) && near(N1.w.z1, N1.A.z1), N1);
+  ok('元件相對高度＝最上面那一列（上面那一組往上推半個牆厚）', near(N1.h, Math.round((N1.topX - N1.btm) * 10) / 10, 1e-9) && near(N1.h - N0.h0, 1.5, 0.11), { h: N1.h, h0: N0.h0 });
+  ok('側欄：上＝H、下＝V；H 極化在「上半／下半」', /上＝H、下＝V · 牆 3/.test(N1.side) && N1.polOpts.join() === '上半（下半＝V）,下半（上半＝V）', N1.side.slice(0, 300));
+  ok('分組小圖：陣列外框＋分隔牆＋32 顆（子陣列＋本體：H 32、V 32）；圖例', N1.rects === 66 && N1.hCol === 32 && N1.vCol === 32 && /H 極化 · 上半 16 顆/.test(N1.side) && /HSK 分隔牆 3(\.0)? mm/.test(N1.side), N1);
+  ok('滑到最下面那一列的 BF IC：極化 V（下半那一組）；模型樹的分隔牆寫「上下兩組之間」', /極化.*V（下半那一組）/.test(N1.tip) && /上下兩組之間/.test(N1.tree), { tip: N1.tip.slice(0, 300), tree: N1.tree });
+  await setInp('#f3d-bf-pol', 'VH'); await page.waitForTimeout(300);
+  const N2 = await page.evaluate(async () => {
+    const r = { bf: JSON.stringify(layout3dFr2.bf), g: bfPlanNow.plan.groups.map(g => g.side + g.pol).join() };
+    window.__writes = []; await cloudSaveProject();
+    const w = window.__writes.find(x => x.c === 'projects' && x.id === 'F2');
+    layout3dFr2 = null; await cloudLoadOne('F2'); switchTab(3);
+    await new Promise(res => setTimeout(res, 400));
+    return Object.assign(r, { saved: w && JSON.stringify(w.f.layout3d_fr2), back: JSON.stringify(layout3dFr2), dirty: projectIsDirty(),
+      ax: document.querySelector('#f3d-bf-axis') && document.querySelector('#f3d-bf-axis').value, pol: document.querySelector('#f3d-bf-pol') && document.querySelector('#f3d-bf-pol').value });
+  });
+  ok('H 在下半 → bf.pol＝"VH"；上＝V、下＝H', N2.bf === '{"axis":"tb","pol":"VH"}' && N2.g === '上V,下H', N2);
+  ok('存檔寫 layout3d_fr2.bf（axis、pol）、重新載入還原（側欄的兩個下拉也是）、不是未存修改',
+     JSON.stringify(JSON.parse(N2.saved).bf) === '{"axis":"tb","pol":"VH"}' && N2.back === N2.saved && !N2.dirty && N2.ax === 'tb' && N2.pol === 'VH', N2);
+  // 兩列、名稱寫了極化（V 那一列放在前面）：各自分到那個極化的那一組，高度各自算
+  const N3 = await page.evaluate(() => {
+    const i = components.rf.findIndex(c => c.Component === 'ADMV49281'), base = components.rf[i];
+    const mk = n => Object.assign(JSON.parse(JSON.stringify(base)), { Component: n, Qty: 16, _cid: 'cid-' + n });
+    components.rf.splice(i, 1, mk('BFIC-V'), mk('BFIC-H'));
+    recalc();
+    const rows = () => bfPlanNow.rows.map(r => ({ n: r.comp.Component, pol: r.pol, h: r.hgt, cnt: r.chips.length, grp: [...new Set(r.chips.map(q => q.grp))].join() }));
+    const a = rows(), hV = components.rf.find(c => c.Component === 'BFIC-V')['Height(mm)'], hH = components.rf.find(c => c.Component === 'BFIC-H')['Height(mm)'];
+    const td = [...document.querySelectorAll('#tab0 td[data-col="Height(mm)"] .kcp-hlock')].map(x => x.title).find(t => /這一列是 H 極化/.test(t)) || '';
+    layout3dFr2 = null; recalc();   // 左右各半、左＝H
+    const b = rows();
+    return { a, hV, hH, td, b };
+  });
+  ok('上下各半、上＝V：BFIC-V（列在前面）拿上半那一組、BFIC-H 拿下半；兩列各 16 顆', N3.a[0].n === 'BFIC-V' && N3.a[0].pol === 'V' && N3.a[0].grp === '0' && N3.a[1].pol === 'H' && N3.a[1].grp === '1' && N3.a.every(r => r.cnt === 16), N3.a);
+  ok('高度各自算：V（上半）＞ H（下半），寫進元件設定；元件表的 tooltip 寫極化與哪一半', N3.hV > N3.hH && N3.hV === N3.a[0].h && N3.hH === N3.a[1].h && /這一列是 H 極化（下半那一組）/.test(N3.td), N3);
+  ok('改回左右各半（左＝H）：BFIC-H 拿左半、BFIC-V 拿右半；兩列一樣高（同一個最上面那一列）', N3.b.find(r => r.n === 'BFIC-H').grp === '0' && N3.b.find(r => r.n === 'BFIC-V').grp === '1' && N3.b[0].h === N3.b[1].h, N3.b);
+  await page.evaluate(async () => { layout3dFr2 = { bf: { axis: 'tb' } }; recalc(); switchTab(3); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector('#f3d-bf-reset').click()); await page.waitForTimeout(300);
+  const N4 = await page.evaluate(() => ({ l3f: JSON.stringify(layout3dFr2), axis: bfPlanNow.plan.axis, pol: bfPlanNow.plan.pol }));
+  ok('回到預設 → 分組設定清掉（左右各半、左＝H）', N4.l3f === 'null' && N4.axis === 'lr' && N4.pol === 'HV', N4);
+  await page.evaluate(async () => { layout3dFr2 = null; await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');

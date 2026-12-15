@@ -15,6 +15,8 @@
  *   [K] 相對定位（參數控制台的位置欄位）：哪一邊＋重疊／間隔＋對齊哪一條邊＋偏移 ⇄ 座標（relPlace／relOf 一對一）、
  *       用哪一邊來說（relSide）、剛好對齊哪一條邊（relAlign）、PWR 貼著 Digital＝相對 Digital 的同一套
  *   [J] 整機架構（fr2_arch）：雙面／單面散熱 × 疊板／平對接；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋
+ *   [L] BF IC 分組（使用者定義 2026-12）：H／V 極化各一半＝左右各半（預設）或上下各半、H 在哪一半可以對調、
+ *       上下各半的分隔牆沿寬度、分不了兩組的說明、名稱裡的 H／V（bfPolOf）
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -292,6 +294,37 @@ console.log('\n[J] 整機架構：雙面／單面散熱 × 疊板／平對接（
   const Sm = F.layout(P({ fr2_arch: 'single-stack', fr2_front_mat: 'metal' }), T), D = F.layout(P(), T);
   ok('單面・金屬蓋：塑膠窗、前腔、前蓋厚跟雙面一樣（只是不散熱）', !Sm.err.length && Sm.frontMat === 'metal' && near(Sm.A_win, D.A_win) && Sm.cavF === 15 && Sm.fcT === 4, { A: [Sm.A_win, D.A_win] });
   ok('單面・平對接・天線面對齊：連接器要放得下「天線罩離天線」', F.layout(P({ fr2_arch: 'single-flat', fr2_flat_face: 'front', fr2_dg_side: 'left', fr2_ov: 0, fr2_rad_gap: 5 }), T).err.some(e => e.key === 'fr2_b2b' && /天線罩/.test(e.why)));
+}
+
+console.log('\n[L] BF IC 分組：H／V 極化各一半，左右或上下（使用者定義 2026-12）');
+{
+  const arr = F.rect(100, 212, 20, 500);   // 同 [F]：32 顆 → 4 列 × 8 行、子陣列 28 × 60
+  const P = F.bfPlan(32, arr);
+  ok('預設＝左右各半：左＝H 16 顆、右＝V 16 顆', P.split && P.axis === 'lr' && P.pol === 'HV' &&
+     JSON.stringify(P.groups) === JSON.stringify([{ grp: 0, pol: 'H', side: '左', n: 16 }, { grp: 1, pol: 'V', side: '右', n: 16 }]), P.groups);
+  ok('每顆帶組別與極化：左邊 4 行＝H、右邊 4 行＝V', P.chips.every(c => c.grp === (c.col < 4 ? 0 : 1) && c.pol === (c.col < 4 ? 'H' : 'V')));
+  const T = F.bfPlan(32, arr, { axis: 'tb' });
+  ok('上下各半：排法不變（4 × 8，列數是偶數）；上兩列＝H、下兩列＝V', T.split && T.axis === 'tb' && T.r === 4 && T.c === 8 &&
+     T.chips.every(c => c.grp === (c.row < 2 ? 0 : 1) && c.pol === (c.row < 2 ? 'H' : 'V')) && T.groups[0].side === '上' && T.groups[1].side === '下', T.groups);
+  ok('上下各半的分隔牆沿寬度、在陣列長度的中線（x 154.5～157.5、z 跨整個陣列）',
+     near(T.wallRect.x0, 154.5) && near(T.wallRect.x1, 157.5) && near(T.wallRect.z0, 20) && near(T.wallRect.z1, 500), T.wallRect);
+  const r1 = T.chips.find(c => c.row === 1 && c.col === 0), r2 = T.chips.find(c => c.row === 2 && c.col === 0), r0 = T.chips.find(c => c.row === 0 && c.col === 0);
+  ok('上下兩組之間的間隙＝列距 ＋ 牆厚；同一組裡＝列距；左右不推開', near(r1.x - r2.x, 28 + 3) && near(r0.x - r1.x, 28) && near(r0.z, 50) && near(T.chips[4].z - T.chips[3].z, 60), { r0, r1, r2 });
+  ok('最上面那一列跟著往上推半個牆厚（topX＝198 ＋ 1.5）', near(T.topX, 199.5) && near(T.topX, Math.max(...T.chips.map(c => c.x))));
+  const Tv = F.bfPlan(32, arr, { axis: 'tb', pol: 'VH' });
+  ok('H 對調：上＝V、下＝H（位置不變）', Tv.groups[0].pol === 'V' && Tv.groups[1].pol === 'H' && Tv.chips.every((c, i) => c.x === T.chips[i].x && c.z === T.chips[i].z && c.pol === (c.row < 2 ? 'V' : 'H')));
+  const T24 = F.bfPlan(24, arr, { axis: 'tb' }), L24 = F.bfPlan(24, arr);
+  ok('24 顆：左右各半自動 3 × 8；上下各半改挑列數是偶數的排法', L24.r === 3 && L24.c === 8 && L24.split && T24.split && T24.r % 2 === 0, { L: [L24.r, L24.c], T: [T24.r, T24.c] });
+  const Tg = F.bfPlan(24, arr, { axis: 'tb', grid: [3, 8] });
+  ok('手動 3 × 8 又選上下各半 → 3 列是奇數：不分組、說明', Tg.manual && !Tg.split && !Tg.wallRect && !Tg.groups && Tg.chips.every(c => c.pol === null) && Tg.note.some(x => /3 列（奇數）.*上下兩組/.test(x)), Tg.note);
+  const To = F.bfPlan(15, arr, { axis: 'tb' });
+  ok('奇數顆 → 說明寫「上下兩組（H／V 極化各一半）」', !To.split && To.note.some(x => /奇數.*上下兩組（H／V 極化各一半）/.test(x)), To.note);
+  const Tn = F.bfPlan(32, arr, { axis: 'tb', split: false });
+  ok('不分組（split:false）優先：沒有牆、沒有極化', !Tn.split && !Tn.wallRect && !Tn.groups && Tn.chips.every(c => c.grp === null && c.pol === null));
+  ok('axis／pol 不認得的值 → 預設（左右、左＝H）', F.bfAxis('x') === 'lr' && F.bfAxis('tb') === 'tb' && F.bfPol('x') === 'HV' && F.bfPol('VH') === 'VH');
+  const pn = n => F.bfPolOf({ Component: n });
+  ok('名稱裡的極化：BFIC-H／BFIC_V／BF IC Hpol／BFIC (V)／水平／垂直', pn('BFIC-H') === 'H' && pn('BFIC_V') === 'V' && pn('BF IC Hpol') === 'H' && pn('BFIC (V)') === 'V' && pn('BFIC 水平') === 'H' && pn('BFIC 垂直') === 'V');
+  ok('沒寫、兩個都寫、黏在別的字裡 → null', pn('ADMV49281 BFIC') === null && pn('BFIC-HV') === null && pn('BFIC H/V') === null && pn('HMC-BFIC') === null && F.bfPolOf(null) === null);
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

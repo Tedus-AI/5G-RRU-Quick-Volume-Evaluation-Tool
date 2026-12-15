@@ -28,7 +28,7 @@
       //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
-      //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, grid}（BF IC 排法設定）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）,
+      //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, axis, pol, grid}（BF IC 排法設定；axis 'tb'＝上下各半、pol 'VH'＝左／上那一組是 V）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）,
       //                          posW:{<_cid>:[每顆橫向 mm 或 null]}（元件中心距那一片板子的左緣）, turn:{<_cid>:[每顆 0／90]}（3D 頁拖曳、⟳）,
       //                          sink:{<_cid>:'front'|'rear'}（元件設定「走哪一面」：這顆改走另一面散熱器；不寫進 AI-Thermal 的元件規格）}；
       //                          跟 FR1 的 layout3d 分開，見「FR1／FR2 分路」的 BF IC 與 FR2 3D）,
@@ -340,11 +340,20 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 
 - 規則全部在 **`Fr2Calc.isBfic`／`Fr2Calc.bfPlan`**（純函式、`tests/fr2-calc.unit.test.js` [F]），細節與使用者的決定見 `docs/FR2-PLAN.md`「BF IC 的排法」：
   AI-Thermal 類型 `BFIC`（不分大小寫、忽略空白／連字號；沒類型看名稱；`BFIC-Driver` 不算）→ 天線陣列外框切成「列 × 行」格、每顆在它負責的子陣列正後方
-  （預設每顆 4 × 8 個天線單元；挑天線單元間距最接近正方形的因數組合；能分左右兩組的優先）；左右兩組之間 HSK 分隔牆（預設 3 mm，中間間隙＝行間隙＋牆厚）。
+  （預設每顆 4 × 8 個天線單元；挑天線單元間距最接近正方形的因數組合；能分兩組的優先）；兩組之間 HSK 分隔牆（預設 3 mm，中間間隙＝行／列間隙＋牆厚）。
+- **分組＝H／V 極化各一半，左右或上下**（使用者定義 2026-12：「大方向是 H/V 極化各半，就看是左右對稱還是上下對稱」；`tests/fr2-calc.unit.test.js` [L]）：
+  3D「BF IC」分頁的「分組（H／V 各半）」下拉 → `layout3d_fr2.bf.axis`（`'tb'`＝上下各半才寫；預設左右各半）／不分組＝`split:false`；
+  「H 極化在」→ `bf.pol`（`'VH'`＝左／上那一組是 V 才寫；預設左／上＝H）。左右＝**從天線面看**、I/O 端朝下（從 BF IC 那一面看左右相反；小圖與 tooltip 有寫）。
+  - `bfPlan` 每顆帶 `grp`（0＝左／上）與 `pol`；`groups`＝兩組的極化、哪一半、顆數。上下各半＝依「列」分兩半（列數要偶數），牆沿寬度、在陣列長度的中線，
+    上面那一組往上推半個牆厚（→ 最上面那一列、元件相對高度多 1.5 mm）。分不了（奇數顆、那個方向是奇數、最後一列不滿）→ 不分組＋說明。
+  - **多列 BF IC 怎麼分**（`fr2BfPlan`）：名稱寫了 H／V 的列（`Fr2Calc.bfPolOf`：`BFIC-H`、`BFIC_V`、`Hpol`、水平／垂直；黏在別的字裡、兩個都寫不算）先拿那個極化那一組；
+    其餘的列照順序、先拿左／上那一組再拿右／下。**每一列的高度＝自己那些晶片的最上面那一列**（上下各半時 V 那一列比 H 低）。
+  - 3D：分組小圖（`bfMapSvg`：子陣列淡色＋本體實心，H 藍 `#5aa2ff`／V 琥珀 `#f5a524`，紅色留給錯誤）＋圖例（`bfMapLegend`）；分隔牆的厚、名稱、游標提示依方向（`bfWallTh`／`bfWallWhere`）；
+    BF IC 的游標提示多一列「極化 V（下半那一組）」；元件表高度格的 tooltip 寫這一列是哪個極化、哪一半。
 - **元件相對高度＝最上面那一列**（`applyBfHeightsFr2`，`recalc()` 裡 `computeAll` 之前；`bfPlanNow`＝這一次的排法，元件表與 3D 共用）。
   元件表那一格鎖定（`bfHLockHtml`）＋✂（`bfHgtUnlock` → `layout3d_fr2.hgtFree[_cid]`，改成自己填）；自己填時有「↺ 自動」（`bfHgtRelock`）。
   FR2 的元件相對高度＝距三片板子最下緣的距離（外殼座標 x − Bottom）。載入時自動帶入的高度當作載入時的狀態（不算未存修改）。
-- **`layout3d_fr2`**（專案欄位，只有本工具寫、以 `_cid` 為 key；跟 FR1 的 `layout3d` 分開）：`{ bf:{ sub, wall, split:false, grid }, hgtFree:{<_cid>:true}, posW:{<_cid>:[mm|null…]}, turn:{<_cid>:[0|90…]} }`，
+- **`layout3d_fr2`**（專案欄位，只有本工具寫、以 `_cid` 為 key；跟 FR1 的 `layout3d` 分開）：`{ bf:{ sub, wall, split:false, axis:'tb', pol:'VH', grid }, hgtFree:{<_cid>:true}, posW:{<_cid>:[mm|null…]}, turn:{<_cid>:[0|90…]} }`，
   只寫跟預設不同的；`l3fHas`／`l3fTidy`。生命週期跟 `layout3d` 同一套：`_buildProjectFields`（有才寫；全部回到預設而資料庫原本有 → `{}`）、
   `cloudLoadOne`／`handleFileLoad`／`saveProject`（匯出）、`projScreenDigest`（未存修改）；複製專案經 `_buildProjectFields` 帶著。
 
@@ -379,7 +388,8 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   BF IC 跟著天線陣列排、不能拖（「BF IC」分頁改排法）。
 - 契約測試：`tests/fr2-3d.test.js`（需要 WebGL＋`THREE_DIR`：[A] 排法與高度 [B] ✂／↺ [C] 3D 對計算 [D] BF IC 設定 [E] 存檔還原 [F] 匯出入 [G] FR1 不受影響
   [H] 工具列整套（部件複選、爆炸、攤開、翻轉、正視圖、透視、游標提示）[I] 熱分佈、剖面、PDF、全螢幕、標籤、報告用的 3D 圖 [J] 移動（posW／turn／高度寫回、存檔還原）
-  [K] 參數控制台的排列（標籤、疊的順序、平面排列小圖）[L] 實際疊構與熱往哪一面（板子位置、爆炸順序、穿板／掃描範圍提醒、改走另一面、沒有熱的一面不長鰭片））。
+  [K] 參數控制台的排列（標籤、疊的順序、平面排列小圖）[L] 實際疊構與熱往哪一面（板子位置、爆炸順序、穿板／掃描範圍提醒、改走另一面、沒有熱的一面不長鰭片）
+  [M] 合板／平對接／單面散熱 [N] BF IC 分組（上下各半、H 對調、小圖、存檔還原、名稱寫 H／V 的兩列各自分組與高度））。
 
 #### 排列通吃＋兩面鰭片（使用者定義 2026-12，PR 5）⚠️ 改排列、連接器或 FR2 鰭片前先看這裡
 

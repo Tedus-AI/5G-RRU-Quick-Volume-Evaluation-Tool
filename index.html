@@ -3915,11 +3915,12 @@ function fr2NotYetHtml(what){
 
 /* ── FR2：BF IC（Beamformer IC）跟著天線陣列排；元件相對高度自動帶最上面那一列 ──────────────────────
    使用者定義（2026-12）：AI-Thermal 建一列、類型 BFIC、數量＝顆數。BF IC 緊貼在它負責的天線單元正後方 →
-   排法由天線陣列決定（Fr2Calc.bfPlan：列 × 行、每顆負責 4 × 8 個單元、左右兩組＋HSK 分隔牆）；
+   排法由天線陣列決定（Fr2Calc.bfPlan：列 × 行、每顆負責 4 × 8 個單元、H／V 極化各一半＝左右或上下兩組＋HSK 分隔牆）；
    元件相對高度自動帶「最上面那一列」（離 I/O 端最遠、局部環溫最高 → 偏保守），元件表鎖定＋✂（✂ 之後自己填）。
    FR2 的元件相對高度＝距三片板子最下緣（I/O 端）的距離（外殼座標 x − Bottom 邊距；同 FR1 量到 PCB 下緣）。
    3D 頁的調整存專案欄位 layout3d_fr2（只有本工具寫；以 _cid 為 key；跟 FR1 的 layout3d 分開）：
      { bf: { sub:[a,b]（每顆負責的天線單元，預設 4 × 8）, wall（分隔牆厚 mm，預設 3）, split:false（不分組才寫）,
+             axis:'tb'（上下各半才寫；預設左右各半）, pol:'VH'（左／上那一組是 V 才寫；預設是 H）,
              grid:[列, 行, 方向]（手動指定排法才寫） },
        hgtFree: { <_cid>: true }（元件表按 ✂、BF IC 的高度改成自己填）,
        posW: { <_cid>: [每顆橫向 mm（元件中心距那一片板子的左緣）或 null＝自動] }, turn: { <_cid>: [每顆 0／90] }（3D 頁拖曳、⟳）,
@@ -3929,7 +3930,7 @@ var bfPlanNow=null;     // 這一次 recalc 的 BF IC 排法（元件表、3D �
 const L3F_KEYS=['bf','hgtFree','posW','turn','sink'];
 function l3fHas(){const L=layout3dFr2;if(!L)return false;return L3F_KEYS.some(k=>L[k]&&typeof L[k]==='object'&&Object.keys(L[k]).length>0);}
 function l3fTidy(){if(layout3dFr2){L3F_KEYS.forEach(k=>{if(layout3dFr2[k]&&!Object.keys(layout3dFr2[k]).length)delete layout3dFr2[k];});if(!l3fHas())layout3dFr2=null;}}
-function bfOpts(){const b=(layout3dFr2&&layout3dFr2.bf)||{};return {sub:b.sub,wall:b.wall,split:b.split,grid:b.grid};}
+function bfOpts(){const b=(layout3dFr2&&layout3dFr2.bf)||{};return {sub:b.sub,wall:b.wall,split:b.split,axis:b.axis,pol:b.pol,grid:b.grid};}
 function bfHgtFree(c){const H=layout3dFr2&&layout3dFr2.hgtFree;return !!(H&&c&&c._cid&&H[c._cid]===true);}
 /* 本體大小（排法檢查用）：AI-Thermal TH/ME 頁的元件大小 → 沒有就不檢查 */
 function bfBodyOf(c){
@@ -3938,7 +3939,9 @@ function bfBodyOf(c){
   if(m.length===1&&m[0]>0)return {l:m[0],w:m[0]};
   return (m.length>=2&&m[0]>0&&m[1]>0)?{l:m[0],w:m[1]}:null;
 }
-/* 這一個專案的 BF IC 排法：RF 類、類型 BFIC（或名稱）、沒排除、數量 > 0 的列；多列 → 合起來排，依序分給每一列 */
+/* 這一個專案的 BF IC 排法：RF 類、類型 BFIC（或名稱）、沒排除、數量 > 0 的列；多列 → 合起來排，依序分給每一列。
+   分兩組（H／V 極化各一半）時：名稱寫了 H／V 的列（Fr2Calc.bfPolOf：BFIC-H、BFIC_V…）先拿那個極化那一組；
+   其餘的列照順序、先拿左／上那一組再拿右／下那一組（同一組裡由上往下、由左往右）。 */
 function fr2BfPlan(p,comps){
   if(!isFr2())return null;
   const rows=((comps&&comps.rf)||[]).filter(c=>c&&!c._excluded&&Fr2Calc.isBfic(c)&&Math.floor(_num(c.Qty))>0);
@@ -3947,10 +3950,15 @@ function fr2BfPlan(p,comps){
   if(lay.err.length||!lay.arr)return {lay,plan:null,rows:rows.map(c=>({comp:c,cid:c._cid,chips:[],topX:NaN,hgt:NaN})),N:0};
   const N=rows.reduce((s,c)=>s+Math.floor(_num(c.Qty)),0);
   const plan=Fr2Calc.bfPlan(N,lay.arr,Object.assign(bfOpts(),{body:bfBodyOf(rows[0])}));
-  let k=0;
-  const per=rows.map(c=>{const n=Math.floor(_num(c.Qty)),ch=plan.chips.slice(k,k+n);k+=n;
+  const order=plan.split?plan.chips.filter(q=>q.grp===0).concat(plan.chips.filter(q=>q.grp===1)):plan.chips.slice();
+  const used=new Set(),take=(n,pol)=>{const out=[];[pol?order.filter(q=>q.pol===pol):[],order].forEach(L=>L.forEach(q=>{if(out.length<n&&!used.has(q)){used.add(q);out.push(q);}}));return out;};
+  const pols=rows.map(c=>plan.split?Fr2Calc.bfPolOf(c):null),got=rows.map(()=>null);
+  rows.forEach((c,i)=>{if(pols[i])got[i]=take(Math.floor(_num(c.Qty)),pols[i]);});
+  rows.forEach((c,i)=>{if(!got[i])got[i]=take(Math.floor(_num(c.Qty)),null);});
+  const per=rows.map((c,i)=>{const ch=got[i];
     const top=ch.length?Math.max(...ch.map(q=>q.x)):NaN;
-    return {comp:c,cid:c._cid,chips:ch,topX:top,hgt:isFinite(top)?Math.round((top-(_num(p.Btm)||0))*10)/10:NaN};});
+    const pol=ch.length&&ch[0].pol&&ch.every(q=>q.pol===ch[0].pol)?ch[0].pol:null;   // 這一列全部在同一個極化那一組
+    return {comp:c,cid:c._cid,chips:ch,pol,topX:top,hgt:isFinite(top)?Math.round((top-(_num(p.Btm)||0))*10)/10:NaN};});
   return {lay,plan,rows:per,N};
 }
 /* recalc 時（computeAll 之前）：BF IC 的元件相對高度＝最上面那一列（沒按 ✂ 的） */
@@ -3962,7 +3970,8 @@ function applyBfHeightsFr2(){
 function bfRowOf(c){const bp=bfPlanNow;return bp&&bp.plan&&bp.plan.ok?bp.rows.find(r=>r.comp===c)||null:null;}
 function bfHLockHtml(row,cat,i){
   const r=bfRowOf(row),h=_num(row['Height(mm)']);
-  const tip='FR2：BF IC 跟著天線陣列排（每顆在它負責的天線單元正後方，見 3D 模擬視圖）→ 元件相對高度自動帶「最上面那一列」'+
+  const pl=bfPlanNow&&bfPlanNow.plan,grp=r&&r.pol&&pl&&pl.groups?pl.groups.find(q=>q.pol===r.pol):null;
+  const tip='FR2：BF IC 跟著天線陣列排（每顆在它負責的天線單元正後方，見 3D 模擬視圖）'+(grp?'；這一列是 '+grp.pol+' 極化（'+grp.side+'半那一組）':'')+' → 元件相對高度自動帶「最上面那一列」'+
     '（離 I/O 端最遠、局部環溫最高 → 偏保守）＝ '+(r?r.hgt:'—')+' mm。天線陣列的位置、大小改了會跟著變。要自己填，按 ✂。';
   return '<div class="kcp-hlock" title="'+_vEsc(tip)+'"><span class="ro-val">'+(isFinite(h)?h:'—')+'</span><button class="btn btn-sm" onclick="bfHgtUnlock(\''+cat+'\','+i+')" title="改成自己填（不跟著天線陣列）" aria-label="改成自己填">✂</button><small>自動 · BF IC 最上面那一列</small></div>';
 }
@@ -5411,7 +5420,7 @@ function renderTab3(force){
 // ── FR2 3D（viewer3dFr2.js）：FR2 專案打開 3D 頁時才載入（ES module，three.js 走同一個 importmap）──
 // 資料：參數控制台＋computeAllFr2 的結果（lay、兩面散熱器、熱管、每片板子的熱往哪一面 sinks）＋每列的溫度與它走的那一面（sink、sinkOvr）
 //       ＋BF IC 的排法（bfPlanNow，3D 不自己排）。
-// 調整：BF IC 的排法設定（每顆負責的天線單元、分隔牆厚、左右兩組、手動排法）→ layout3d_fr2.bf → 重算（BF IC 的高度跟著變）。
+// 調整：BF IC 的排法設定（每顆負責的天線單元、分隔牆厚、分組（H／V 各半：左右／上下／不分組）、H 在哪一半、手動排法）→ layout3d_fr2.bf → 重算（BF IC 的高度跟著變）。
 var fr2v3dLoadP=null;
 function fr2v3dLoad(){
   if(window.RRU3DFR2)return Promise.resolve();
@@ -5443,7 +5452,7 @@ function build3dDataFr2(){
     rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
     edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{})},
     bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),
-      rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
+      rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,pol:r.pol,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
   };
 }
 /* FR2 3D 的調整（viewer3dFr2.js → hooks.onEdit）：
@@ -5457,6 +5466,8 @@ function r3fOnEdit(E){
     if(Array.isArray(E.bf.sub)&&E.bf.sub.length===2)b.sub=Fr2Calc.bfSub(E.bf.sub);
     if(typeof E.bf.wall==='number'&&E.bf.wall>=0)b.wall=E.bf.wall;
     if(E.bf.split===false)b.split=false;
+    if(E.bf.axis==='tb')b.axis='tb';
+    if(E.bf.pol==='VH')b.pol='VH';
     if(Array.isArray(E.bf.grid)&&E.bf.grid.length>=2)b.grid=E.bf.grid.slice(0,3).map(v=>Math.round(+v));
     layout3dFr2=layout3dFr2||{};layout3dFr2.bf=b;l3fTidy();
   }
