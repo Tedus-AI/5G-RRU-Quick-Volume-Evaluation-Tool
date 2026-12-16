@@ -298,7 +298,15 @@
     }
     var cx = Lrf / 2 + antDx, cz = Wrf / 2 + antDz;
     var arr = rect(cx - antL / 2, cx + antL / 2, cz - antW / 2, cz + antW / 2);
-    if (!inside(arr, rf)) err.push({ key: 'fr2_ant_L', why: '天線陣列（含偏移）超出 RF 板' });
+    // 超出 RF 板：分開寫長度、寬度哪一個方向、超出多少、哪一緣（使用者回報：寬度超出卻寫「陣列長」）
+    // 陣列本身就比 RF 板大（big）→ 移位置也放不下，要縮小陣列
+    var oB = rf.x0 - arr.x0, oT = arr.x1 - rf.x1, oLf = rf.z0 - arr.z0, oR = arr.z1 - rf.z1, bigL = antL - Lrf, bigW = antW - Wrf;
+    if (oB > 1e-6 || oT > 1e-6) err.push({ key: 'fr2_ant_L', dir: 'x', side: oT >= oB ? 'top' : 'bottom', over: round(Math.max(oB, oT), 2), big: bigL > 1e-6 ? round(bigL, 2) : 0,
+      why: bigL > 1e-6 ? '天線陣列長 ' + round(antL, 1) + ' 比 RF 板長 ' + round(Lrf, 1) + ' 還大 ' + round(bigL, 1) + ' mm'
+        : '天線陣列（含偏移）沿長度超出 RF 板' + (oT >= oB ? '上緣' : '下緣（I/O 端）') + ' ' + round(Math.max(oB, oT), 1) + ' mm' });
+    if (oLf > 1e-6 || oR > 1e-6) err.push({ key: 'fr2_ant_W', dir: 'z', side: oR >= oLf ? 'right' : 'left', over: round(Math.max(oLf, oR), 2), big: bigW > 1e-6 ? round(bigW, 2) : 0,
+      why: bigW > 1e-6 ? '天線陣列寬 ' + round(antW, 1) + ' 比 RF 板寬 ' + round(Wrf, 1) + ' 還大 ' + round(bigW, 1) + ' mm'
+        : '天線陣列（含偏移）沿寬度超出 RF 板' + (oR >= oLf ? '右緣' : '左緣') + ' ' + round(Math.max(oLf, oR), 1) + ' mm' });
     out.raw = { rf: rf, dg: dg, pw: pw, arr: arr };   // 相對 RF 板的座標（有錯誤也照樣給：參數控制台的小圖要畫得出哪裡重疊）
 
     // 厚度方向（y）：RF 板天線面 y=0。疊板：Digital、PWR 板正面同一水平，在 RF 板背面往下「連接器高度」；

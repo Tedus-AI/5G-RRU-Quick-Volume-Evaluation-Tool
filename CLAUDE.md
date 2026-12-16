@@ -32,7 +32,8 @@
       //            FR2 的天線陣列（天線禁置區）跟著 BF IC 推算：fr2_ant_pitch（單元間距）／fr2_ant_dummy（外圈 dummy 圈數）／fr2_ant_edge（板邊）＋fr2_ant_manual（✂ 改手填才 true；
       //            推算時 fr2_ant_L／W 是推導值、照樣寫），見「天線陣列跟著 BF IC」；
       //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, axis, rot90, rowPitch, colPitch, grid, gapK}（BF IC 排法設定；axis 'tb'＝上下各半、rot90＝本體原地轉 90°、gapK＝H／V 兩組中間多空幾排天線單元（預設 2 不寫）、
-      //                          rowPitch／colPitch＝列距／行距；整組位置不存這裡＝天線陣列偏移 global_params.fr2_ant_dx／dz，BF IC 跟著陣列）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）,
+      //                          rowPitch／colPitch＝列距／行距；edgeB／edgeL＝3D 填過的 BF IC 座標（最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣，陣列跟著 BF IC 推算時當錨點，見「BF IC 的座標以 3D 調的為準」；
+      //                          沒填＝置中＋天線陣列偏移 global_params.fr2_ant_dx／dz）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）,
       //                          posL:{<_cid>:[每顆在 3D 的長度位置 mm 或 null]}（一列多顆時逐顆擺；只改 3D、不改溫度計算）,
       //                          posW:{<_cid>:[每顆橫向 mm 或 null]}（元件中心距那一片板子的左緣）, turn:{<_cid>:[每顆 0／90]}（3D 頁拖曳、⟳）,
       //                          sink:{<_cid>:'front'|'rear'}（元件設定「走哪一面」：這顆改走另一面散熱器；不寫進 AI-Thermal 的元件規格）}；
@@ -394,6 +395,19 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     `bfPosInfo`／`bfPosApply`，`r3fOnEdit` 的 `{ bfPos: { edgeB|edgeL: mm|null } }`）→ 陣列、塑膠窗（禁置區＋掃描範圍）、窗旁的前鰭片斜切、掃描範圍檢查都由 `Fr2Calc.layout` 跟著算、溫度重算。
     空白／「置中」＝偏移 0（陣列在 RF 板中間）。可填範圍＝陣列不超出 RF 板（`pos.rangeB／rangeL`；超出 → 放回原值＋提醒寫出範圍）。「回到預設」連陣列一起回到中間。
     `bfPlan` 的 `ref`＝RF 板（`lay.rf`）：量 `edgeB／edgeL`、BF IC 超出 RF 板 → 提醒（有本體大小用本體、沒有用中心）。
+  - **BF IC 的座標以 3D 調的為準**（使用者 2026-12：「天線陣列抓錯 BF IC 位置，不該抓系統預設自己排的方式，要以 3D 那邊的 IC 為座標來做天線陣列」）——
+    只在**陣列跟著 BF IC 推算**（`fr2AntFollow`）時；陣列手填時照上一條（偏移是來源、BF IC 置中在陣列）：
+    - 3D 填過「離 RF 板下緣／左緣」→ 記成 **`layout3d_fr2.bf.edgeB／edgeL`**（`bfPosApply` → `fr2BfAtSet`，夾在可填範圍裡）＝BF IC 的座標（錨點）。
+      `fr2AntDerive` 照它反推陣列偏移：`dx ＝ edgeB ＋ (actL − tileX)/2 − RF 長/2`（`dz` 同理）＝陣列中心＝BF IC 整組的中心 → 參數控制台的偏移是推導值（輸入框跟著換）。
+      之後改列距、行距、每顆的單元 → **最下面那一列／最左邊那一行不動**、陣列照 BF IC 的範圍長大（原本以陣列中心為準，BF IC 會被拉回置中）。
+    - 沒填（空白／「置中」）→ 照參數控制台的偏移（陣列置中＋偏移、BF IC 置中在陣列）。在參數控制台改偏移（`fr2AntOffEdit`）→ 那個方向不再固定（偏移變成來源）。
+      「回到預設」清掉兩個方向。`r3fOnEdit` 換 `bf` 時錨點照留；`bfPosMigrate`（#146 舊資料轉偏移）只在陣列手填時做。
+    - **調了列距／行距而排法還是「自動」→ 把目前的排法（列 × 行）固定成 `bf.grid`**：自動排法照陣列大小重新挑，不固定的話調完中心距整組會換成別的排法。要回自動＝排法選「自動」。
+    - 天線卡片多一行「BF IC 32 顆 · 4 列 × 8 行 · 中心距 30.0 × 18.0」「BF IC 位置：下緣 …（固定）、左緣 … mm」（`fr2BfAtLine`）；3D「BF IC」分頁的整組位置標題／說明照錨點寫（`build3dDataFr2` 的 `bf.at`）。
+    - BF IC 的元件相對高度按 ✂ 自己填、跟 3D 的位置（最上面那一列）不同 → 琥珀色「跟 3D 的 BF IC 位置不同」（溫度照自己填的算；位置要到 3D 改）。
+    - **天線陣列超出 RF 板寫對方向**（使用者回報：寬度超出卻寫「陣列長」）：`Fr2Calc.layout` 分開長度（key `fr2_ant_L`）／寬度（`fr2_ant_W`），寫哪一緣、超出多少；
+      陣列本身比 RF 板大（`big`）→ 寫「陣列寬 … 比 RF 板寬 … 還大」。跟著 BF IC 推算時長寬輸入框藏著 → `fr2AntErrView` 指到看得到的「偏移・長／寬」，並寫怎麼改（往哪移多少、或縮小列距／行距）。
+    - 契約測試：`tests/fr2.test.js` [R]、`tests/fr2-calc.unit.test.js` [B]。
     ⚠ #146 存在 `layout3d_fr2.bf.edgeB／edgeL` 的舊資料（只移 BF IC、陣列不動）→ `bfPosMigrate`（recalc 裡）換成陣列偏移、從 bf 拿掉（超出範圍夾回去；只改畫面、存檔才寫回）。
   - 自己填了列距／行距 → 說明「BF IC 不一定在它負責的天線單元正後方」（整組照樣置中在陣列）。高度（最上面那一列）跟著位置與列距走。
   - 側欄：「本體原地轉 90°」勾選、「間距（整排、整列一起調；中心距）」兩格、「整組位置（中心到 RF 板邊）」兩格（空白＝自動／置中，placeholder＝目前的值）；

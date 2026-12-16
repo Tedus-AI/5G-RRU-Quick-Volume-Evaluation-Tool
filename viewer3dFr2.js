@@ -2776,17 +2776,20 @@ function renderBf() {
     o.rowPitch, f1(pl.tileX), pl.pitchAuto.X, '自動', '子陣列大小');
   h += bfNumRow('pz', 'colPitch', '行距（左右）', '左右相鄰兩行 BF IC 的中心距（整列一起調）。空白＝子陣列大小。分兩組時，兩組之間再加分隔牆厚',
     o.colPitch, f1(pl.tileZ), pl.pitchAuto.Z, '自動', '子陣列大小');
-  // 整組位置＝天線陣列的位置（BF IC 永遠置中在陣列；改這兩格＝改參數控制台的天線陣列偏移 → 陣列、塑膠窗、窗旁鰭片跟著移，溫度重算）
-  const ps = b.pos, rg = q => q ? f1(q[0]) + '～' + f1(q[1]) : '—';
-  h += '<div class="cgrp">整組位置（BF IC＋天線陣列一起移；中心到 RF 板邊）</div>';
+  // 整組位置：陣列跟著 BF IC 推算時（b.at）＝BF IC 的座標（填了就固定在那裡，陣列照 BF IC 的位置推算；之後改列距、行距不會被拉回置中）；
+  // 陣列手填時＝天線陣列偏移（BF IC 置中在陣列）。兩種都改參數控制台的偏移 → 陣列、塑膠窗、窗旁鰭片跟著移，溫度重算
+  const ps = b.pos, at = b.at, rg = q => q ? f1(q[0]) + '～' + f1(q[1]) : '—';
+  h += '<div class="cgrp">' + (at ? '整組位置（BF IC 的座標；天線陣列照它推算）' : '整組位置（BF IC＋天線陣列一起移；中心到 RF 板邊）') + '</div>';
   if (BF_MSG) h += '<div class="warn">⚠ ' + esc(BF_MSG) + '</div>';
-  const posTip = '整組＝BF IC＋天線陣列一起移（BF IC 照舊在它負責的天線單元正後方）；改的是參數控制台「天線陣列與掃描角」的偏移 → 前蓋的塑膠窗（照掃描角）、窗旁的鰭片跟著移，溫度重算。空白＝置中（陣列在 RF 板中間）';
-  const offB = ps ? Math.abs(ps.dx) > 1e-9 : false, offL = ps ? Math.abs(ps.dz) > 1e-9 : false;
+  const posTip = at ? '填了＝BF IC 固定在這個座標（中心到 RF 板邊），天線陣列＝BF IC 的範圍＋每顆子陣列＋dummy＋板邊，照這個位置推算（參數控制台的陣列偏移跟著換）；之後改列距、行距、每顆的天線單元，這一列／這一行不動。前蓋的塑膠窗（照掃描角）、窗旁的鰭片跟著移，溫度重算。空白＝置中（陣列在 RF 板中間）'
+    : '整組＝BF IC＋天線陣列一起移（BF IC 照舊在它負責的天線單元正後方）；改的是參數控制台「天線陣列與掃描角」的偏移 → 前蓋的塑膠窗（照掃描角）、窗旁的鰭片跟著移，溫度重算。空白＝置中（陣列在 RF 板中間）';
+  const offB = at ? at.b != null : ps ? Math.abs(ps.dx) > 1e-9 : false, offL = at ? at.l != null : ps ? Math.abs(ps.dz) > 1e-9 : false;
   h += bfNumRow('eb', 'edgeB', '離 RF 板下緣', '最下面那一列 BF IC 的中心離 RF 板下緣（I/O 端）的距離。' + posTip + '。可填 ' + rg(ps && ps.rangeB) + ' mm（陣列不可以超出 RF 板）',
     offB ? f1(pl.edgeB) : null, isFinite(pl.edgeB) ? f1(pl.edgeB) : '', !offB, '置中', '陣列在 RF 板中間');
   h += bfNumRow('el', 'edgeL', '離 RF 板左緣', '最左邊那一行 BF IC 的中心離 RF 板左緣的距離（從天線面看、I/O 端朝下的左邊；從 BF IC 那一面看是右邊）。' + posTip + '。可填 ' + rg(ps && ps.rangeL) + ' mm',
     offL ? f1(pl.edgeL) : null, isFinite(pl.edgeL) ? f1(pl.edgeL) : '', !offL, '置中', '陣列在 RF 板中間');
-  if (ps) h += '<div class="note">天線陣列跟著移（＝參數控制台的陣列偏移 長 ' + f1(ps.dx) + '、寬 ' + f1(ps.dz) + ' mm）→ 塑膠窗照掃描角跟著移、溫度重算。可填：下緣 ' + rg(ps.rangeB) + '、左緣 ' + rg(ps.rangeL) + ' mm</div>';
+  if (ps) h += '<div class="note">' + (at ? '天線陣列照 BF IC 的座標推算' + (at.b != null || at.l != null ? '（固定：' + [at.b != null ? '下緣 ' + f1(at.b) : '', at.l != null ? '左緣 ' + f1(at.l) : ''].filter(Boolean).join('、') + ' mm）' : '') + '：中心＝BF IC 整組的中心（＝參數控制台的陣列偏移 長 ' + f1(ps.dx) + '、寬 ' + f1(ps.dz) + ' mm）'
+      : '天線陣列跟著移（＝參數控制台的陣列偏移 長 ' + f1(ps.dx) + '、寬 ' + f1(ps.dz) + ' mm）') + ' → 塑膠窗照掃描角跟著移、溫度重算。可填：下緣 ' + rg(ps.rangeB) + '、左緣 ' + rg(ps.rangeL) + ' mm</div>';
   const gapX = pl.bx > 0 ? pl.pitchX - pl.bx : NaN, gapZ = pl.bz > 0 ? pl.pitchZ - pl.bz : NaN;
   h += '<dl class="kv">' +
     (ant ? '<dt>天線禁置區（跟著 BF IC）</dt><dd>' + f1(ant.L) + ' × ' + f1(ant.W) + ' mm</dd>' : '<dt>天線陣列（手填）</dt><dd>' + f1(P.lay.arr.x1 - P.lay.arr.x0) + ' × ' + f1(P.lay.arr.z1 - P.lay.arr.z0) + ' mm</dd>') +

@@ -1297,7 +1297,7 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <label class="fr2-ant-fol" title="fr2_ant_edge：最外圈 dummy 單元的格子邊到天線禁置區外框（設計圖：379 − 2 × 146 ＝ 87 mil ≈ 2.21 mm）">板邊 (mm)</label><input type="number" id="fr2_ant_edge" class="fr2-ant-fol" step="0.01" min="0" onchange="recalc()">
     <div class="row2 fr2-ant-man"><div><label title="fr2_ant_L：天線陣列（天線禁置區）沿長度的尺寸。有 BF IC 時跟著 BF IC 推算（鎖定），按 ✂ 才手填">陣列長 (mm)</label><input type="number" id="fr2_ant_L" step="1" onchange="recalc()"></div><div><label title="fr2_ant_W：天線陣列（天線禁置區）沿寬度的尺寸">陣列寬 (mm)</label><input type="number" id="fr2_ant_W" step="1" onchange="recalc()"></div></div>
     <div class="fr2-ant-relock" id="fr2-ant-relock"></div>
-    <div class="row2"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿長度（＋＝往上，遠離 I/O 端）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・長 (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="recalc()"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿寬度（＋＝往右）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・寬 (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="recalc()"></div></div>
+    <div class="row2"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿長度（＋＝往上，遠離 I/O 端）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・長 (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="fr2AntOffEdit('edgeB')"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿寬度（＋＝往右）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・寬 (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="fr2AntOffEdit('edgeL')"></div></div>
     <div class="row2 fr2-fmetal-only"><div><label title="fr2_scan_az：水平（方位）掃描角 ±，沿整機寬度">水平掃描 ± (°)</label><input type="number" id="fr2_scan_az" step="1" min="0" onchange="recalc()"></div><div><label title="fr2_scan_el：垂直（仰角）掃描角 ±，沿整機長度">垂直掃描 ± (°)</label><input type="number" id="fr2_scan_el" step="1" min="0" onchange="recalc()"></div></div>
     <label class="fr2-fmetal-only" title="fr2_scan_mg：掃描角再加幾度當餘裕；塑膠窗大小與窗旁鰭片的斜切都用「掃描角＋餘裕」">角度餘裕 (°)</label><input type="number" id="fr2_scan_mg" class="fr2-fmetal-only" step="1" min="0" onchange="recalc()">
     <label class="sb-sub" title="天線前方、掃描角範圍內不可以有金屬 → 那一塊前蓋是塑膠天線罩">塑膠天線罩</label>
@@ -3778,8 +3778,16 @@ function listBadGlobalsFr2(p,comps){
   if(hot('Thermal Via'))GLOBAL_REQ_VIA.forEach(k=>{if(!pos(k)&&!has(k))bad.push({key:k,why:'須大於 0（有 Thermal Via 元件）'});});
   if(hot('Copper Coin'))GLOBAL_REQ_COIN.forEach(k=>{if(!pos(k))bad.push({key:k,why:'須大於 0（有 Copper Coin 元件）'});else if(k==='Voiding'&&parseFloat(p[k])>1)bad.push({key:k,why:'須在 0～1 之間'});});
   koPctBad(p,['fr2_rear_ko_pct','fr2_front_ko_pct'].filter(use),bad);
-  if(!bad.some(b=>/^fr2_/.test(b.key)))fr2Layout(p).err.forEach(e=>{if(!has(e.key))bad.push(e);});
+  if(!bad.some(b=>/^fr2_/.test(b.key)))fr2Layout(p).err.forEach(e=>{const q=fr2AntErrView(e,p);if(!has(q.key))bad.push(q);});
   return bad;
+}
+/* 天線陣列超出 RF 板：跟著 BF IC 時陣列長寬是推導值（輸入框藏起來）→ 指到看得到的偏移那一格，並寫出怎麼改 */
+function fr2AntErrView(e,p){
+  if(!e||(e.key!=='fr2_ant_L'&&e.key!=='fr2_ant_W')||!e.dir||!fr2AntFollow(p))return e;
+  const x=e.dir==='x',mv={top:'往下（往 I/O 端）',bottom:'往上',right:'往左',left:'往右'}[e.side]||'';
+  return Object.assign({},e,{key:x?'fr2_ant_dx':'fr2_ant_dz',
+    why:e.why+'：天線陣列照 3D 的 BF IC 位置推算 → '+(e.big?'移位置也放不下，在 3D「BF IC」分頁縮小'+(x?'列距':'行距')+'、每顆負責的天線單元或兩組中間多空的排數（或加大 RF 板）'
+      :'在 3D「BF IC」分頁把整組'+mv+'移 '+Math.ceil(e.over*10)/10+' mm 以上，或縮小'+(x?'列距':'行距')+'、每顆負責的天線單元')});
 }
 
 /* 一顆散熱器（後殼或前蓋）：熱負載 × 安全係數 ＝ h × η × A(FH) × 允許溫升，反推鰭片高 FH。
@@ -4279,10 +4287,12 @@ function bfPosApply(k,v,info){
   if(Object.is(off,-0))off=0;
   const el=document.getElementById(key);if(el)el.value=String(off);
   G[key]=off;
+  if(fr2AntFollow(G))fr2BfAtSet(side,v==null?null:Math.min(Math.max(v,info[rg][0]),info[rg][1]));   // 跟著 BF IC：記住 BF IC 的位置（之後改列距、行距不會被拉回置中）
 }
 /* 舊資料（#146 存在 layout3d_fr2.bf 的 edgeB／edgeL：只移 BF IC、陣列不動）→ 換成陣列偏移、拿掉（只改畫面，存檔才寫回；不算未存修改） */
 function bfPosMigrate(){
   const b=layout3dFr2&&layout3dFr2.bf;if(!b||(!('edgeB' in b)&&!('edgeL' in b)))return;
+  if(fr2AntFollow(G))return;   // 陣列跟著 BF IC：edgeB／edgeL 就是 BF IC 的位置（錨點，fr2AntDerive 用），不換成偏移
   const okN=v=>typeof v==='number'&&isFinite(v),eB=b.edgeB,eL=b.edgeL;
   delete b.edgeB;delete b.edgeL;l3fTidy();
   if(!isFr2()||(!okN(eB)&&!okN(eL)))return;
@@ -4307,8 +4317,23 @@ function fr2AntDerive(){
   const N=fr2BfRowsOf(components).reduce((s,c)=>s+Math.floor(_num(c.Qty)),0),a=Fr2Calc.antFromBf(N,fr2AntOpts(G));
   fr2AntNow=a;if(!a.ok)return;
   const r2=v=>Math.round(v*100)/100;G.fr2_ant_L=r2(a.L);G.fr2_ant_W=r2(a.W);
-  ['fr2_ant_L','fr2_ant_W'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=String(G[k]);});
+  // BF IC 的位置以 3D 調的為準（使用者 2026-12：「以 3D 那邊的 IC 為座標來做天線陣列」）：3D「BF IC」分頁填過「離 RF 板下緣／左緣」
+  // → 最下面那一列／最左邊那一行固定在那裡，陣列＝BF IC 的範圍＋每顆子陣列＋dummy＋板邊 → 陣列中心（偏移）由它推算；
+  // 之後改列距、行距、每顆的單元，BF IC 不會被「置中」拉走。沒填過 → 照參數控制台的偏移（陣列置中＋偏移，BF IC 置中在陣列）
+  const at=fr2BfAt();
+  if(at.b!=null)G.fr2_ant_dx=r2(at.b+(a.actL-a.tileX)/2-_num(G.fr2_rf_L)/2);
+  if(at.l!=null)G.fr2_ant_dz=r2(at.l+(a.actW-a.tileZ)/2-_num(G.fr2_rf_W)/2);
+  ['fr2_ant_L','fr2_ant_W','fr2_ant_dx','fr2_ant_dz'].forEach(k=>{const el=document.getElementById(k);if(el&&document.activeElement!==el)el.value=String(G[k]);});
 }
+/* 3D 調的 BF IC 位置（layout3d_fr2.bf.edgeB／edgeL：最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣，mm）；只在跟著 BF IC 推算時當錨點 */
+function fr2BfAt(){const b=(layout3dFr2&&layout3dFr2.bf)||{},ok=v=>typeof v==='number'&&isFinite(v);return {b:ok(b.edgeB)?b.edgeB:null,l:ok(b.edgeL)?b.edgeL:null};}
+function fr2BfAtSet(k,v){   // k：'edgeB'／'edgeL'；v＝null → 不固定（置中）
+  layout3dFr2=layout3dFr2||{};layout3dFr2.bf=Object.assign({},layout3dFr2.bf||{});
+  if(v==null)delete layout3dFr2.bf[k];else layout3dFr2.bf[k]=Math.round(v*100)/100;
+  l3fTidy();
+}
+/* 參數控制台改了偏移 → 那個方向不再固定 BF IC 的位置（偏移變成來源） */
+function fr2AntOffEdit(k){if(fr2AntFollow(G))fr2BfAtSet(k,null);recalc();}
 /* 存檔時（資料庫裡／匯入的檔案裡）的陣列長寬：舊專案手填過的值，卡片寫出來、按 ✂ 改回它。
    fr2AntGp＝載入時的 global_params（loadGlobalsForProject）、存檔成功後換成寫進去的那一份 */
 let fr2AntGp=null;
@@ -4328,13 +4353,21 @@ function renderFr2Ant(){
   const a=fr2AntNow,cut='<button type="button" class="fr2-ant-btn" onclick="fr2AntCut()" title="改成手填陣列長寬（不跟著 BF IC）" aria-label="改成手填天線陣列長寬">✂</button>';
   if(!a||!a.ok){box.innerHTML='<div class="fa-head"><span>天線禁置區 · 跟著 BF IC</span>'+cut+'</div><div class="fa-val">—</div><div class="dd-sum">單元間距還沒填（須大於 0）</div>';return;}
   const sv=fr2AntSavedOf(),was=sv&&(Math.abs(sv.L-_num(G.fr2_ant_L))>0.05||Math.abs(sv.W-_num(G.fr2_ant_W))>0.05);
-  const tip='長 × 寬（mm）＝每顆 BF IC 的子陣列拼起來（'+a.r+' 列 × '+a.c+' 行、每顆 '+a.sx+' × '+a.sz+' 個單元 × 間距 '+vrN(a.d)+'）'+(a.split?'＋兩組中間多空 '+a.gapK+' 排':'')+'＋外圈 dummy '+a.nd+' 圈＋板邊 '+vrN(a.edge)+' mm。BF IC 的排法在 3D 模擬視圖的「BF IC」分頁改';
+  const tip='長 × 寬（mm）＝照 3D 的 BF IC 座標：BF IC 的範圍（中心距 '+vrN(+a.pX.toFixed(2))+' × '+vrN(+a.pZ.toFixed(2))+'）＋每顆的子陣列（'+a.r+' 列 × '+a.c+' 行、每顆 '+a.sx+' × '+a.sz+' 個單元 × 間距 '+vrN(a.d)+'）'+(a.split?'＋兩組中間多空 '+a.gapK+' 排':'')+'＋外圈 dummy '+a.nd+' 圈＋板邊 '+vrN(a.edge)+' mm。BF IC 的排法在 3D 模擬視圖的「BF IC」分頁改';
   box.innerHTML='<div class="fa-head" title="'+_vEsc(tip)+'"><span>天線禁置區 · 跟著 BF IC</span>'+cut+'</div>'+
     '<div class="fa-val" title="'+_vEsc(tip)+'">'+f1(a.L)+' × '+f1(a.W)+'<small>mm</small></div>'+
-    '<div class="dd-sum">BF IC '+a.N+' 顆 · '+a.r+' 列 × '+a.c+' 行</div>'+
+    '<div class="dd-sum">BF IC '+a.N+' 顆 · '+a.r+' 列 × '+a.c+' 行 · 中心距 '+f1(a.pX)+' × '+f1(a.pZ)+'</div>'+
+    fr2BfAtLine()+
     '<div class="dd-sum">'+a.rows+' × '+a.cols+' 個單元（每顆 '+a.sx+' × '+a.sz+(a.split?'、中間多 '+a.gapK+' 排':'')+'、dummy '+a.nd+' 圈）</div>'+
     (a.fit?'':'<div class="fr2-ant-was">比 RF 板大：請確認 BF IC 的排法、單元間距或 RF 板尺寸</div>')+
     (was?'<div class="fr2-ant-was">存檔時 '+f1(sv.L)+' × '+f1(sv.W)+(sv.manual?'':'（按 ✂ 改回手填這一組）')+' → 按「儲存專案」寫回</div>':'');
+}
+/* 天線卡片的一行：BF IC 在 RF 板上的座標（最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣）、有沒有在 3D 固定 */
+function fr2BfAtLine(){
+  const pl=bfPlanNow&&bfPlanNow.plan;if(!pl||!pl.ok||!isFinite(pl.edgeB))return '';
+  const at=fr2BfAt(),f1=v=>(+v).toFixed(1),fx=at.b!=null||at.l!=null;
+  return '<div class="dd-sum" title="BF IC 的座標＝3D 模擬視圖「BF IC」分頁的「離 RF 板下緣／左緣」（最下面那一列／最左邊那一行的中心）。'+
+    (fx?'填過的方向固定在那裡，天線陣列照 BF IC 的位置推算（中心＝BF IC 整組的中心）；改列距、行距、每顆的單元時那一列／那一行不動':'沒填＝陣列照參數控制台的偏移擺、BF IC 置中在陣列')+'">BF IC 位置：下緣 '+f1(pl.edgeB)+(at.b!=null?'（固定）':'')+'、左緣 '+f1(pl.edgeL)+(at.l!=null?'（固定）':'')+' mm</div>';
 }
 /* 掃描軸心：BF IC 每一組的中心（離天線陣列中心多少）→ G._scan（Fr2Calc.layout 讀；底線開頭＝不存檔） */
 function fr2ScanSet(){
@@ -4362,7 +4395,9 @@ function bfHLockHtml(row,cat,i){
 }
 function bfFreeNoteHtml(row,cat,i){
   const r=bfRowOf(row);if(!r||!bfHgtFree(row))return '';
-  return '<div class="kcp-src"><button type="button" class="bf-relock" onclick="bfHgtRelock(\''+cat+'\','+i+')" title="改回自動：跟著天線陣列（BF IC 最上面那一列）">↺ 自動（'+r.hgt+' mm）</button></div>';
+  const h=_num(row['Height(mm)']),diff=isFinite(h)&&isFinite(r.hgt)&&Math.abs(h-r.hgt)>0.05;
+  return '<div class="kcp-src'+(diff?' warn':'')+'"'+(diff?' title="溫度照這一格算；3D 的 BF IC（最上面那一列）在 '+r.hgt+' mm。要改 BF IC 的位置請到 3D 模擬視圖「BF IC」分頁（離 RF 板下緣），天線陣列會跟著"':'')+'>'+
+    (diff?'跟 3D 的 BF IC 位置不同 ':'')+'<button type="button" class="bf-relock" onclick="bfHgtRelock(\''+cat+'\','+i+')" title="改回自動：跟著 3D 的 BF IC（最上面那一列）">↺ 自動（'+r.hgt+' mm）</button></div>';
 }
 function bfHgtUnlock(cat,i){
   const c=components[cat]&&components[cat][i];if(!c)return;
@@ -5844,7 +5879,7 @@ function build3dDataFr2(){
     rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,bn:R.Bottleneck_Name,
     rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
     edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{}),posL:CompMerge.clone((layout3dFr2&&layout3dFr2.posL)||{})},
-    bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),pos:bfPosInfo(bp),ant:fr2AntNow&&fr2AntNow.ok?CompMerge.clone(fr2AntNow):null,
+    bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),pos:bfPosInfo(bp),at:fr2AntFollow(G)?fr2BfAt():null,ant:fr2AntNow&&fr2AntNow.ok?CompMerge.clone(fr2AntNow):null,
       rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,grp:r.grp,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
   };
 }
@@ -5866,6 +5901,11 @@ function r3fOnEdit(E){
     ['rowPitch','colPitch'].forEach(k=>{if(okN(E.bf[k])&&E.bf[k]>0)b[k]=Math.round(E.bf[k]*100)/100;});
     if(Array.isArray(E.bf.grid)&&E.bf.grid.length>=2)b.grid=E.bf.grid.slice(0,3).map(v=>Math.round(+v));
     if(okN(E.bf.gapK)&&E.bf.gapK>=0&&Math.round(E.bf.gapK)!==Fr2Calc.BF_GAPK)b.gapK=Math.round(E.bf.gapK);   // 兩組中間多空幾排天線單元（預設 2 排不寫）
+    const ob=(layout3dFr2&&layout3dFr2.bf)||{};['edgeB','edgeL'].forEach(k=>{if(okN(ob[k]))b[k]=ob[k];});   // BF IC 的位置（錨點）留著；「回到預設」由 bfPos:null 清掉
+    // 自己調了列距／行距、排法還是「自動」→ 把目前看到的排法（列 × 行）固定下來：自動排法會照陣列大小重新挑，
+    // 不固定的話調完中心距 BF IC 可能整組換成別的排法（使用者：「不該抓系統預設自己排的方式」）。要回自動 → 排法選「自動」
+    const pn=bfPlanNow&&bfPlanNow.plan;
+    if(!b.grid&&fr2AntFollow(G)&&pn&&pn.ok&&['rowPitch','colPitch'].some(k=>b[k]&&b[k]!==ob[k]))b.grid=[pn.r,pn.c,pn.o];   // 陣列手填時排法看陣列形狀、跟中心距無關 → 不用固定
     layout3dFr2=layout3dFr2||{};layout3dFr2.bf=b;l3fTidy();
   }
   if(E.bfPos&&typeof E.bfPos==='object'){   // 先用目前的排法量（列距改了也是下一次才換）

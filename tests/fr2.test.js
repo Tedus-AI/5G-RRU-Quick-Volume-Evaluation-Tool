@@ -22,6 +22,7 @@
  *       PWR 分板（貼著 Digital、一邊對齊＋偏移／相對 RF 板定位）／合板；平對接（同一層、不重疊、對齊一面、連接器跨在中間）；兩面各自的鰭片製程＋流阻比＋找最低流阻比；
  *       銅塊／錫片沒用到就藏起來；舊 FR2 專案轉換（結果不變）；敏感度分析兩面各一組 ①
  *   [P] 上下蓋各自的安全係數（fr2_rear_margin／fr2_front_margin）：只影響那一面、說明文字寫各自的係數、舊專案沿用原本的 Margin
+ *   [R] BF IC 的座標以 3D 調的為準：填過「離 RF 板下緣／左緣」→ 固定、陣列照它推算、改中心距不會被拉回置中、排法固定；超出 RF 板寫對方向與怎麼改
  *   [Q] 天線陣列跟著 BF IC（使用者的設計圖 2026-12）：禁置區＝每顆的子陣列拼起來＋中間多空的排數＋dummy＋板邊（鎖定＋✂／↺）、改排法跟著變、存檔還原、
  *       舊專案（手填過）換成推算值＋寫出存檔時的值、✂ 改回那一組；沒有 BF IC＝手填；掃描軸心＝每組中心；單元間距清空擋計算
  *   [O] 整機架構下拉（雙面／單面散熱 × 疊板／平對接）：每一種只留要填的欄位；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋（不散熱）
@@ -732,6 +733,55 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const Q10 = await antSt();
   ok('單元間距清空 → 擋計算（名稱寫「單元間距」）', Q10.blocked && (Q10.bad || []).some(b => b.key === 'fr2_ant_pitch'), Q10.bad);
   await setv('fr2_ant_pitch', +dd.toFixed(4));
+
+  console.log('\n[R] BF IC 的座標以 3D 調的為準（使用者 2026-12：「以 3D 那邊的 IC 為座標來做天線陣列」）＋超出 RF 板寫對方向');
+  // 使用者的專案形狀：32 顆、每顆 4 × 4、上下各半、列距 30、行距 18、RF 板 400 × 200、偏移・寬 19.9
+  await page.evaluate(async () => {
+    const p = JSON.parse(JSON.stringify(window.__db.projects.ANT));
+    Object.assign(p.global_params, { fr2_rf_L: 400, fr2_rf_W: 200, fr2_dg_W: 200, fr2_pw_W: 200, fr2_ant_manual: false, fr2_ant_pitch: 3.708, fr2_ant_dummy: 2, fr2_ant_edge: 2.21, fr2_ant_dx: 0, fr2_ant_dz: 19.9 });
+    p.rf_data = p.rf_data.map(c => c.Type === 'BFIC' ? Object.assign({}, c, { Qty: 32 }) : c);
+    p.layout3d_fr2 = { bf: { axis: 'tb', sub: [4, 4], rowPitch: 30, colPitch: 18 } }; window.__db.projects.ANT3 = p;
+    await cloudLoadOne('ANT3'); switchTab(0);
+  });
+  const BRs = () => page.evaluate(() => { const pl = bfPlanNow && bfPlanNow.plan; return { L: G.fr2_ant_L, W: G.fr2_ant_W, dx: G.fr2_ant_dx, dz: G.fr2_ant_dz, eB: pl && pl.edgeB, eL: pl && pl.edgeL,
+    grid: pl && [pl.r, pl.c], at: fr2BfAt(), bf: JSON.stringify(layout3dFr2 && layout3dFr2.bf), bad: (calcResults.badGlobals || []).map(b => b.key + '｜' + b.why), card: document.getElementById('fr2-ant-auto').innerText,
+    inDx: document.getElementById('fr2_ant_dx').value, inDz: document.getElementById('fr2_ant_dz').value, dirty: projectIsDirty() }; });
+  const BR0 = await BRs();
+  ok('沒在 3D 填過位置：照原本（陣列 131.5 × 160.1、置中＋偏移・寬 19.9）、卡片寫中心距與 BF IC 位置、不是未存修改',
+     near(BR0.L, 131.5, 0.01) && near(BR0.W, 160.08, 0.01) && BR0.dz === 19.9 && BR0.at.b === null && /中心距 30\.0 × 18\.0/.test(BR0.card) && /BF IC 位置：下緣 [\d.]+、左緣 56\.9 mm/.test(BR0.card) && !BR0.dirty, BR0);
+  await page.evaluate(() => r3fOnEdit({ bfPos: { edgeB: 120, edgeL: 40 } }));
+  const BR1 = await BRs();
+  ok('3D 填「離 RF 板下緣 120／左緣 40」→ 記成 BF IC 的座標（layout3d_fr2.bf.edgeB／edgeL）、BF IC 就在那裡、陣列偏移跟著推算、輸入框跟著換',
+     BR1.at.b === 120 && BR1.at.l === 40 && near(BR1.eB, 120, 0.01) && near(BR1.eL, 40, 0.01) && near(BR1.dz, 3, 0.01) && BR1.inDz === String(BR1.dz) && /下緣 120\.0（固定）、左緣 40\.0（固定）/.test(BR1.card) && BR1.dirty, BR1);
+  await page.evaluate(() => r3fOnEdit({ bf: Object.assign({}, layout3dFr2.bf, { rowPitch: 32, colPitch: 20 }) }));
+  const BR2 = await BRs();
+  ok('改列距／行距 → BF IC 最下面那一列、最左邊那一行不動（不會被拉回置中），陣列照 BF IC 的範圍長大', near(BR2.eB, 120, 0.01) && near(BR2.eL, 40, 0.01) && BR2.L > BR1.L && BR2.W > BR1.W && BR2.at.b === 120, BR2);
+  ok('調了中心距 → 排法固定成目前的 4 列 × 8 行（存進 bf.grid），不會被自動排法換掉', /"grid":\[4,8,/.test(BR2.bf) && BR2.grid.join() === '4,8', BR2.bf);
+  await page.evaluate(() => r3fOnEdit({ bf: Object.assign({}, layout3dFr2.bf, { colPitch: 24 }) }));
+  const BR3 = await BRs();
+  const b3 = BR3.bad.find(x => x.startsWith('fr2_ant_dz｜'));
+  ok('行距 24 → 排法照舊 4 × 8；陣列比 RF 板寬 → 錯誤指到「偏移・寬」、寫「陣列寬…比 RF 板寬…還大」與怎麼改（不再寫陣列長）', b3 && /陣列寬 [\d.]+ 比 RF 板寬 200 還大/.test(b3) && /縮小行距/.test(b3) && !BR3.bad.some(x => x.startsWith('fr2_ant_L｜') || x.startsWith('fr2_ant_dx｜')) && /"grid":\[4,8,/.test(BR3.bf), BR3.bad);
+  await page.evaluate(() => r3fOnEdit({ bf: Object.assign({}, layout3dFr2.bf, { colPitch: 18 }) }));
+  await page.evaluate(() => { const info = bfPosInfo(bfPlanNow); r3fOnEdit({ bfPos: { edgeL: info.rangeL[1] } }); });   // BF IC 擺到最右（陣列剛好貼 RF 板右緣）
+  await page.evaluate(() => r3fOnEdit({ bf: Object.assign({}, layout3dFr2.bf, { colPitch: 19 }) }));   // 再加大行距：最左邊那一行不動 → 陣列往右長出去
+  const BR4 = await BRs();
+  const b4 = BR4.bad.find(x => x.startsWith('fr2_ant_dz｜'));
+  ok('BF IC 擺在最右、再加大行距 → 「沿寬度超出 RF 板右緣 … mm」、指到偏移・寬、寫往左移多少', b4 && /沿寬度超出 RF 板右緣/.test(b4) && /往左移 [\d.]+ mm 以上/.test(b4), BR4.bad);
+  await page.evaluate(() => { const el = document.getElementById('fr2_ant_dz'); el.value = '10'; el.dispatchEvent(new Event('change')); });
+  const BR5 = await BRs();
+  ok('參數控制台改偏移・寬 → 寬度方向不再固定（偏移變成來源），長度方向照舊固定', BR5.at.l === null && BR5.at.b === 120 && BR5.dz === 10 && !BR5.bad.length, BR5);
+  // 存檔 → 重新載入：BF IC 座標還在
+  const BR6 = await page.evaluate(async () => { window.__writes = []; await cloudSaveProject(); const w = window.__writes.find(x => x.c === 'projects' && x.id === 'ANT3');
+    await cloudLoadOne('F2'); await cloudLoadOne('ANT3'); const pl = bfPlanNow.plan; return { saved: w && JSON.stringify(w.f.layout3d_fr2.bf), eB: pl.edgeB, at: fr2BfAt(), dirty: projectIsDirty() }; });
+  ok('存檔寫 layout3d_fr2.bf.edgeB；重新載入 BF IC 照樣在下緣 120、不是未存修改', /"edgeB":120/.test(BR6.saved) && !/"edgeL"/.test(BR6.saved) && near(BR6.eB, 120, 0.01) && BR6.at.b === 120 && !BR6.dirty, BR6);
+  await page.evaluate(() => r3fOnEdit({ bf: {}, bfPos: { edgeB: null, edgeL: null } }));
+  const BR7 = await BRs();
+  ok('3D「回到預設」→ 不固定、陣列回到 RF 板中間（偏移 0）', BR7.at.b === null && BR7.at.l === null && BR7.dx === 0 && BR7.dz === 0 && !/edge/.test(BR7.bf || ''), BR7);
+  // 陣列手填時：錯誤照方向指到陣列長／寬（看得到的那一格）
+  await page.evaluate(() => { G.fr2_ant_manual = true; document.getElementById('fr2_ant_W').value = 260; recalc(); });
+  const BR8 = await BRs();
+  ok('陣列手填、寬 260 > RF 板寬 → 錯誤 key＝陣列寬（fr2_ant_W）', BR8.bad.some(x => x.startsWith('fr2_ant_W｜') && /寬 260 比 RF 板寬 200/.test(x)) && !BR8.bad.some(x => x.startsWith('fr2_ant_L｜')), BR8.bad);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有 JS 錯誤', !errors.length, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR1／FR2 分路：' + pass + ' 通過，' + fail + ' 失敗');
