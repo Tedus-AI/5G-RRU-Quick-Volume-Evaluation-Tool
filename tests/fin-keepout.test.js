@@ -160,10 +160,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('編輯不會改到出廠預設與資料庫快取（一律換新陣列）', E2.def === '[]' && E2.d0 === '[]' && E2.db === E.saved.ko, E2);
 
   console.log('\n[F] FR2：後殼、前蓋各自一組');
-  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+  // 前蓋要長鰭片才看得出禁長區域的影響：塑膠窗照掃描軸心算之後（天線禁置區＋掃描範圍）前蓋可用面積變多 → 前蓋安全係數拉高到 2.5
+  await page.evaluate(async () => { await cloudLoadOne('F2'); document.getElementById('fr2_front_margin').value = 2.5; recalc(); });
   const F0 = await page.evaluate(() => { const f = calcResults.fr2; return { rear: f.rear.FH, front: f.front.FH, rc: f.rear.ko.cover, fc: f.front.ko.cover,
     vis: ['ko-fin', 'ko-rear', 'ko-front'].map(id => getComputedStyle(document.getElementById(id)).display !== 'none') }; });
-  ok('FR2：後殼、前蓋各一張卡片（FR1 那張藏起來）；沒有區域＝涵蓋率 1', F0.vis.join() === 'false,true,true' && F0.rc === 1 && F0.fc === 1, F0);
+  ok('FR2：後殼、前蓋各一張卡片（FR1 那張藏起來）；沒有區域＝涵蓋率 1；兩面都要長鰭片', F0.vis.join() === 'false,true,true' && F0.rc === 1 && F0.fc === 1 && F0.front > 0 && F0.rear > 0, F0);
   await page.evaluate(() => document.querySelector('#ko-rear .ko-add').click()); await page.waitForTimeout(200);
   const F1 = await page.evaluate(() => { const f = calcResults.fr2, L = f.lay.L; return { rear: f.rear.FH, front: f.front.FH, rc: f.rear.ko.cover, L, g: JSON.stringify(G.fr2_rear_ko),
     A: f.rear.Area_req, base: f.lay.L * f.lay.W, sum: f.rear.ko.sum, side: f.rear.finSide_mm2, note: document.querySelector('#tab2') ? '' : '' }; });

@@ -7,7 +7,7 @@
  *   [A] FR1 不受影響：內建範例（沒有 band）→ FR1 介面、計算結果與切到 FR2 再切回來完全相同
  *   [B] 載入 band＝FR2 的專案 → 頻段標籤、FR2 參數區、FR1 專用欄位藏起來、計算走 FR2
  *   [C] 計算：兩面各自依自己的瓶頸設計（面積公式、瓶頸裕度＝0、兩面互不影響、整機高度、體積、重量）
- *   [D] 掃描角變大 → 塑膠窗變大、前蓋可用面積變少 → 前蓋鰭片變高；窗旁鰭片有斜切
+ *   [D] 掃描角（使用者的步驟 1–3：從掃描軸心算）：還在禁置區裡 → 塑膠窗不變；超出 → 塑膠窗變大、前蓋可用面積變少 → 前蓋鰭片變高；窗旁鰭片有斜切
  *   [E] 參數不合理 → 擋計算（未填、同一邊、後腔放不下 Digital／PWR 板）＋側欄紅框、點了跳過去
  *   [F] 存檔：FR2 專案寫 fr2_* 參數、不寫 band；FR1 專案不寫 fr2_*；rru_result 的 FR2 形狀
  *   [G] 複製專案帶 band、匯出 JSON 帶 band、匯入後回到 FR2
@@ -22,6 +22,8 @@
  *       PWR 分板（貼著 Digital、一邊對齊＋偏移／相對 RF 板定位）／合板；平對接（同一層、不重疊、對齊一面、連接器跨在中間）；兩面各自的鰭片製程＋流阻比＋找最低流阻比；
  *       銅塊／錫片沒用到就藏起來；舊 FR2 專案轉換（結果不變）；敏感度分析兩面各一組 ①
  *   [P] 上下蓋各自的安全係數（fr2_rear_margin／fr2_front_margin）：只影響那一面、說明文字寫各自的係數、舊專案沿用原本的 Margin
+ *   [Q] 天線陣列跟著 BF IC（使用者的設計圖 2026-12）：禁置區＝每顆的子陣列拼起來＋中間多空的排數＋dummy＋板邊（鎖定＋✂／↺）、改排法跟著變、存檔還原、
+ *       舊專案（手填過）換成推算值＋寫出存檔時的值、✂ 改回那一組；沒有 BF IC＝手填；掃描軸心＝每組中心；單元間距清空擋計算
  *   [O] 整機架構下拉（雙面／單面散熱 × 疊板／平對接）：每一種只留要填的欄位；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋（不散熱）
  *
  * 執行：
@@ -161,11 +163,15 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
 
   console.log('\n[D] 掃描角 → 塑膠窗與斜切');
   const D0 = await page.evaluate(() => ({ A: calcResults.fr2.lay.A_win, FH: calcResults.fr2.front.FH, cap: calcResults.fr2.front.capShare }));
+  // 使用者的步驟 1–3：掃描範圍從掃描軸心（陣列中心線）算，不是從陣列邊 → 掃描範圍還在禁置區（陣列方框）裡時，塑膠窗＝方框
   await page.evaluate(() => { document.getElementById('fr2_scan_el').value = 40; recalc(); });
-  const D1 = await page.evaluate(() => ({ A: calcResults.fr2.lay.A_win, FH: calcResults.fr2.front.FH, rFH: calcResults.fr2.rear.FH }));
-  ok('垂直掃描角 15 → 40°：塑膠窗變大、前蓋鰭片變高；後殼不變', D1.A > D0.A && D1.FH > D0.FH && near(D1.rFH, C.rear.FH, 1e-9), { D0, D1 });
+  const D1 = await page.evaluate(() => ({ A: calcResults.fr2.lay.A_win, FH: calcResults.fr2.front.FH, rFH: calcResults.fr2.rear.FH, arr: calcResults.fr2.lay.arr }));
+  ok('垂直掃描角 15 → 40°：從長度中心線 ±前蓋外表面高 × tan45，還在禁置區裡 → 塑膠窗不變（＝陣列方框）', near(D1.A, D0.A, 1e-6) && near(D1.A, (D1.arr.x1 - D1.arr.x0) * (D1.arr.z1 - D1.arr.z0), 1e-6), { D0, D1 });
+  await page.evaluate(() => { document.getElementById('fr2_scan_el').value = 15; document.getElementById('fr2_scan_az').value = 80; recalc(); });
+  const D2 = await page.evaluate(() => ({ A: calcResults.fr2.lay.A_win, FH: calcResults.fr2.front.FH, rFH: calcResults.fr2.rear.FH }));
+  ok('水平掃描角 60 → 80°：從寬度中心線 ±前蓋外表面高 × tan85 比禁置區寬 → 塑膠窗變大、前蓋鰭片變高；後殼不變', D2.A > D0.A && D2.FH > D0.FH && near(D2.rFH, C.rear.FH, 1e-9), { D0, D2 });
   ok('窗旁有鰭片照掃描角斜切（比例 > 0）', D0.cap > 0, D0);
-  await page.evaluate(() => { document.getElementById('fr2_scan_el').value = 15; recalc(); });
+  await page.evaluate(() => { document.getElementById('fr2_scan_az').value = 60; recalc(); });
 
   console.log('\n[E] 參數不合理 → 擋計算');
   const E1 = await page.evaluate(() => { const el = document.getElementById('fr2_rf_L'); el.value = ''; recalc();
@@ -657,6 +663,75 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(async () => { await cloudLoadOne('F1'); });
   const SF7 = await sfState();
   ok('FR1 專案：照舊只有一個「設計安全係數」', SF7.vis[0] && !SF7.vis[1] && !SF7.vis[2], SF7.vis);
+
+  console.log('\n[Q] 天線陣列跟著 BF IC（使用者的設計圖 2026-12：一顆 BF IC 帶一塊子陣列）＋掃描範圍從掃描軸心算');
+  // 舊 FR2 專案：手填陣列 150 × 80、沒存過單元間距；加上 24 顆 BF IC（上下兩組、每顆 8 × 4）
+  await page.evaluate(async () => {
+    const p = JSON.parse(JSON.stringify(window.__db.projects.F2));
+    Object.assign(p.global_params, { fr2_rf_L: 260, fr2_rf_W: 90, fr2_dg_W: 90, fr2_ant_L: 150, fr2_ant_W: 80 });   // RF 板寬 90 → 自動只放得下 6 列 × 4 行（設計圖）
+    ['fr2_ant_pitch', 'fr2_ant_dummy', 'fr2_ant_edge', 'fr2_ant_manual'].forEach(k => delete p.global_params[k]);
+    p.rf_data = p.rf_data.concat([{ Component: 'BFIC', Type: 'BFIC', Qty: 24, 'Power(W)': 2.5, 'Height(mm)': 100, 'Limit(C)': 110, R_jc: 3, Board_Type: 'IC top', TIM_Type: 'Pad', Pad_L: 7, Pad_W: 11 }]);
+    p.layout3d_fr2 = { bf: { axis: 'tb', sub: [8, 4] } }; p.project_name = '毫米波 BF IC 案'; window.__db.projects.ANT = p;
+    await cloudLoadOne('ANT'); switchTab(0);
+  });
+  const mil = 0.0254, dd = 146 * mil;
+  await setv('fr2_ant_pitch', +dd.toFixed(4)); await setv('fr2_ant_edge', +((379 - 292) * mil).toFixed(4));
+  const antSt = () => page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, R = calcResults, l = R.fr2 && R.fr2.lay;
+    return { L: G.fr2_ant_L, W: G.fr2_ant_W, man: G.fr2_ant_manual, a: fr2AntNow && { r: fr2AntNow.r, c: fr2AntNow.c, sx: fr2AntNow.sx, sz: fr2AntNow.sz, rows: fr2AntNow.rows, cols: fr2AntNow.cols },
+      vis: { card: vis('fr2-ant-auto'), L: vis('fr2_ant_L'), pitch: vis('fr2_ant_pitch'), dummy: vis('fr2_ant_dummy'), relock: vis('fr2-ant-relock') },
+      card: document.getElementById('fr2-ant-auto').innerText, relock: document.getElementById('fr2-ant-relock').innerText,
+      arr: l && l.arr, win: l && l.win, wins: l && l.wins.length, A: l && l.A_win, sx: l && l.scanX, sz: l && l.scanZ, h0: l && l.h0, tanAz: l && l.tanAz,
+      fFH: R.fr2 && R.fr2.front.FH, blocked: R.blocked, bad: R.badGlobals, dirty: projectIsDirty(), pl: bfPlanNow && bfPlanNow.plan && { r: bfPlanNow.plan.r, c: bfPlanNow.plan.c, er: bfPlanNow.plan.elemRows, px: bfPlanNow.plan.px } }; });
+  const Q1 = await antSt();
+  ok('有 BF IC、沒按 ✂ → 天線陣列跟著 BF IC 推算：6 列 × 4 行、每顆 8 × 4 → 禁置區 78.59 × 204.67 mm（設計圖 3094 × 8058 mil）',
+     !Q1.blocked && Q1.a && Q1.a.r === 6 && Q1.a.c === 4 && near(Q1.L, 204.67, 0.01) && near(Q1.W, 78.59, 0.01) && Q1.a.rows === 54 && Q1.a.cols === 20, Q1);
+  ok('參數控制台：禁置區卡片（鎖定＋✂）、單元間距／dummy 出現，手填的陣列長寬藏起來', Q1.vis.card && !Q1.vis.L && Q1.vis.pitch && Q1.vis.dummy && !Q1.vis.relock && /204\.7 × 78\.6/.test(Q1.card) && /✂/.test(Q1.card), Q1);
+  ok('卡片寫出存檔時手填的值（150 × 80）、要按儲存專案寫回', /存檔時 150\.0 × 80\.0/.test(Q1.card), Q1.card);
+  ok('掃描軸心：垂直＝上下兩組各自的中心（相距 26 × 146 mil）、水平＝寬度中心一條', Q1.sx.length === 2 && near(Math.abs(Q1.sx[0] - Q1.sx[1]), 26 * dd, 1e-3) && Q1.sz.length === 1 && near(Q1.sz[0], (Q1.arr.z0 + Q1.arr.z1) / 2, 1e-6), Q1);
+  ok('BF IC 排法（3D 用）跟推算同一組：單元格 54 列、間距＝單元間距', Q1.pl && Q1.pl.r === 6 && Q1.pl.c === 4 && Q1.pl.er === 54 && near(Q1.pl.px, dd, 1e-3), Q1.pl);
+  const hw = Q1.h0 * Q1.tanAz;
+  ok('塑膠窗＝禁置區＋水平掃描範圍（從寬度中心線 ± 前蓋外表面高 × tan65）', near(Q1.win.x1 - Q1.win.x0, Q1.arr.x1 - Q1.arr.x0, 1e-6) && near(Q1.win.z1 - Q1.win.z0, Math.max(Q1.arr.z1 - Q1.arr.z0, 2 * hw), 1e-6), { win: Q1.win, arr: Q1.arr, hw });
+  // 改 BF IC 排法（3D 頁的「排法」）→ 陣列跟著變
+  await page.evaluate(() => r3fOnEdit({ bf: { axis: 'tb', sub: [8, 4], grid: [4, 6, 0] } }));
+  const Q2 = await antSt();
+  ok('排法改成 4 列 × 6 行 → 禁置區 (24＋4) × (34＋4) 個單元＋板邊（≈ 108.2 × 145.3 mm）、塑膠窗與前蓋鰭片跟著變',
+     Q2.a.r === 4 && Q2.a.c === 6 && near(Q2.W, 28 * dd + 2 * (379 - 292) * mil, 0.02) && near(Q2.L, 38 * dd + 2 * (379 - 292) * mil, 0.02) && Q2.A !== Q1.A && Q2.fFH !== Q1.fFH, { Q1: [Q1.L, Q1.W, Q1.A, Q1.fFH], Q2 });
+  await page.evaluate(() => r3fOnEdit({ bf: { axis: 'tb', sub: [8, 4], grid: [6, 4, 0], gapK: 4 } }));
+  const Q3 = await antSt();
+  ok('兩組中間多空 4 排 → 陣列長 2 × d、兩組中心多 2 × d；存在 layout3d_fr2.bf.gapK', near(Q3.L - Q1.L, 2 * dd, 0.02) && near(Math.abs(Q3.sx[0] - Q3.sx[1]) - Math.abs(Q1.sx[0] - Q1.sx[1]), 2 * dd, 1e-3) &&
+     (await page.evaluate(() => layout3dFr2.bf.gapK)) === 4, { Q1: Q1.L, Q3: Q3.L });
+  await page.evaluate(() => r3fOnEdit({ bf: { axis: 'tb', sub: [8, 4], grid: [6, 4, 0] } }));
+  // 存檔 → 寫推算出來的長寬、單元間距、沒按 ✂；重開一樣、不是未存修改、卡片不再寫「存檔時」
+  const Q4 = await page.evaluate(async () => { await cloudSaveProject(); const gp = window.__db.projects.ANT.global_params; const out = { gp: [gp.fr2_ant_L, gp.fr2_ant_W, gp.fr2_ant_pitch, gp.fr2_ant_dummy, gp.fr2_ant_edge, gp.fr2_ant_manual] };
+    await cloudLoadOne('ANT'); out.L = [G.fr2_ant_L, G.fr2_ant_W]; out.dirty = projectIsDirty(); out.card = document.getElementById('fr2-ant-auto').innerText; return out; });
+  ok('存檔：陣列長寬（推算值）、單元間距、dummy、板邊、fr2_ant_manual:false 寫進 global_params；重開一樣、不是未存修改、不再寫「存檔時」',
+     near(Q4.gp[0], 204.67, 0.01) && near(Q4.gp[2], +dd.toFixed(4)) && Q4.gp[3] === 2 && Q4.gp[5] === false && near(Q4.L[0], Q4.gp[0]) && !Q4.dirty && !/存檔時/.test(Q4.card), Q4);
+  // ✂ → 手填（不跟著）；↺ → 跟著
+  await page.evaluate(() => fr2AntCut());
+  const Q5 = await antSt();
+  ok('按 ✂ → 手填：陣列長寬欄位出現（值＝目前的推算值）、卡片收起來、有「↺ 跟著 BF IC」；fr2_ant_manual:true', Q5.man === true && Q5.vis.L && !Q5.vis.card && Q5.vis.relock && /跟著 BF IC/.test(Q5.relock) && near(Q5.L, Q1.L, 0.01) && Q5.dirty, Q5);
+  await setv('fr2_ant_W', 70);
+  const Q6 = await antSt();
+  ok('手填之後改寬度 → 照手填算（不再跟著 BF IC）', Q6.W === 70 && Q6.arr && near(Q6.arr.z1 - Q6.arr.z0, 70) && !Q6.a, Q6);
+  await page.evaluate(() => fr2AntRelock());
+  const Q7 = await antSt();
+  ok('按 ↺ → 改回跟著 BF IC', Q7.man === false && near(Q7.W, 78.59, 0.01) && Q7.vis.card && !Q7.vis.L, Q7);
+  // 舊專案按 ✂ → 改回存檔時手填的那一組
+  const Q8 = await page.evaluate(async () => { await cloudLoadOne('ANT'); window.__db.projects.ANT2 = JSON.parse(JSON.stringify(window.__db.projects.ANT));
+    Object.assign(window.__db.projects.ANT2.global_params, { fr2_ant_L: 150, fr2_ant_W: 70 }); delete window.__db.projects.ANT2.global_params.fr2_ant_manual;
+    await cloudLoadOne('ANT2'); const before = [G.fr2_ant_L, G.fr2_ant_W]; fr2AntCut(); return { before, after: [G.fr2_ant_L, G.fr2_ant_W], man: G.fr2_ant_manual }; });
+  ok('舊專案（手填過 150 × 70）打開＝推算值；按 ✂ → 改回存檔時手填的 150 × 70', near(Q8.before[0], 204.67, 0.01) && Q8.after.join() === '150,70' && Q8.man === true, Q8);
+  // 沒有 BF IC → 手填（跟原本一樣）、單元間距藏起來、不擋
+  const Q9 = await page.evaluate(async () => { await cloudLoadOne('F2'); const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; };
+    return { L: vis('fr2_ant_L'), pitch: vis('fr2_ant_pitch'), card: vis('fr2-ant-auto'), blocked: calcResults.blocked, sx: calcResults.fr2.lay.scanX.length,
+      banner: document.getElementById('globals-default-banner').innerText }; });
+  ok('沒有 BF IC 的 FR2 專案：陣列手填、單元間距／卡片藏起來、掃描軸心＝陣列中心一條；出廠預設提示不列單元間距', Q9.L && !Q9.pitch && !Q9.card && !Q9.blocked && Q9.sx === 1 && !/單元間距/.test(Q9.banner), Q9);
+  // 有 BF IC 時單元間距清空 → 擋計算
+  await page.evaluate(async () => { await cloudLoadOne('ANT'); });
+  await setv('fr2_ant_pitch', '');
+  const Q10 = await antSt();
+  ok('單元間距清空 → 擋計算（名稱寫「單元間距」）', Q10.blocked && (Q10.bad || []).some(b => b.key === 'fr2_ant_pitch'), Q10.bad);
+  await setv('fr2_ant_pitch', +dd.toFixed(4));
 
   ok('沒有 JS 錯誤', !errors.length, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR1／FR2 分路：' + pass + ' 通過，' + fail + ' 失敗');
