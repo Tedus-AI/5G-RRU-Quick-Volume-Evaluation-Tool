@@ -18,6 +18,8 @@
  *   [L] BF IC 分組（使用者定義 2026-12）：H／V 極化各一半＝左右各半（預設）或上下各半（哪一半是 H 不指定）、
  *       上下各半的分隔牆沿寬度、分不了兩組的說明
  *   [M] BF IC 調整：原地轉 90°、列距／行距（整排、整列一起調）、整組永遠置中在天線陣列（離 RF 板邊是量出來的）、重疊／超出 RF 板的提醒
+ *   [Q] 鰭片禁長區域（使用者定義 2026-12：I/O 處、手把、對鎖結構讓鰭片長不滿）：底部／頂部／左右／四角／自訂、重疊的區域不重複扣、
+ *       其他損失 %、沒有區域＝片數 × L（結果跟原本一樣）、不合理的區域不算、前蓋取樣跳過區域、3D 的分段
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -363,6 +365,42 @@ console.log('\n[M] BF IC 調整：原地轉 90°、列距／行距（整排、�
      !F.bfPlan(32, arrL(43.5), { ref, body }).warn.some(x => /超出/.test(x)) && F.bfPlan(32, arrL(49.5), { ref }).warn.some(x => /以中心算/.test(x)));
   ok('沒有 ref → 量不到位置（NaN）、不檢查超出', isNaN(F.bfPlan(32, arr).edgeB) && !F.bfPlan(32, arrL(49.5)).warn.some(x => /超出/.test(x)));
   ok('列距／行距不合理（0、負、非數字）→ 自動', F.bfPlan(32, arr, { rowPitch: 0, colPitch: -3 }).pitchAuto.X && F.bfPlan(32, arr, { rowPitch: 'x' }).pitchX === 28);
+}
+
+console.log('\n[Q] 鰭片禁長區域（I/O 處、手把、對鎖結構：鰭片長不滿整個 L × W）');
+{
+  const L = 400, W = 300, zs = F.finCenters(W, 10, 2, 28);   // 10 片、pitch 30：中心 15, 45, …, 285
+  const sumOf = (zones, pct) => F.koFinLen(zones, L, W, zs, pct);
+  const none = sumOf([], 0);
+  ok('沒有區域、沒有其他損失 → 有效鰭片總長＝片數 × L（剛好相等，原本的結果不變）、涵蓋率 1', none.sum === 10 * L && none.cover === 1 && none.per === null, none);
+  const io = sumOf([{ at: 'bottom', d: 50 }], 0);
+  ok('底部（I/O）深 50、整個寬度 → 每片都少 50', io.sum === 10 * (L - 50) && io.per.every(v => v === L - 50) && near(io.cover, 350 / 400), io.per);
+  const hd = sumOf([{ at: 'top', d: 40, s: 100 }], 0);
+  ok('頂部（手把）深 40、寬 100 置中 → 中心落在 100～200 的鰭片（105, 135, 165, 195）少 40', hd.per.filter(v => v === L - 40).length === 4 && hd.sum === 10 * L - 4 * 40, hd.per);
+  const off = sumOf([{ at: 'top', d: 40, s: 100, o: 60 }], 0);
+  ok('偏移 +60（往右）→ 寬度範圍 160～260：165, 195, 225, 255 那四片', off.per.map((v, i) => v < L ? Math.round(zs[i]) : null).filter(v => v != null).join(',') === '165,195,225,255', off.per);
+  const lr = sumOf([{ at: 'left', d: 50 }, { at: 'right', d: 20, s: 100 }], 0);
+  ok('左側深 50（整個長度）→ 15、45 兩片整片沒有；右側深 20、長 100 → 最右那片（285）少 100', lr.per[0] === 0 && lr.per[1] === 0 && lr.per[2] === L && lr.per[9] === L - 100, lr.per);
+  const cn = sumOf([{ at: 'corners', d: 30, s: 50 }], 0);
+  ok('四角 30 × 50 → 左右各兩片（15, 45 ／ 255, 285）各少 2 × 30', cn.per.filter(v => v === L - 60).length === 4 && cn.sum === 10 * L - 4 * 60, cn.per);
+  const xy = sumOf([{ at: 'xy', x: 200, z: 150, l: 80, w: 20 }], 0);
+  ok('自訂位置（中心 200, 150、80 × 20）→ 中心落在 140～160 的那一片（135？不在、165？不在）沒有 → 0 片受影響；寬 40 → 135、165 兩片少 80',
+     xy.sum === 10 * L && sumOf([{ at: 'xy', x: 200, z: 150, l: 80, w: 40 }], 0).sum === 10 * L - 2 * 80);
+  const ov = sumOf([{ at: 'bottom', d: 50 }, { at: 'corners', d: 30, s: 50 }, { at: 'xy', x: 60, z: 150, l: 40, w: 300 }], 0);
+  ok('重疊的區域不重複扣：底部 50 ＋ 四角 30（落在底部裡的那一半不重複）＋ 40～80 那一段（跟底部重疊 10）', ov.per[5] === L - 80 && ov.per[0] === L - 80 - 30, ov.per);
+  const pc = sumOf([{ at: 'bottom', d: 50 }], 20);
+  ok('其他損失 20% → 再打 8 折；raw 是扣區域前的', near(pc.sum, 10 * 350 * 0.8) && pc.raw === 3500 && pc.pct === 20 && near(sumOf([], 20).sum, 3200));
+  ok('其他損失夾在 0～90%；負的、非數字 → 0', sumOf([], 150).pct === 90 && sumOf([], -5).pct === 0 && sumOf([], 'x').pct === 0);
+  ok('不合理的區域不算（深 0、負、沒填、不認得的位置、四角缺寬、自訂缺尺寸）',
+     sumOf([{ at: 'bottom', d: 0 }, { at: 'top', d: -3 }, { at: 'left' }, { at: 'zz', d: 10 }, { at: 'corners', d: 10 }, { at: 'xy', x: 10, z: 10, l: 5 }, null, 'x'], 0).sum === 10 * L &&
+     F.koList([{ at: 'bottom', d: 10, s: 0, o: 0 }])[0].s === undefined);
+  ok('區域超出外殼 → 夾在 0～L、0～W 裡（深 500 ＝ 整片沒有）', sumOf([{ at: 'bottom', d: 500 }], 0).sum === 0 && F.koRects([{ at: 'top', d: 500 }], L, W)[0].x0 === 0);
+  ok('koKeep：鰭片沿長度剩下的分段（3D 畫缺口用）', JSON.stringify(F.koKeep(F.koRects([{ at: 'bottom', d: 50 }, { at: 'xy', x: 200, z: 15, l: 40, w: 10 }], L, W), 0, L, 15)) === '[[50,180],[220,400]]');
+  // 前蓋：frontCaps 逐點跳過區域
+  const lay = { L: 400, W: 300, arr: F.rect(150, 250, 100, 200), win: F.rect(140, 260, 90, 210), tanAz: 1, tanEl: 1, h0: 6 };
+  const rects = F.koRects([{ at: 'bottom', d: 50 }], 400, 300);
+  const c0 = F.frontCaps(lay, zs), c1 = F.frontCaps(lay, zs, (x, z) => F.koIn(rects, x, z));
+  ok('前蓋：frontCaps 跳過底部 50 mm 的取樣點（每片少 50 個）', c0.nSamp - c1.nSamp === 50 * zs.length && F.capSum(c1, 30) < F.capSum(c0, 30), { a: c0.nSamp, b: c1.nSamp });
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

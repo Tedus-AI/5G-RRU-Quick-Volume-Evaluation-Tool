@@ -1382,8 +1382,12 @@ function buildFins(fg) {
   const fins = finLayout(), cut = cutCfg(), holes = [];
   (LAY.bosses || []).forEach(b => b.insts.forEach(o => { const pk = o.pocket; if (!pk) return; const top = pk.depth - LAY.tb;   // 凹槽頂離基板頂面的高度
     if (top > 0) holes.push({ x0: o.x - pk.L / 2, x1: o.x + pk.L / 2, z0: o.z - pk.W / 2, z1: o.z + pk.W / 2, s0: Math.min(top + 0.05, FH - 1) }); }));
-  const segsOf = f => {                               // 這一片沿長度的分段 [xa, xb, 從幾 mm 高開始長]：截斷的那一段拿掉（空氣層）、穿過凹槽的那一段從凹槽頂長
-    const iv = cutHits(cut, f) ? [[0, cut.x0], [cut.x1, L]] : [[0, L]], hs = holes.filter(h => f.z + f.t / 2 > h.z0 && f.z - f.t / 2 < h.z1).sort((a, b) => a.x0 - b.x0), out = [];
+  // 禁長區域（I/O 處、手把、對鎖結構：工具的計算也扣掉這幾段，Fr2Calc.koRects；座標＝從鰭片那一面看、I/O 端朝下＝3D 的 x、z）
+  const koR = window.Fr2Calc && g.fin_ko && g.fin_ko.length ? window.Fr2Calc.koRects(g.fin_ko, L, r.W) : [];
+  const segsOf = f => {                               // 這一片沿長度的分段 [xa, xb, 從幾 mm 高開始長]：禁長區域、截斷的那一段拿掉（空氣層）、穿過凹槽的那一段從凹槽頂長
+    let iv = koR.length ? window.Fr2Calc.koKeep(koR, 0, L, f.z) : [[0, L]];
+    if (cutHits(cut, f)) iv = iv.flatMap(([a, b]) => [[a, Math.min(b, cut.x0)], [Math.max(a, cut.x1), b]]).filter(([a, b]) => b - a > 1e-6);
+    const hs = holes.filter(h => f.z + f.t / 2 > h.z0 && f.z - f.t / 2 < h.z1).sort((a, b) => a.x0 - b.x0), out = [];
     iv.forEach(([a, b]) => {
       let x = a;
       hs.forEach(h => { const h0 = Math.max(h.x0, a), h1 = Math.min(h.x1, b); if (h1 <= h0) return; if (h0 > x) out.push([x, h0, 0]); if (h1 > x) out.push([Math.max(x, h0), h1, h.s0]); x = Math.max(x, h1); });

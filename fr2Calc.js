@@ -347,6 +347,88 @@
     return z;
   }
 
+  /* ── 鰭片禁長區域（使用者定義 2026-12，FR1、FR2 共用）──────────────────────────────────────────────
+     實機的散熱器鰭片長不滿整個 L × W：I/O 處、上方手把、對鎖／掛耳結構會吃掉一段鰭片 → 同樣的散熱面積要長得更高。
+     座標＝從鰭片那一面看、I/O 端朝下：x＝距底（I/O 端，沿長度＝鰭片方向）、z＝距左（沿寬度）；mm。
+     一個區域 ＝ { at, d, s, o, x, z, l, w }：
+       at 'bottom'（底部，I/O）／'top'（頂部，手把）：深 d（沿長度往裡）、寬 s（沿寬度，沒填＝整個寬度）、偏移 o（往右為正，從中間算）；
+       at 'left'／'right'：深 d（沿寬度往裡）、長 s（沿長度，沒填＝整個長度）、偏移 o（往上為正，從中間算）；
+       at 'corners'（四角，對鎖／掛耳）：四個角各一塊 長 d（沿長度）× 寬 s（沿寬度）；
+       at 'xy'（自訂位置）：中心 (x, z)、長 l（沿長度）× 寬 w（沿寬度）。
+     鰭片中心落在區域的寬度範圍裡 → 那一段長度沒有鰭片（底面照樣算散熱面積）。另外「其他損失 %」把剩下的鰭片面積再打折。
+     計算只用到每片鰭片剩多長（koFinLen）；前蓋的斜切鰭片逐點跳過（frontCaps 的 skip）；3D 用 koKeep 畫出缺口。 */
+  var KO_AT = ['bottom', 'top', 'left', 'right', 'corners', 'xy'];
+  function koPos(v) { return typeof v === 'number' && isFinite(v) && v > 0; }
+  function koFin(v) { return typeof v === 'number' && isFinite(v); }
+  /* 一個區域整理成乾淨的物件（不認得／缺必要尺寸 → null） */
+  function koNorm(q) {
+    if (!q || typeof q !== 'object' || KO_AT.indexOf(q.at) < 0) return null;
+    var o = { at: q.at };
+    if (q.at === 'xy') {
+      if (!(koFin(q.x) && koFin(q.z) && koPos(q.l) && koPos(q.w))) return null;
+      o.x = q.x; o.z = q.z; o.l = q.l; o.w = q.w; return o;
+    }
+    if (!koPos(q.d)) return null;
+    o.d = q.d;
+    if (q.at === 'corners') { if (!koPos(q.s)) return null; o.s = q.s; return o; }
+    if (koPos(q.s)) o.s = q.s;
+    if (koFin(q.o) && q.o !== 0) o.o = q.o;
+    return o;
+  }
+  function koList(zones) { return (Array.isArray(zones) ? zones : []).map(koNorm).filter(Boolean); }
+  /* 區域 → 矩形（夾在 0～L、0～W 裡；面積 0 的不要） */
+  function koRects(zones, L, W) {
+    var out = [];
+    var push = function (x0, x1, z0, z1) {
+      x0 = Math.max(0, x0); x1 = Math.min(L, x1); z0 = Math.max(0, z0); z1 = Math.min(W, z1);
+      if (x1 - x0 > 1e-9 && z1 - z0 > 1e-9) out.push({ x0: x0, x1: x1, z0: z0, z1: z1 });
+    };
+    koList(zones).forEach(function (q) {
+      var o = q.o || 0;
+      if (q.at === 'bottom' || q.at === 'top') {
+        var sp = q.s || W, zc = W / 2 + o, x0 = q.at === 'bottom' ? 0 : L - q.d;
+        push(x0, x0 + q.d, zc - sp / 2, zc + sp / 2);
+      } else if (q.at === 'left' || q.at === 'right') {
+        var sl = q.s || L, xc = L / 2 + o, z0 = q.at === 'left' ? 0 : W - q.d;
+        push(xc - sl / 2, xc + sl / 2, z0, z0 + q.d);
+      } else if (q.at === 'corners') {
+        [[0, 0], [0, 1], [1, 0], [1, 1]].forEach(function (c) {
+          var x0 = c[0] ? L - q.d : 0, z0 = c[1] ? W - q.s : 0;
+          push(x0, x0 + q.d, z0, z0 + q.s);
+        });
+      } else push(q.x - q.l / 2, q.x + q.l / 2, q.z - q.w / 2, q.z + q.w / 2);
+    });
+    return out;
+  }
+  function koHitsFin(r, z) { return z >= r.z0 - 1e-9 && z <= r.z1 + 1e-9; }
+  /* 一片鰭片（中心 z）在 [a, b] 這一段沿長度剩下的區間（拿掉落在區域裡的部分） */
+  function koKeep(rects, a, b, z) {
+    var iv = rects.filter(function (r) { return koHitsFin(r, z); }).map(function (r) { return [Math.max(a, r.x0), Math.min(b, r.x1)]; })
+      .filter(function (q) { return q[1] > q[0]; }).sort(function (p, q) { return p[0] - q[0]; });
+    var out = [], x = a;
+    iv.forEach(function (q) { if (q[0] > x) out.push([x, q[0]]); x = Math.max(x, q[1]); });
+    if (x < b) out.push([x, b]);
+    return out;
+  }
+  function koIn(rects, x, z) {
+    for (var i = 0; i < rects.length; i++) { var r = rects[i]; if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true; }
+    return false;
+  }
+  function koPct(v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.min(v, 90) : 0; }
+  /* 每片鰭片剩多長、全部加起來（× (1 − 其他損失 %)）：
+     { sum（有效鰭片總長 mm）, full（片數 × L）, cover（sum ÷ full）, raw（扣掉區域、還沒扣其他損失）, per, rects, pct, n }。
+     沒有區域、沒有其他損失 → sum 剛好 ＝ 片數 × L（計算結果跟原本一樣） */
+  function koFinLen(zones, L, W, zs, pct) {
+    var n = zs.length, full = n * L, rects = koRects(zones, L, W), pc = koPct(pct), per, raw;
+    if (!rects.length) { raw = full; per = null; }
+    else {
+      per = zs.map(function (z) { return koKeep(rects, 0, L, z).reduce(function (s, q) { return s + q[1] - q[0]; }, 0); });
+      raw = per.reduce(function (s, v) { return s + v; }, 0);
+    }
+    var sum = pc ? raw * (1 - pc / 100) : raw;
+    return { sum: sum, full: full, cover: full > 0 ? sum / full : 1, raw: raw, per: per, rects: rects, pct: pc, n: n };
+  }
+
   /* 前蓋每一片鰭片沿長度取樣，算每一點可以長多高（cap，從前蓋外表面算起）：
      在塑膠窗裡 → 沒有鰭片（不取樣）；離窗遠到掃描角管不到 → Infinity。
      回傳 { caps: 由小到大的有限值, pre: 前綴和, nInf, dx, nSamp }，給 capSum 用 */
@@ -361,11 +443,13 @@
     var c = Math.max(yz, yx) - lay.h0;
     return isFinite(c) ? Math.max(c, 0) : Infinity;
   }
-  function frontCaps(lay, zs) {
+  function frontCaps(lay, zs, skip) {   // skip(x, z)＝這一點沒有鰭片（禁長區域，見 koRects）
     var L = lay.L, n = Math.max(1, Math.ceil(L / STEP)), dx = L / n, caps = [], nInf = 0, nSamp = 0;
     for (var i = 0; i < zs.length; i++) {
       for (var k = 0; k < n; k++) {
-        var c = capAt(lay, (k + 0.5) * dx, zs[i]);
+        var x = (k + 0.5) * dx;
+        if (skip && skip(x, zs[i])) continue;
+        var c = capAt(lay, x, zs[i]);
         if (c < 0) continue;
         nSamp++;
         if (!isFinite(c)) nInf++; else caps.push(c);
@@ -537,6 +621,7 @@
     ARCHS: ARCHS, archOf: archOf, coolOf: coolOf, frontMat: frontMat, STACKS: STACKS, FACES: FACES, FACE_LABEL: FACE_LABEL, stackOf: stackOf, flatFace: flatFace, PW_MODES: PW_MODES, EDGES: EDGES, pwMode: pwMode, besideRect: besideRect,
     CONN_LEN: CONN_LEN, CONN_WID: CONN_WID, CONN_BITE: CONN_BITE, CONN_GAP_WARN: CONN_GAP_WARN, connector: connector, connectorFlat: connectorFlat, layout: layout,
     finCenters: finCenters, capAt: capAt, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert,
+    KO_AT: KO_AT, koNorm: koNorm, koList: koList, koRects: koRects, koKeep: koKeep, koIn: koIn, koPct: koPct, koFinLen: koFinLen,
     BF_SUB: BF_SUB, BF_WALL: BF_WALL, BF_AXES: BF_AXES, BF_AXIS_LABEL: BF_AXIS_LABEL, isBfic: isBfic, bfSub: bfSub, bfAxis: bfAxis, bfSides: bfSides, bfPlan: bfPlan
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

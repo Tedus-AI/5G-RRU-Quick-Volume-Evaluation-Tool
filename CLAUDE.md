@@ -25,7 +25,8 @@
     "<project_id>": {
       // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線／熱管參數＋每片板子的熱往哪一面 fr2_rf_sink／fr2_dg_sink／fr2_pw_sink＋
       //            整機架構 fr2_arch（雙面／單面散熱 × 疊板／平對接）＋前蓋材質 fr2_front_mat＋板子位置 fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片與安全係數 fr2_rear_*／fr2_front_*，
-      //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」）, rf_data, digital_data, pwr_data,
+      //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」；鰭片禁長區域 fin_ko／fin_ko_pct（FR1）、fr2_rear_ko／fr2_front_ko＋_pct（FR2），
+      //            見「鰭片禁長區域」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
       //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, axis, rot90, rowPitch, colPitch, grid}（BF IC 排法設定；axis 'tb'＝上下各半、rot90＝本體原地轉 90°、
@@ -34,7 +35,7 @@
       //                          posW:{<_cid>:[每顆橫向 mm 或 null]}（元件中心距那一片板子的左緣）, turn:{<_cid>:[每顆 0／90]}（3D 頁拖曳、⟳）,
       //                          sink:{<_cid>:'front'|'rear'}（元件設定「走哪一面」：這顆改走另一面散熱器；不寫進 AI-Thermal 的元件規格）}；
       //                          跟 FR1 的 layout3d 分開，見「FR1／FR2 分路」的 BF IC 與 FR2 3D）,
-      //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
+      //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN、有效鰭片長涵蓋率 fin_cover；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
       //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front }，見「FR1／FR2 分路」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
       //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize），永遠不寫
@@ -272,6 +273,30 @@
   - AI-Thermal 不讀不寫（`updateDoc` 原樣保留）；本工具也不讀它（每次存檔重算）。
 - 契約測試：`tests/fin-coef.test.js`。
 
+### 鰭片禁長區域（`fin_ko`、`Fr2Calc.koFinLen`）⚠️ 改鰭片面積、重量或 3D 鰭片前先看這裡
+
+使用者實測（2026-12，Cygnus-V2）：工具的熱計算是準的（調好安全係數後 BF IC、前蓋 LX／LA 都跟實測一致），但**實機的鰭片長不滿整個 L × W**——
+I/O 處、上方手把、對鎖／掛耳結構會吃掉一段鰭片 → 面積差不多，實機鰭片卻高很多（下蓋實機 90 mm、工具 34 mm）。使用者選的做法：**禁長區域清單＋其他損失 %**，FR1、FR2 都要。
+
+- **幾何（純函式，`fr2Calc.js`，FR1／FR2 共用；`tests/fr2-calc.unit.test.js` [Q]）**：座標＝**從鰭片那一面看、I/O 端朝下**（x 距底、z 距左，mm）。
+  一個區域 `{ at, d, s, o, x, z, l, w }`（`koNorm`）：`bottom`（底部，I/O）／`top`（頂部，手把）＝深 d、寬 s（沒填＝全寬）、往右偏移 o；`left`／`right`＝深 d、長 s（沒填＝全長）、往上偏移 o；
+  `corners`＝四個角各一塊 長 d × 寬 s；`xy`＝中心 (x, z)、長 l × 寬 w。`koRects`（夾在外殼裡）→ `koKeep`（一片鰭片剩下的分段）→ **`koFinLen`**（每片剩多長、加總 × (1 − 其他損失 %)；
+  `{ sum, full, cover, raw, per, rects, pct }`）。鰭片中心落在區域的寬度範圍裡 → 那一段沒有鰭片；重疊的區域不重複扣；**底面 L×W 照樣算散熱面積**。其他損失夾在 0～90%。
+- **計算**：FR1 `computeAll` 的鰭片高分母 `2 × 片數 × L` → **`2 × 有效鰭片總長`**（`finKoOf`，鰭片中心照 `finCenters`；Die-casting 用根部厚／根部 air gap），重量的鰭片體積＝厚 × 高 × 有效總長；
+  FR2 `fr2SolveSink`：後殼同上（`koFor`）、前蓋的斜切取樣**逐點跳過**區域（`Fr2Calc.frontCaps` 的 `skip`）、兩面各自的其他損失再打折。**沒有區域、沒有其他損失 → 走原本的算式**（結果逐位元相同）。
+  有效鰭片全被擋掉而需要鰭片 → DRC「鰭片全部落在禁長區域裡」。h、η 照舊（只看 air gap 與鰭片高）。
+- **參數**（`global_params`，存檔／載入／未存修改同其他參數）：FR1 `fin_ko`（陣列）＋`fin_ko_pct`；FR2 每一面 `fr2_rear_ko`／`fr2_rear_ko_pct`、`fr2_front_ko`／`fr2_front_ko_pct`
+  （`FR2_SINK_FIN` 的 `ko`／`koPct`，`fr2SinkP` 換成 `fin_ko`／`fin_ko_pct` 給 `fr2SolveSink`；單面散熱時前蓋那一組 `fr2KeyIdle`）。陣列沒有輸入框（`KO_ARRAY_KEYS`，不在 `FR2_NUM_KEYS`）：
+  ⚠ **一律換新陣列，不可就地改**（`koSet`；陣列可能跟出廠預設或資料庫快取共用參照），載入時 `loadGlobalsForProject` 用 `Fr2Calc.koList` 整理成新陣列。
+  其他損失 % 是一般數字欄（空白＝0），超出 0～90 擋計算（`koPctBad`）；不列入「出廠預設」提示（0＝沒有損失，不是猜的值）。
+- **參數控制台**（`.ko-box`，FR1 在鰭片幾何底下、FR2 在後殼／前蓋鰭片底下；`koRender`／`koRefreshAll`）：標題＋摘要（「長滿 100%」／琥珀「鰭片長 80%」）、說明一行、
+  **俯視小圖**（從鰭片那一面看、I/O 端在下：外殼、每片鰭片剩下的段落、區域；前蓋另畫塑膠窗；SVG 不放文字）、每一塊一組欄位（位置下拉＋✕、依位置換欄位）、「＋ 新增禁長區域」（依序補底部、頂部、四角）。
+  改數字不重畫清單（游標不跳）、不合理放回原值；換位置／新增／刪除才重畫；每次重算只更新摘要與小圖。選項文字要短（側欄 227px：「四角（對鎖）」）。
+- **畫面**：視覺化報告第 ④ 步備註寫「有效鰭片長 80%（禁長區域 3 處、其他損失 10%）」、算式換成「2 × 有效鰭片總長 × 鰭片高」（`koOn`／`koTxt`；FR2 結果卡同一句）。
+  `rru_result.fin_cover`（FR1 頂層、FR2 在 `rear`／`front`）＝有效鰭片長 ÷ (片數 × L)，熱網路工具才知道鰭片長不滿。
+- **3D**：FR1 `buildFins` 的 `segsOf` 先扣區域（`koKeep`）再扣截斷；FR2 後殼逐片分段（**後殼從背面看 → 區域的 z 左右相反**，`W − z`）、前蓋逐點跳過（座標同模型）。
+- 契約測試：`tests/fin-keepout.test.js`（[A]–[G]：沒有區域＝原本、新增／編輯／刪除、其他損失、擋計算、第 ④ 步、存檔還原、FR2 兩面、單面散熱、3D 挖掉）。
+
 ### FR1／FR2 分路（AI-Thermal 的專案頻段 `band`）⚠️ 改計算、參數控制台或存檔前先看這裡
 
 2026-12 使用者要求：FR2（毫米波）結構跟 FR1 完全不同（RF／Digital 拆板上下疊板、沒有腔體濾波器、PWR 獨立一片、天線面要塑膠罩、
@@ -305,7 +330,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - **`global_params` 的 FR2 key**（`FR2_GLOBAL_KEYS`，出廠預設在 `DEFAULT_CONFIG`）：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、
   架構與排列（見「排列通吃」）`fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
   `fr2_rf_sink`／`fr2_dg_sink`／`fr2_pw_sink`（`'front'`／`'rear'`，預設 rear／front／front）、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_ant_L／W`、`fr2_ant_dx／dz`、
-  `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft／margin`、`fr2_front_tech／gap／fin_t／draft／margin`（`FR2_FIN_KEYS`；`margin`＝那一面的安全係數，見下方「兩面各自的安全係數」）。
+  `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft／margin／ko／ko_pct`、`fr2_front_tech／gap／fin_t／draft／margin／ko／ko_pct`（`FR2_FIN_KEYS`；`margin`＝那一面的安全係數，見下方「兩面各自的安全係數」；`ko`＝禁長區域，見「鰭片禁長區域」）。
   ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）與舊快速擺法的 `fr2_dg_side`／`fr2_ov`／`fr2_dg_gap`／`fr2_dg_align` 已不在清單（不寫；只有舊資料轉換時讀，沒存的用 `FR2_LEGACY_DEF`，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle`、單一的 `Margin` FR2 不用（`FR1_FIN_KEYS`／`FR1_ONLY_KEYS`；側欄藏起來、FR2 不檢查）。
   - `readGlobals` 讀數字欄（`FR2_NUM_KEYS`）與下拉（`FR2_SELECT_KEYS`）；`_buildProjectFields`／`projScreenDigest` 用 `bandGlobalKeys()`（FR2 專案多寫／多比 FR2 的 key，FR1 專案不寫、不比）；
     `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設、再 `fr2MigrateGlobals`（舊資料轉換），出廠預設提示依頻段過濾（FR2 不提 PCB 長寬與 FR1 的鰭片、目前擺法用不到的參數 `fr2KeyIdle`、板子位置的 z（跟 x 合成一項）；FR1 不提 `fr2_*`）。

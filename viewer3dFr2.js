@@ -1561,13 +1561,26 @@ function buildRear() {
   if (R.nf > 0 && R.FH > 0) {
     const tRoot = R.isDC && R.T_root > tTip ? R.T_root : tTip;
     const zs = window.Fr2Calc.finCenters(W, R.nf, tRoot, R.isDC ? (tTip + gap - tRoot) : gap);
-    const fg = new THREE.ExtrudeGeometry(shapeXY([[-tRoot / 2, 0], [tRoot / 2, 0], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: L, bevelEnabled: false });
-    fg.rotateY(Math.PI / 2);
-    paintFin(fg, 'rear', y => -y);
-    const im = new THREE.InstancedMesh(fg, MAT.powderFin, zs.length), m4 = new THREE.Matrix4();
-    zs.forEach((z, i) => { m4.makeTranslation(0, yBase0, z); im.setMatrixAt(i, m4); });
-    im.castShadow = true; im.receiveShadow = true; im.userData.kind = 'fin'; im.userData.mat = MAT.powderFin; im.userData.sec = 'alR'; im.userData.what = 'rfin';
-    grp.add(im); reg('rfin', im); LAY.rearZs = zs;
+    // 禁長區域（I/O 處、手把、對鎖結構；計算也扣掉）：座標是從後殼鰭片那一面（背面）看 → 左右跟模型的 z 相反
+    const koR = (R.ko && R.ko.length ? window.Fr2Calc.koRects(R.ko, L, W) : []).map(q => ({ x0: q.x0, x1: q.x1, z0: W - q.z1, z1: W - q.z0 }));
+    const segs = zs.map(z => koR.length ? window.Fr2Calc.koKeep(koR, 0, L, z) : [[0, L]]);
+    const finGeo = (a, b) => { const g = new THREE.ExtrudeGeometry(shapeXY([[-tRoot / 2, 0], [tRoot / 2, 0], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: b - a, bevelEnabled: false });
+      g.rotateY(Math.PI / 2); if (a) g.translate(a, 0, 0); return paintFin(g, 'rear', y => -y); };
+    const whole = sg => sg.length === 1 && sg[0][0] <= 0 && sg[0][1] >= L;
+    const plain = zs.filter((z, i) => whole(segs[i]));
+    if (plain.length) {
+      const im = new THREE.InstancedMesh(finGeo(0, L), MAT.powderFin, plain.length), m4 = new THREE.Matrix4();
+      plain.forEach((z, i) => { m4.makeTranslation(0, yBase0, z); im.setMatrixAt(i, m4); });
+      im.castShadow = true; im.receiveShadow = true; im.userData.kind = 'fin'; im.userData.mat = MAT.powderFin; im.userData.sec = 'alR'; im.userData.what = 'rfin';
+      grp.add(im); reg('rfin', im);
+    }
+    const cutG = [];
+    zs.forEach((z, i) => { if (whole(segs[i])) return; segs[i].filter(([a, b]) => b - a >= 0.5).forEach(([a, b]) => { const g = finGeo(a, b); g.translate(0, yBase0, z); cutG.push(g); }); });
+    if (cutG.length) {
+      const g = mergeGeometries(cutG); cutG.forEach(q => q.dispose());
+      const m = mesh(g, MAT.powderFin, 'fin'); m.castShadow = m.receiveShadow = true; m.userData.sec = 'alR'; m.userData.what = 'rfin'; grp.add(m); reg('rfin', m);
+    }
+    LAY.rearZs = zs; LAY.rearKo = koR;
   }
   if (LAY.wallRect) {                                 // BF IC 兩組（左右或上下各半）之間的 HSK 分隔牆（從後殼內面長到 RF 板背面前 0.3 mm）
     const q = LAY.wallRect, geo = new RoundedBoxGeometry(q.x1 - q.x0, LAY.yRF0 - 0.3 - yCavR, q.z1 - q.z0, 2, Math.min(0.6, Math.min(q.x1 - q.x0, q.z1 - q.z0) / 4));
@@ -1589,7 +1602,9 @@ function buildFront() {
     const plate = mesh(paintX(regroup(slab([0, 0, L, W, EDGE_R], win ? [[win.x0, win.z0, win.x1, win.z1, 3]] : [], yFC, fcT, 0.8), (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
     plate.userData.therm = 'x'; plate.userData.sec = 'alF'; plate.userData.what = 'fplate'; grp.add(plate); reg('front', plate);
   }
-  const Fq = P.front, tTip = Fq.fin_t, gap = Fq.gap, st = { fins: 0, cham: 0, inWin: 0, samples: 0 };
+  const Fq = P.front, tTip = Fq.fin_t, gap = Fq.gap, st = { fins: 0, cham: 0, inWin: 0, ko: 0, samples: 0 };
+  // 禁長區域（I/O 處、手把、對鎖結構）：前蓋的鰭片在天線面那一側 → 從鰭片看＝模型的 x、z（計算也逐點跳過，Fr2Calc.frontCaps 的 skip）
+  const koF = Fq.ko && Fq.ko.length ? window.Fr2Calc.koRects(Fq.ko, L, W) : [];
   if (Fq.nf > 0 && Fq.FH > 0) {
     const tF = Fq.isDC && Fq.T_root > tTip ? (tTip + Fq.T_root) / 2 : tTip;
     const zs = window.Fr2Calc.finCenters(W, Fq.nf, tF, Fq.isDC ? (tTip + gap - tF) : gap);
@@ -1604,8 +1619,8 @@ function buildFront() {
         run = null;
       };
       for (let k = 0; k <= n; k++) {
-        const x = k * dx, cap = window.Fr2Calc.capAt(P.lay, x, z), h = cap < 0 ? 0 : Math.min(Fq.FH, cap);
-        st.samples++; if (cap < 0) st.inWin++; else if (cap < Fq.FH) st.cham++;
+        const x = k * dx, cap = window.Fr2Calc.capAt(P.lay, x, z), ko = koF.length && window.Fr2Calc.koIn(koF, x, z), h = cap < 0 || ko ? 0 : Math.min(Fq.FH, cap);
+        st.samples++; if (cap < 0) st.inWin++; else if (ko) st.ko++; else if (cap < Fq.FH) st.cham++;
         if (h > 0.05) (run = run || []).push([x, h]); else flush();
       }
       flush();
