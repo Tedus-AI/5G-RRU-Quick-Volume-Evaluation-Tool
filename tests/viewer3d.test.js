@@ -229,7 +229,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     layout3d = null; recalc();
     const file = new File([JSON.stringify(exported)], 'x.json', { type: 'application/json' });
     handleFileLoad({ target: { files: [file], value: '' } });
-    await new Promise(r => setTimeout(r, 400));
+    // 匯入是非同步（FileReader）＋重算＋3D 重建：軟體繪圖下要好幾秒 → 等到匯入做完（身分清空）再看，最多 10 秒（原本固定等 400 ms 會趕不上）
+    for (let t = 0; t < 10000 && currentProjectId === copyId; t += 50) await new Promise(r => setTimeout(r, 50));
+    await new Promise(r => setTimeout(r, 200));
     return { copyId, copyL: copyL && copyL.posW && copyL.posW[cid], exported: exported.layout3d && exported.layout3d.posW && exported.layout3d.posW[cid],
              imported: layout3d && layout3d.posW && layout3d.posW[cid], importedId: currentProjectId };
   });
