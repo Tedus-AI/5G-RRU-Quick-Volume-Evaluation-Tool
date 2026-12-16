@@ -29,7 +29,9 @@
       //            見「鰭片禁長區域」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
-      //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, axis, rot90, rowPitch, colPitch, grid}（BF IC 排法設定；axis 'tb'＝上下各半、rot90＝本體原地轉 90°、
+      //            FR2 的天線陣列（天線禁置區）跟著 BF IC 推算：fr2_ant_pitch（單元間距）／fr2_ant_dummy（外圈 dummy 圈數）／fr2_ant_edge（板邊）＋fr2_ant_manual（✂ 改手填才 true；
+      //            推算時 fr2_ant_L／W 是推導值、照樣寫），見「天線陣列跟著 BF IC」；
+      //            layout3d_fr2（FR2 專案的 3D 頁調整：{ bf:{sub, wall, split, axis, rot90, rowPitch, colPitch, grid, gapK}（BF IC 排法設定；axis 'tb'＝上下各半、rot90＝本體原地轉 90°、gapK＝H／V 兩組中間多空幾排天線單元（預設 2 不寫）、
       //                          rowPitch／colPitch＝列距／行距；整組位置不存這裡＝天線陣列偏移 global_params.fr2_ant_dx／dz，BF IC 跟著陣列）, hgtFree:{<_cid>:true}（BF IC 高度改成自己填）,
       //                          posL:{<_cid>:[每顆在 3D 的長度位置 mm 或 null]}（一列多顆時逐顆擺；只改 3D、不改溫度計算）,
       //                          posW:{<_cid>:[每顆橫向 mm 或 null]}（元件中心距那一片板子的左緣）, turn:{<_cid>:[每顆 0／90]}（3D 頁拖曳、⟳）,
@@ -295,7 +297,14 @@ I/O 處、上方手把、對鎖／掛耳結構會吃掉一段鰭片 → 面積�
 - **畫面**：視覺化報告第 ④ 步備註寫「有效鰭片長 80%（禁長區域 3 處、其他損失 10%）」、算式換成「2 × 有效鰭片總長 × 鰭片高」（`koOn`／`koTxt`；FR2 結果卡同一句）。
   `rru_result.fin_cover`（FR1 頂層、FR2 在 `rear`／`front`）＝有效鰭片長 ÷ (片數 × L)，熱網路工具才知道鰭片長不滿。
 - **3D**：FR1 `buildFins` 的 `segsOf` 先扣區域（`koKeep`）再扣截斷；FR2 後殼逐片分段（**後殼從背面看 → 區域的 z 左右相反**，`W − z`）、前蓋逐點跳過（座標同模型）。
-- 契約測試：`tests/fin-keepout.test.js`（[A]–[G]：沒有區域＝原本、新增／編輯／刪除、其他損失、擋計算、第 ④ 步、存檔還原、FR2 兩面、單面散熱、3D 挖掉）。
+- **面積拆解**（使用者要求 2026-12：「禁區設好後跟沒設禁區前的原面積差異，不包含次要增加的面積」；`koSplit(R, g, comps)`，以 R 為 key 記住）：
+  參考設計＝同一組參數拿掉禁長區域與其他損失再算一次（`computeAll`）→ A0、FH0；**① 吃掉的鰭片面積（主要）**＝在參考設計的鰭片（片數、FH0）上，沒有禁區的側面積 − 套上禁區的側面積（×2）；
+  只補回這一塊（h、η 照參考設計）→ 鰭片 FH1（所需面積還是 A0）；**② 次要**＝實際所需面積 − A0（鰭片變高 → h 約 FH 的 −0.2 次方、η 下降），實際鰭片 FH2。
+  側面積函式 `koSideFns`（FR1／FR2 後殼＝有效鰭片總長 × FH；FR2 前蓋＝斜切取樣 `frontCaps` 扣掉禁區 → 不是 FH 的一次式，FH1 用 `Fr2Calc.invert`）。
+  畫面：視覺化報告第 ⑤ 步下面一張表（`koSplitHtml`／`koSplitRows`：沒有禁長區域 → ① → ② → 實際）、FR2 結果卡每一面各一張、參數控制台卡片一行「吃掉 x m²（鰭片面積 y%）· 鰭片 FH0 → FH1（補回）→ FH2」；PDF 第 1 節同一張表。
+- **區域清單整排收合**（使用者要求 2026-12：區域一多卡片太長）：「▾ 收合清單／▸ 展開編輯 · N 個區域」鈕（`.ko-fold`）；收合時每塊一行摘要（`koZoneShort`，點一行展開並跳到那一塊）、
+  小圖與摘要照留；新增時自動展開。只換畫面、不改資料不重算；每一面各自記在 localStorage（`rru.koFold.v1`，畫面偏好、不存進專案）。
+- 契約測試：`tests/fin-keepout.test.js`（[A]–[G]：沒有區域＝原本、新增／編輯／刪除、其他損失、擋計算、第 ④ 步、存檔還原、FR2 兩面、單面散熱、3D 挖掉；[H] 面積拆解（含 PDF、FR2 兩面）；[I] 收合）。
 
 ### FR1／FR2 分路（AI-Thermal 的專案頻段 `band`）⚠️ 改計算、參數控制台或存檔前先看這裡
 
@@ -329,7 +338,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   CSS：`body:not(.band-fr2) .fr2-only`／`body.band-fr2 .fr1-only` 一律 `display:none!important`。
 - **`global_params` 的 FR2 key**（`FR2_GLOBAL_KEYS`，出廠預設在 `DEFAULT_CONFIG`）：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、
   架構與排列（見「排列通吃」）`fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
-  `fr2_rf_sink`／`fr2_dg_sink`／`fr2_pw_sink`（`'front'`／`'rear'`，預設 rear／front／front）、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_ant_L／W`、`fr2_ant_dx／dz`、
+  `fr2_rf_sink`／`fr2_dg_sink`／`fr2_pw_sink`（`'front'`／`'rear'`，預設 rear／front／front）、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_ant_L／W`、`fr2_ant_pitch`／`fr2_ant_dummy`／`fr2_ant_edge`／`fr2_ant_manual`（天線陣列跟著 BF IC，見該節）、`fr2_ant_dx／dz`、
   `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_density`、`fr2_hp_n`、`fr2_hp_qmax`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft／margin／ko／ko_pct`、`fr2_front_tech／gap／fin_t／draft／margin／ko／ko_pct`（`FR2_FIN_KEYS`；`margin`＝那一面的安全係數，見下方「兩面各自的安全係數」；`ko`＝禁長區域，見「鰭片禁長區域」）。
   ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）與舊快速擺法的 `fr2_dg_side`／`fr2_ov`／`fr2_dg_gap`／`fr2_dg_align` 已不在清單（不寫；只有舊資料轉換時讀，沒存的用 `FR2_LEGACY_DEF`，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle`、單一的 `Margin` FR2 不用（`FR1_FIN_KEYS`／`FR1_ONLY_KEYS`；側欄藏起來、FR2 不檢查）。
   - `readGlobals` 讀數字欄（`FR2_NUM_KEYS`）與下拉（`FR2_SELECT_KEYS`）；`_buildProjectFields`／`projScreenDigest` 用 `bandGlobalKeys()`（FR2 專案多寫／多比 FR2 的 key，FR1 專案不寫、不比）；
@@ -339,7 +348,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的安全係數 `margin` 與鰭片規格（`fin_tech`、`fin_t`、`gap`、
   `eta_process`、`k_fin`、`draft_deg`、`aspect_ratio`）、鰭片高、片數、h、η、熱負載、允許溫升、瓶頸、`T_sink`；`window_mm`＝塑膠窗；`board_sink`＝每片板子的熱往哪一面、`sink_overrides`＝改走另一面的元件數；
   `layout_mm`＝Digital／PWR 板左下角離 RF 板左下角、`connector`＝連接器的位置（外殼座標）與高度。⚠ 頂層不再有單一的 `fin_tech`／`fin_t`／`gap`／`margin`（兩面可以不同）。熱網路工具要支援 FR2 時讀 `band === 'FR2'` 與 `rear`／`front`。
-- 契約測試：`tests/fr2.test.js`（[A] FR1 不受影響 … [L] 詳細分析 [M] 熱往哪一面 [N] 排列通吃＋兩面鰭片）、`tests/fr2-calc.unit.test.js`（[I] 排列通吃）。
+- 契約測試：`tests/fr2.test.js`（[A] FR1 不受影響 … [L] 詳細分析 [M] 熱往哪一面 [N] 排列通吃＋兩面鰭片 [Q] 天線陣列跟著 BF IC）、`tests/fr2-calc.unit.test.js`（[I] 排列通吃）。
 
 #### 熱往哪一面：實際疊構＋板子的熱源朝向＋元件覆寫（使用者定義 2026-12，PR 4）⚠️
 
@@ -382,7 +391,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     分兩組時兩組之間＝中心距＋牆厚；分隔牆跟著整組（長度＝整組的範圍、位置在兩組中間）。
   - **整組位置＝天線陣列的位置**（使用者 2026-12：「改了 BF IC 位置，天線陣列要跟著跑；掃描角會影響塑膠蓋也要連動」）：BF IC 永遠置中在天線陣列（`bfPlan` 不再收位置），
     3D 的「離 RF 板下緣／左緣」（**最下面那一列／最左邊那一行的中心**，量到中心）改的是參數控制台「天線陣列與掃描角」的**陣列偏移 `fr2_ant_dx`／`dz`**（單一事實來源，
-    `bfPosInfo`／`bfPosApply`，`r3fOnEdit` 的 `{ bfPos: { edgeB|edgeL: mm|null } }`）→ 陣列、塑膠窗（陣列＋掃描角）、窗旁的前鰭片斜切、掃描範圍檢查都由 `Fr2Calc.layout` 跟著算、溫度重算。
+    `bfPosInfo`／`bfPosApply`，`r3fOnEdit` 的 `{ bfPos: { edgeB|edgeL: mm|null } }`）→ 陣列、塑膠窗（禁置區＋掃描範圍）、窗旁的前鰭片斜切、掃描範圍檢查都由 `Fr2Calc.layout` 跟著算、溫度重算。
     空白／「置中」＝偏移 0（陣列在 RF 板中間）。可填範圍＝陣列不超出 RF 板（`pos.rangeB／rangeL`；超出 → 放回原值＋提醒寫出範圍）。「回到預設」連陣列一起回到中間。
     `bfPlan` 的 `ref`＝RF 板（`lay.rf`）：量 `edgeB／edgeL`、BF IC 超出 RF 板 → 提醒（有本體大小用本體、沒有用中心）。
     ⚠ #146 存在 `layout3d_fr2.bf.edgeB／edgeL` 的舊資料（只移 BF IC、陣列不動）→ `bfPosMigrate`（recalc 裡）換成陣列偏移、從 bf 拿掉（超出範圍夾回去；只改畫面、存檔才寫回）。
@@ -394,10 +403,36 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   - 3D：排法小圖（`bfMapSvg`：RF 板＋天線陣列（虛線）＋每顆的中心距格子（淡色）＋本體（實心）、兩組 `BF_GRP_COL` 藍 `#5aa2ff`／琥珀 `#f5a524`（紅色留給錯誤）、
     分隔牆、離 RF 板下緣／左緣的尺寸線與數字）＋圖例（`bfMapLegend`）；分隔牆的厚、名稱、游標提示依方向（`bfWallTh`／`bfWallWhere`）；
     BF IC 的游標提示多一列「分組：下半那一組」；元件表高度格的 tooltip 寫這一列是哪一半那一組；沒有本體大小時 3D 暫定＝中心距的 55%。
+- **天線陣列（天線禁置區）跟著 BF IC＋塑膠窗照掃描軸心**（使用者定義 2026-12，照實際的天線設計圖＋「步驟 1–3」；`tests/fr2-calc.unit.test.js` [C]／[G]／[R]、`tests/fr2.test.js` [Q]）：
+  使用者：「一顆 BF IC 會帶有天線陣列」「BF IC 排列改變，天線陣列要跟著改」。設計圖（24 顆、6 列 × 4 行、每顆寬 4 × 長 8 個單元、單元間距 146 mil）：
+  BF IC 行距 4 × 146、列距 8 × 146、H／V 兩組之間 10 × 146 mil（多空 2 排）、BF IC 負責的單元外 2 圈 dummy＋0.6 個間距的板邊 → 天線禁置區 3094 × 8058 mil＝**78.59 × 204.67 mm**
+  （BF IC 本體上緣離禁置區上緣 746.5 mil、右緣 533.5 mil，兩組中心相距 26 × 146 mil —— 單元測試逐項對）。
+  - **推算 `Fr2Calc.antFromBf(N, o)`**（純函式）：列距＝每顆沿長度的單元數 × 單元間距 d、行距＝沿寬度的單元數 × d（`bf.rowPitch／colPitch` 自己填的照用 → 子陣列之間多出空隙／重疊、陣列跟著變）；
+    分兩組時中間多空 `bf.gapK` 排（預設 `BF_GAPK` 2；**跟分隔牆厚分開**，牆只是畫在中間）；外圈 dummy `fr2_ant_dummy` 圈（預設 2）＋板邊 `fr2_ant_edge`（預設 2.21 mm）；
+    排法：存的 `bf.grid` → 照它；自動＝放得下 RF 板的優先 → 分得了兩組 → 陣列最接近正方形 → 最後一列不滿扣分 → 子陣列長的那一邊順著長度。回傳 `rows／cols`（含 dummy 的單元格，3D 照它畫）。
+    `Fr2Calc.antFollowOpts(a, opts)` 把推算結果交給 `bfPlan`（排法固定、中心距、兩組中間的間隙 `gap`、`follow`：單元格、間距、候選（帶陣列大小）、自動與否）。
+  - **什麼時候推算**（`fr2AntFollow`）：FR2、有 BF IC（`fr2BfRowsOf`）、`fr2_ant_manual` 不是 true。`recalc` → `applyBfHeightsFr2` 開頭 `fr2AntDerive`：`G.fr2_ant_L／W`＝推算值（推導值，跟著存檔、輸入框也換）。
+    參數控制台：`#fr2-ant-auto` 卡片（「天線禁置區 · 跟著 BF IC」、長 × 寬、排法、單元數＋✂）＋單元間距／dummy／板邊三格（`.fr2-ant-fol`；手填的長寬 `.fr2-ant-man` 藏起來，`body.fr2-ant-follow`）。
+    ✂（`fr2AntCut`）→ `fr2_ant_manual:true`、長寬欄位出現（值＝目前的推算值；舊專案＝存檔時手填的那一組）；`#fr2-ant-relock` 的「↺ 跟著 BF IC」（`fr2AntRelock`）改回推算。
+    沒有 BF IC → 手填（跟原本一樣）、單元間距那三格藏起來、不檢查（`fr2KeyIdle`；出廠預設提示在畫橫幅時才依元件濾，`renderGlobalsBanner`）。單元間距 > 0、dummy／板邊 ≥ 0 才算（`FR2_REQ_POS／NONNEG`）。
+  - **舊專案**（手填過陣列）：打開就換成推算值（當作載入時的狀態，不算未存修改）；卡片琥珀色一行「存檔時 150 × 120（按 ✂ 改回手填這一組）→ 按儲存專案寫回」
+    （`fr2AntGp`＝載入時的 global_params，存檔成功後換成寫進去的那一份）。推算出來比 RF 板大 → 卡片提醒（`fit:false`），layout 照樣擋（陣列超出 RF 板）。
+  - **塑膠窗＝使用者的步驟 1–3**（`Fr2Calc.layout`、`scanRects`、`capAt`；原本「陣列四周各外擴 h0·tanθ」從陣列**邊**算，偏大很多）：
+    ① 天線禁置區＝陣列方框，直直往上；② 水平掃描（沿長度、範圍＝陣列長）往左右 ±(水平掃描角＋餘裕)；③ 垂直掃描（沿寬度、範圍＝陣列寬）往上下 ±(垂直掃描角＋餘裕)。
+    **兩個方向的掃描軸心都是每一組（H／V 極化）的中心**（使用者確認 2026-12：「左右或上下分組都是以 BF IC 該極化的中心作為掃描角中心」；`bfPlan.gc`＝每組中心）
+    → 左右分組＝水平 2 條、垂直 1 條；上下分組＝水平 1 條、垂直 2 條；不分組＝陣列中心各一條。
+    掃描軸心由 `fr2ScanSet` 算成離陣列中心多少放在 `G._scan＝{ xs, zs }`（底線開頭＝不存檔；沒有 BF IC → 陣列中心一條），layout 回 `scanX／scanZ`（外殼座標）。
+    - 塑膠窗＝前蓋外表面那一層（y＝h0）三者的聯集：`lay.wins`（幾塊矩形，`tidyRects` 拿掉被包住的）、`lay.win`＝外框（給只會畫矩形的地方）、`A_win`＝合起來的面積（`unionArea`）；
+      十字形時文字寫「十字形」，3D 的開口用 `unionLoop`（合起來的輪廓）。前腔裡的掃描範圍同一套、取前腔頂（y＝cavF）：`lay.keeps`／`lay.keep`（外框）。
+    - 窗旁鰭片的高度上限（`capAt`，計算與 3D 共用）：陣列長度範圍裡、寬度外 → 離水平掃描軸心 ÷ tan(水平) − h0；寬度範圍裡、長度外 → 離最近那一條垂直掃描軸心 ÷ tan(垂直) − h0；
+      **四個角外兩個範圍都不在 → 不限**（原本取兩者的較大值）。
+    - 結果：設計圖那種長條陣列、前蓋外表面離天線 ~10–20 mm 時，塑膠窗多半就是禁置區本身（掃描範圍還在方框裡）→ 前蓋可用面積比原本多、前蓋鰭片變矮。
+  - 3D（`viewer3dFr2.js`）：天線單元照單元間距、置中在禁置區（外圈是板邊）；BF IC 分頁：「兩組中間多空 N 排」（`#f3d-bf-gk` → `bf.gapK`，只在推算＋分兩組時出現）、排法下拉寫每一種的陣列大小、
+    kv 寫「天線禁置區（跟著 BF IC）」或「天線陣列（手填）」；前蓋開口／天線罩照 `unionLoop`（十字形不畫裙邊）；凸台落在掃描範圍的檢查讀 `lay.keeps`；小圖、PDF 每一塊窗都畫。
 - **元件相對高度＝最上面那一列**（`applyBfHeightsFr2`，`recalc()` 裡 `computeAll` 之前；`bfPlanNow`＝這一次的排法，元件表與 3D 共用）。
   元件表那一格鎖定（`bfHLockHtml`）＋✂（`bfHgtUnlock` → `layout3d_fr2.hgtFree[_cid]`，改成自己填）；自己填時有「↺ 自動」（`bfHgtRelock`）。
   FR2 的元件相對高度＝距三片板子最下緣的距離（外殼座標 x − Bottom）。載入時自動帶入的高度當作載入時的狀態（不算未存修改）。
-- **`layout3d_fr2`**（專案欄位，只有本工具寫、以 `_cid` 為 key；跟 FR1 的 `layout3d` 分開）：`{ bf:{ sub, wall, split:false, axis:'tb', rot90:true, rowPitch, colPitch, grid }, hgtFree:{<_cid>:true}, posW:{<_cid>:[mm|null…]}, turn:{<_cid>:[0|90…]}, posL:{<_cid>:[mm|null…]}, sink }`，
+- **`layout3d_fr2`**（專案欄位，只有本工具寫、以 `_cid` 為 key；跟 FR1 的 `layout3d` 分開）：`{ bf:{ sub, wall, split:false, axis:'tb', rot90:true, rowPitch, colPitch, grid, gapK }, hgtFree:{<_cid>:true}, posW:{<_cid>:[mm|null…]}, turn:{<_cid>:[0|90…]}, posL:{<_cid>:[mm|null…]}, sink }`，
   只寫跟預設不同的；`l3fHas`／`l3fTidy`。生命週期跟 `layout3d` 同一套：`_buildProjectFields`（有才寫；全部回到預設而資料庫原本有 → `{}`）、
   `cloudLoadOne`／`handleFileLoad`／`saveProject`（匯出）、`projScreenDigest`（未存修改）；複製專案經 `_buildProjectFields` 帶著。
 
@@ -429,6 +464,11 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     側欄展開那一列後每一顆多一格（`c-h1`，空白＝跟著、placeholder＝元件相對高度、改過標黃框）；**拖曳／方向鍵**：一列一顆＝照舊寫回元件相對高度，一列多顆＝只動這一顆的 posL
     （`commitMove`／`multiOf`；游標提示與選取列寫「3D 位置（這一顆）」）。有一顆比元件相對高度高 → 琥珀提醒（溫度偏樂觀）＋「元件相對高度改成 …」（click-to-apply，寫回元件設定）。
     ↺ 一起清掉 posL。契約測試 `tests/fr2-3d.test.js` [P]。
+- **天線掃描範圍（示意）**（使用者要求 2026-12：「3D 裡也呈現天線掃描角，不能實體遮掉機台，但又能表達出掃描角」；`buildScan`／`scanVis`）：
+  天線禁置區＝橘色虛線方框直直往上；水平／垂直掃描＝從每一組 H／V 極化的中心（`lay.scanX／scanZ`，跟計算同一組）往兩側 ±(掃描角＋餘裕) 的藍色半透明面（透明度 0.1、不寫深度）＋邊線，
+  高到前蓋鰭片上方；標籤寫掃描角與軸心條數、禁置區大小（「標籤」鈕一起收）。掛在 `rru`（模型座標）、不屬於任何部件 → 不算進外框／對焦／陰影；`raycast` 空函式（點不到）。
+  ⚠ 半透明面要排除在 GTAO 的法線／深度之外（`userData.aoSkip`，`gtao.overrideVisibility` 包一層）：進了 AO 的話，後面是空背景的那一片會被算成很深的遮蔽、畫成黑色。
+  工具列「掃描角」開關（`#f3d-t-scan`，預設開、不存檔）；拆機攤開、整組翻轉時不畫；報告用的 3D 圖與 3D PDF 不畫（拍完還原）。
 - **熱分佈**：後殼／前蓋各自均溫（`THB`）＋元件相對高度 × Slope（`rootT(k, x)`，跟 `rowTemps` 同一條）、鰭片＝1D 鰭片方程式、元件＝Tc（散熱面）→ ≈Tj、TIM＝工具的熱阻鏈。
   **三片板子＝估計**（`thermField`：同一個網格三層，各自平面 k·t、整片對自己那一面散熱器一個等效熱導、RF↔Digital 在板對板那一段連在一起；固定溫度＝發熱元件底下的 Tc 或 (Tc＋Tj)/2），
   只用來上色、不改任何計算結果；參數 `TFP` 在檔案開頭，說明（圖例 i、假設 ⑥）直接讀它。剖面：九組切面（殼體兩組、天線罩、三片板子、三組元件）。
@@ -439,7 +479,8 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   [H] 工具列整套（部件複選、爆炸、攤開、翻轉、正視圖、透視、游標提示）[I] 熱分佈、剖面、PDF、全螢幕、標籤、報告用的 3D 圖 [J] 移動（posW／turn／高度寫回、存檔還原）
   [K] 參數控制台的排列（標籤、疊的順序、平面排列小圖）[L] 實際疊構與熱往哪一面（板子位置、爆炸順序、穿板／掃描範圍提醒、改走另一面、沒有熱的一面不長鰭片）
   [M] 合板／平對接／單面散熱 [N] BF IC 分組（上下各半、小圖、存檔還原、舊資料的 pol、兩列照順序各自一組與高度）
-  [O] BF IC 轉 90°、列距／行距、整組離 RF 板邊＝天線陣列偏移（陣列、塑膠窗一起移；每一格的「自動／置中」鈕；舊資料轉換） [P] 一列多顆逐顆擺 3D 長度位置（posL，只改 3D））。
+  [O] BF IC 轉 90°、列距／行距、整組離 RF 板邊＝天線陣列偏移（陣列、塑膠窗一起移；每一格的「自動／置中」鈕；舊資料轉換） [P] 一列多顆逐顆擺 3D 長度位置（posL，只改 3D）
+  [Q] 天線陣列跟著 BF IC（單元間距、兩組中間多空 N 排、十字形塑膠窗的前蓋開口） [R] 天線掃描範圍示意（軸心＝每組極化中心、頂邊照掃描角、不進 AO／點不到、開關、攤開與報告不畫））。
 
 #### 排列通吃＋兩面鰭片（使用者定義 2026-12，PR 5）⚠️ 改排列、連接器或 FR2 鰭片前先看這裡
 

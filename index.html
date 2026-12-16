@@ -441,6 +441,17 @@ body.sidebar-resizing{user-select:none;cursor:col-resize;}
 .vr-step .sn{font-size:0.74rem;color:#334155;line-height:1.45;overflow-wrap:anywhere;}
 .vr-step .sf{margin-top:4px;padding-top:4px;border-top:1px dashed #dbe3ee;font-size:0.7rem;color:#64748b;line-height:1.45;font-variant-numeric:tabular-nums;}
 .vr-step+.vr-step::before{content:'';position:absolute;left:-12px;top:50%;width:7px;height:7px;border-top:2px solid #94a3b8;border-right:2px solid #94a3b8;transform:translateY(-50%) rotate(45deg);}
+.vr-ko{margin-top:12px;background:#fff;border:1px solid #dbe3ee;border-radius:8px;padding:8px 11px 6px;}
+.vr-ko-t{font-size:0.78rem;font-weight:800;color:var(--th-bg);margin-bottom:4px;}
+.vr-ko-t span{font-weight:400;color:#64748b;margin-left:8px;}
+.vr-ko-tb{width:100%;border-collapse:collapse;font-size:0.76rem;color:#334155;font-variant-numeric:tabular-nums;}
+.vr-ko-tb th,.vr-ko-tb td{padding:4px 8px;text-align:left;vertical-align:baseline;border-top:1px solid #eef2f7;}
+.vr-ko-tb thead th{border-top:0;font-size:0.7rem;font-weight:700;color:#64748b;padding-top:0;}
+.vr-ko-tb tbody th{font-weight:700;color:#1e293b;width:44%;}
+.vr-ko-tb td b{font-weight:800;color:#0f172a;margin-right:6px;white-space:nowrap;}
+.vr-ko-tb td small{font-size:0.7rem;color:#64748b;}
+.vr-ko-tb tr.ko-lost th,.vr-ko-tb tr.ko-lost td b{color:#9a3412;}
+.vr-ko-tb tr.ko-tot th,.vr-ko-tb tr.ko-tot td{border-top:1.5px solid #cbd5e1;}
 .vr-grid2{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-bottom:16px;}
 .vr-grid2 .vr-panel{margin-bottom:0;}
 .vr-list{padding:8px 14px 10px;}
@@ -825,6 +836,8 @@ input,select,button,textarea{font-family:inherit;}
 .sidebar .ko-box .ko-sum.is-cut{color:var(--sb-warn);}
 .sidebar .ko-box .ko-hint{font-size:.74rem;color:var(--sb-hint);line-height:1.45;margin-top:3px;}
 .sidebar .ko-box .ko-map{display:block;margin:7px auto 0;max-width:100%;}
+.sidebar .ko-box .ko-split{font-size:.74rem;color:var(--sb-text);line-height:1.5;margin-top:6px;font-variant-numeric:tabular-nums;}
+.sidebar .ko-box .ko-split b{color:var(--sb-warn);font-family:var(--num-font);}
 .sidebar .ko-box .ko-cap{display:flex;justify-content:space-between;font-size:.72rem;color:var(--sb-hint);margin-top:2px;}
 .sidebar .ko-box .ko-item{border-top:1px dashed var(--sb-line);margin-top:8px;padding-top:7px;display:grid;grid-template-columns:minmax(0,1fr) 72px;column-gap:8px;row-gap:4px;align-items:center;}
 .sidebar .ko-box .ko-item>label{font-size:.78rem;color:var(--sb-label);line-height:1.25;}
@@ -832,6 +845,12 @@ input,select,button,textarea{font-family:inherit;}
 .sidebar .ko-box .ko-top select{flex:1;min-width:0;}
 .sidebar .ko-box .ko-del{flex:none;width:27px;height:27px;border-radius:7px;border:1px solid var(--sb-line);background:transparent;color:var(--sb-label);cursor:pointer;font-size:.8rem;}
 .sidebar .ko-box .ko-del:hover{background:rgba(255,255,255,.08);color:#fff;}
+.sidebar .ko-box .ko-fold{display:flex;justify-content:space-between;align-items:center;width:100%;margin-top:8px;padding:5px 10px;border:1px solid var(--sb-line);border-radius:7px;background:transparent;color:var(--sb-label);font-weight:700;font-size:.76rem;cursor:pointer;}
+.sidebar .ko-box .ko-fold span{font-weight:600;color:var(--sb-hint);}
+.sidebar .ko-box .ko-fold:hover{border-color:#7fd3ff;color:#fff;}
+.sidebar .ko-box .ko-fsum{display:flex;flex-direction:column;gap:2px;margin-top:5px;}
+.sidebar .ko-box .ko-fsum button{display:block;width:100%;text-align:left;padding:3px 6px;border:0;border-radius:5px;background:transparent;color:var(--sb-text);font-size:.74rem;line-height:1.4;cursor:pointer;font-variant-numeric:tabular-nums;}
+.sidebar .ko-box .ko-fsum button:hover{background:rgba(255,255,255,.08);}
 .sidebar .ko-box .ko-add{display:block;width:100%;margin-top:8px;padding:6px 10px;border:1px dashed var(--sb-line);border-radius:999px;background:transparent;color:var(--sb-label);font-weight:700;font-size:.76rem;cursor:pointer;}
 .sidebar .ko-box .ko-add:hover{border-color:#7fd3ff;color:#fff;}
 .sidebar .ar-display .ar-find-btn:hover{background:#e3f0fb;}
@@ -1030,6 +1049,17 @@ body.band-fr2:not(.fr2-pw-beside) .sidebar .fr2-pwb-only{display:none!important;
 body.band-fr2:not(.fr2-pw-free) .sidebar .fr2-pwf-only{display:none!important;}
 body.band-fr2:not(.fr2-pw-merged) .sidebar .fr2-pwm-only,body.band-fr2.fr2-pw-merged .sidebar .fr2-pw-sep{display:none!important;}
 /* 整機架構：單面散熱（前蓋不散熱）藏起熱往哪一面、前蓋鰭片；整片塑膠罩藏起前腔、前蓋厚、掃描角 */
+body.band-fr2.fr2-ant-follow .sidebar .fr2-ant-man,body.band-fr2:not(.fr2-ant-follow) .sidebar .fr2-ant-fol{display:none!important;}
+.sidebar .fr2-ant-auto{grid-column:1/-1;margin:2px 0 4px;padding:7px 9px;border:1px solid var(--sb-line);border-radius:10px;background:var(--sb-card);}
+.sidebar .fr2-ant-auto:empty,.sidebar .fr2-ant-relock:empty{display:none;}
+.sidebar .fr2-ant-auto .fa-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.74rem;color:var(--sb-label);line-height:1.5;}
+.sidebar .fr2-ant-auto .fa-val{color:var(--sb-num);font-family:var(--num-font);font-size:.98rem;font-weight:700;line-height:1.5;white-space:nowrap;}
+.sidebar .fr2-ant-auto .fa-val small{font-size:.7rem;font-weight:400;color:var(--sb-hint);margin-left:3px;}
+.sidebar .fr2-ant-auto .dd-sum{font-size:.7rem;color:var(--sb-hint);line-height:1.5;}
+.sidebar .fr2-ant-auto .fr2-ant-was{margin-top:3px;font-size:.7rem;color:var(--sb-warn);line-height:1.5;}
+.sidebar .fr2-ant-btn{flex:0 0 auto;min-width:24px;height:22px;padding:0 6px;border:1px solid var(--sb-line);border-radius:6px;background:transparent;color:var(--sb-text);font-size:.74rem;cursor:pointer;}
+.sidebar .fr2-ant-btn:hover{border-color:var(--sb-label);}
+.sidebar .fr2-ant-relock{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 4px;font-size:.72rem;color:var(--sb-hint);}
 body.band-fr2.fr2-single .sidebar .fr2-dual-only,body.band-fr2:not(.fr2-single) .sidebar .fr2-single-only,body.band-fr2.fr2-front-plastic .sidebar .fr2-fmetal-only{display:none!important;}
 .sidebar .fr2-arch-note{font-size:.72rem;color:var(--sb-hint);line-height:1.5;margin:0 0 2px;}
 .sidebar .fr2-arch-note b{color:var(--sb-text);}
@@ -1261,8 +1291,12 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <label class="fr2-fmetal-only" title="fr2_fc_t：前蓋（前鰭片的基板）厚度">前蓋厚度 (mm)</label><input type="number" id="fr2_fc_t" class="fr2-fmetal-only" step="0.5" onchange="recalc()">
     <label title="fr2_cav_r：後殼基板內面到 RF 板背面；Digital、PWR 板也在這一層（RF 板背面往下「連接器高度」處），要放得下連接器高度＋板厚">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" onchange="recalc()">
     <span id="fr2-tbase-slot" hidden></span>
-    <label class="sb-sub" title="陣列在 RF 板的天線面上；偏移＝陣列中心離 RF 板中心（＋＝往上／往右）。掃描角決定金屬前蓋上的塑膠窗大小（整片塑膠罩時用不到）">天線陣列與掃描角</label>
-    <div class="row2"><div><label title="fr2_ant_L：天線陣列沿長度的尺寸（等天線 team 的 2D pattern 圖之前先手填外框）">陣列長 (mm)</label><input type="number" id="fr2_ant_L" step="1" onchange="recalc()"></div><div><label title="fr2_ant_W：天線陣列沿寬度的尺寸">陣列寬 (mm)</label><input type="number" id="fr2_ant_W" step="1" onchange="recalc()"></div></div>
+    <label class="sb-sub" title="天線陣列（天線禁置區）在 RF 板的天線面上；有 BF IC 時跟著 BF IC 的排法推算（每顆帶一塊子陣列）。偏移＝陣列中心離 RF 板中心（＋＝往上／往右）。禁置區＋掃描角決定金屬前蓋上的塑膠窗大小（整片塑膠罩時用不到）">天線陣列與掃描角</label>
+    <div class="fr2-ant-auto" id="fr2-ant-auto" aria-live="polite"></div>
+    <div class="row2 fr2-ant-fol"><div><label title="fr2_ant_pitch：天線單元間距（中心距）。BF IC 的列距＝每顆沿長度負責的單元數 × 間距、行距＝沿寬度的單元數 × 間距（設計圖：146 mil ＝ 3.708 mm）">單元間距 (mm)</label><input type="number" id="fr2_ant_pitch" step="0.001" min="0" onchange="recalc()"></div><div><label title="fr2_ant_dummy：BF IC 負責的單元外面再加幾圈 dummy 單元（設計圖：2 圈）">dummy (圈)</label><input type="number" id="fr2_ant_dummy" step="1" min="0" onchange="recalc()"></div></div>
+    <label class="fr2-ant-fol" title="fr2_ant_edge：最外圈 dummy 單元的格子邊到天線禁置區外框（設計圖：379 − 2 × 146 ＝ 87 mil ≈ 2.21 mm）">板邊 (mm)</label><input type="number" id="fr2_ant_edge" class="fr2-ant-fol" step="0.01" min="0" onchange="recalc()">
+    <div class="row2 fr2-ant-man"><div><label title="fr2_ant_L：天線陣列（天線禁置區）沿長度的尺寸。有 BF IC 時跟著 BF IC 推算（鎖定），按 ✂ 才手填">陣列長 (mm)</label><input type="number" id="fr2_ant_L" step="1" onchange="recalc()"></div><div><label title="fr2_ant_W：天線陣列（天線禁置區）沿寬度的尺寸">陣列寬 (mm)</label><input type="number" id="fr2_ant_W" step="1" onchange="recalc()"></div></div>
+    <div class="fr2-ant-relock" id="fr2-ant-relock"></div>
     <div class="row2"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿長度（＋＝往上，遠離 I/O 端）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・長 (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="recalc()"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿寬度（＋＝往右）。BF IC 跟著陣列：3D 頁「BF IC」分頁的整組位置改的就是這一格">偏移・寬 (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="recalc()"></div></div>
     <div class="row2 fr2-fmetal-only"><div><label title="fr2_scan_az：水平（方位）掃描角 ±，沿整機寬度">水平掃描 ± (°)</label><input type="number" id="fr2_scan_az" step="1" min="0" onchange="recalc()"></div><div><label title="fr2_scan_el：垂直（仰角）掃描角 ±，沿整機長度">垂直掃描 ± (°)</label><input type="number" id="fr2_scan_el" step="1" min="0" onchange="recalc()"></div></div>
     <label class="fr2-fmetal-only" title="fr2_scan_mg：掃描角再加幾度當餘裕；塑膠窗大小與窗旁鰭片的斜切都用「掃描角＋餘裕」">角度餘裕 (°)</label><input type="number" id="fr2_scan_mg" class="fr2-fmetal-only" step="1" min="0" onchange="recalc()">
@@ -2192,6 +2226,10 @@ const DEFAULT_CONFIG = {
     "fr2_cav_r": 25.0,
     "fr2_ant_L": 150.0,
     "fr2_ant_W": 120.0,
+    "fr2_ant_pitch": 3.708,
+    "fr2_ant_dummy": 2,
+    "fr2_ant_edge": 2.21,
+    "fr2_ant_manual": false,
     "fr2_ant_dx": 0.0,
     "fr2_ant_dz": 0.0,
     "fr2_scan_az": 60.0,
@@ -3148,12 +3186,30 @@ function koSlotOn(sl){return sl==='fin'?!isFr2():isFr2()&&(sl==='rear'||Fr2Calc.
 function koZones(sl){return Fr2Calc.koList(G[KO_SLOT[sl].key]);}
 function koSet(sl,list){G[KO_SLOT[sl].key]=list.map(q=>Object.assign({},q));}
 function koRenderAll(){Object.keys(KO_SLOT).forEach(koRender);koRefreshAll();}
+/* 區域清單整排收合（使用者要求 2026-12：區域一多卡片太長，填完要能收起來）：收合時每塊一行摘要（點一下展開到那一塊）。
+   每一面各自記（localStorage，只是畫面偏好、不存進專案）；新增區域時自動展開。 */
+const KO_FOLD_LS='rru.koFold.v1';
+let KO_FOLD=(()=>{try{return JSON.parse(localStorage.getItem(KO_FOLD_LS)||'{}')||{};}catch(e){return {};}})();
+function koFolded(sl){return !!KO_FOLD[sl];}
+function koFoldSet(sl,on){KO_FOLD=Object.assign({},KO_FOLD,{[sl]:!!on});try{localStorage.setItem(KO_FOLD_LS,JSON.stringify(KO_FOLD));}catch(e){}}
+function koZoneShort(q){
+  const n=v=>String(+(+v).toFixed(1)),lab=KO_AT_LABEL[q.at]||q.at;
+  if(q.at==='bottom'||q.at==='top')return lab+'：深 '+n(q.d)+' · '+(q.s>0?'寬 '+n(q.s):'全寬')+(q.o?' · 右移 '+n(q.o):'');
+  if(q.at==='left'||q.at==='right')return lab+'：深 '+n(q.d)+' · '+(q.s>0?'長 '+n(q.s):'全長')+(q.o?' · 上移 '+n(q.o):'');
+  if(q.at==='corners')return lab+'：每角 '+n(q.d)+' × '+n(q.s);
+  return lab+'：中心 ('+n(q.x)+', '+n(q.z)+') · '+n(q.l)+' × '+n(q.w);
+}
 function koRender(sl){
   const box=document.getElementById(KO_SLOT[sl].box);if(!box)return;
   const zs=koZones(sl),num=v=>v==null?'':String(v);
   let h='<div class="ko-h"><span>鰭片禁長區域</span><span class="ko-sum" id="'+KO_SLOT[sl].box+'-sum">—</span></div>'+
     '<div class="ko-hint">I/O 處、手把、對鎖結構讓鰭片長不滿 → 同樣的面積要長得更高。位置＝從鰭片那一面看、I/O 端朝下'+(sl==='rear'?'（後殼從背面看）':'')+'。</div>'+
-    '<div id="'+KO_SLOT[sl].box+'-map"></div>';
+    '<div id="'+KO_SLOT[sl].box+'-map"></div><div class="ko-split" id="'+KO_SLOT[sl].box+'-split" hidden></div>';
+  const fold=koFolded(sl)&&zs.length>0,lid=KO_SLOT[sl].box+'-list';
+  if(zs.length)h+='<button type="button" class="ko-fold" data-act="fold" aria-expanded="'+!fold+'" aria-controls="'+lid+'" title="'+(fold?'展開每一塊的欄位來編輯':'把區域清單收起來，只留一行摘要')+'">'+
+    (fold?'▸ 展開編輯':'▾ 收合清單')+'<span>'+zs.length+' 個區域</span></button>';
+  if(fold)h+='<div class="ko-fsum">'+zs.map((q,i)=>'<button type="button" data-act="open" data-i="'+i+'" title="展開並跳到這一塊">'+(i+1)+'. '+_vEsc(koZoneShort(q))+'</button>').join('')+'</div>';
+  h+='<div class="ko-list" id="'+lid+'"'+(fold?' hidden':'')+'>';
   zs.forEach((q,i)=>{
     h+='<div class="ko-item" data-i="'+i+'"><div class="ko-top"><select data-f="at" aria-label="禁長區域 '+(i+1)+' 的位置">'+
       Fr2Calc.KO_AT.map(a=>'<option value="'+a+'"'+(q.at===a?' selected':'')+'>'+KO_AT_LABEL[a]+'</option>').join('')+
@@ -3163,7 +3219,7 @@ function koRender(sl){
     });
     h+='</div>';
   });
-  h+='<button type="button" class="ko-add" data-act="add">＋ 新增禁長區域</button>';
+  h+='</div><button type="button" class="ko-add" data-act="add">＋ 新增禁長區域</button>';
   box.innerHTML=h;
 }
 /* 每次重算：摘要（有效鰭片長 %）與俯視小圖。小圖＝這一面的外殼（寬沿橫向、長沿直向、I/O 端在下）、每片鰭片剩下的段落、禁長區域 */
@@ -3175,14 +3231,14 @@ function koInfo(sl){
   if(!isFr2()||!R.fr2||!R.fr2.lay||!R.fr2.lay.L)return null;
   const sk=R.fr2[sl];if(!sk)return null;
   const q=fr2SinkP(G,sl),t=sk.isDC?sk.T_root:q.Fin_t,gap=sk.isDC?sk.G_root:q.Gap;
-  return {L:R.fr2.lay.L,W:R.fr2.lay.W,zs:sk.nf>0?Fr2Calc.finCenters(R.fr2.lay.W,sk.nf,t,gap):[],ko:sk.ko,FH:sk.FH,win:sl==='front'?R.fr2.lay.win:null};
+  return {L:R.fr2.lay.L,W:R.fr2.lay.W,zs:sk.nf>0?Fr2Calc.finCenters(R.fr2.lay.W,sk.nf,t,gap):[],ko:sk.ko,FH:sk.FH,wins:sl==='front'?(R.fr2.lay.wins||[]):[]};
 }
 function koMapSvg(sl,inf){
   const rects=Fr2Calc.koRects(G[KO_SLOT[sl].key],inf.L,inf.W),Wpx=180,Hmax=150,k=Math.min(Wpx/inf.W,Hmax/inf.L),w=inf.W*k,hgt=inf.L*k;
   const X=z=>(z*k).toFixed(1),Y=x=>(hgt-x*k).toFixed(1);   // 長度方向 x：I/O 端（0）在下
   let s='<svg class="ko-map" width="'+w.toFixed(0)+'" height="'+hgt.toFixed(0)+'" viewBox="0 0 '+w.toFixed(1)+' '+hgt.toFixed(1)+'" role="img" aria-label="禁長區域俯視圖（從鰭片那一面看，I/O 端在下）">';
   s+='<rect x="0.5" y="0.5" width="'+(w-1).toFixed(1)+'" height="'+(hgt-1).toFixed(1)+'" fill="#0d2a45" stroke="#5d7fa3"/>';
-  if(inf.win){const v=inf.win;s+='<rect x="'+X(v.z0)+'" y="'+Y(v.x1)+'" width="'+((v.z1-v.z0)*k).toFixed(1)+'" height="'+((v.x1-v.x0)*k).toFixed(1)+'" fill="#2b4f73" stroke="#7fd3ff" stroke-dasharray="3 2"/>';}
+  (inf.wins||[]).forEach(v=>{s+='<rect x="'+X(v.z0)+'" y="'+Y(v.x1)+'" width="'+((v.z1-v.z0)*k).toFixed(1)+'" height="'+((v.x1-v.x0)*k).toFixed(1)+'" fill="#2b4f73" stroke="#7fd3ff" stroke-dasharray="3 2"/>';});
   rects.forEach(r=>{s+='<rect x="'+X(r.z0)+'" y="'+Y(r.x1)+'" width="'+((r.z1-r.z0)*k).toFixed(1)+'" height="'+((r.x1-r.x0)*k).toFixed(1)+'" fill="rgba(255,209,102,.28)" stroke="#ffd166"/>';});
   const fw=Math.max(0.8,Math.min(2,inf.W*k/Math.max(inf.zs.length,1)*0.35));
   inf.zs.forEach(z=>{Fr2Calc.koKeep(rects,0,inf.L,z).forEach(([a,b])=>{s+='<line x1="'+X(z)+'" x2="'+X(z)+'" y1="'+Y(a)+'" y2="'+Y(b)+'" stroke="#9fc4e8" stroke-width="'+fw.toFixed(2)+'"/>';});});
@@ -3193,11 +3249,19 @@ function koRefreshAll(){
     const box=document.getElementById(KO_SLOT[sl].box);if(!box||!koSlotOn(sl))return;
     if(!box.querySelector('.ko-h'))koRender(sl);
     const sum=document.getElementById(KO_SLOT[sl].box+'-sum'),map=document.getElementById(KO_SLOT[sl].box+'-map'),inf=koInfo(sl);
-    if(!inf){if(sum){sum.textContent='—';sum.classList.remove('is-cut');sum.title='算不出來時不顯示';}if(map)map.innerHTML='';return;}
+    if(!inf){if(sum){sum.textContent='—';sum.classList.remove('is-cut');sum.title='算不出來時不顯示';}if(map)map.innerHTML='';const sp0=document.getElementById(KO_SLOT[sl].box+'-split');if(sp0){sp0.hidden=true;sp0.innerHTML='';}return;}
     const ko=inf.ko,on=koOn(ko);
     if(sum){sum.textContent=on?'鰭片長 '+(ko.cover*100).toFixed(0)+'%':'長滿 100%';sum.classList.toggle('is-cut',on);
       sum.title=on?koTxt(ko)+'：有效鰭片總長 '+(ko.sum/1000).toFixed(2)+' m（片數 × L ＝ '+(ko.full/1000).toFixed(2)+' m）→ 同樣的散熱面積鰭片要長得更高':'鰭片長滿整個 L × W（沒有禁長區域、沒有其他損失）';}
     if(map)map.innerHTML=koMapSvg(sl,inf);
+    const sp=document.getElementById(KO_SLOT[sl].box+'-split');
+    if(sp){const ks=koSplit(calcResults,G,components),q=ks&&(sl==='fin'?(calcResults.fr2?null:ks):ks[sl]);
+      if(q){sp.hidden=false;
+        sp.innerHTML='吃掉 <b>'+q.lost.toFixed(3)+' m²</b>（鰭片面積 '+q.lostPct.toFixed(1)+'%）<br>鰭片 '+q.FH0.toFixed(1)+' → '+q.FH1.toFixed(1)+'（補回）→ '+q.FH2.toFixed(1)+' mm';
+        sp.title='沒有禁長區域：所需散熱面積 '+q.A0.toFixed(3)+' m²、鰭片 '+q.FH0.toFixed(1)+' mm。\n'+
+          '① 禁長區域吃掉 '+q.lost.toFixed(3)+' m² 鰭片面積（主要）→ 只補回這一塊，鰭片 '+q.FH1.toFixed(1)+' mm（所需面積不變）。\n'+
+          '② 鰭片變高 → h、η 下降，所需面積 '+q.A0.toFixed(3)+' → '+q.A2.toFixed(3)+' m²（'+(q.sec>=0?'+':'−')+Math.abs(q.sec).toFixed(3)+'，次要）→ 鰭片 '+q.FH2.toFixed(1)+' mm。\n詳見視覺化報告。';}
+      else{sp.hidden=true;sp.innerHTML='';}}
   });
 }
 /* 編輯：改數字（不重畫清單）、換位置（重畫那一塊）、新增、刪除 */
@@ -3220,7 +3284,14 @@ document.addEventListener('change',e=>{
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('.ko-box [data-act]');if(!b)return;
   const box=b.closest('.ko-box'),sl=box.dataset.ko,list=koZones(sl);
-  if(b.dataset.act==='add'){const used=new Set(list.map(q=>q.at)),pick=['bottom','top','corners'].find(a=>!used.has(a))||'xy';list.push(Object.assign({},KO_NEW[pick]));}
+  if(b.dataset.act==='fold'||b.dataset.act==='open'){   // 收合／展開：只換畫面，不改資料、不重算
+    const open=b.dataset.act==='open'||koFolded(sl);koFoldSet(sl,!open);koRender(sl);koRefreshAll();
+    const nb=document.getElementById(KO_SLOT[sl].box);if(!nb)return;
+    if(b.dataset.act==='open'){const it=nb.querySelector('.ko-item[data-i="'+b.dataset.i+'"]');if(it){const inp=it.querySelector('input,select');it.scrollIntoView({block:'nearest'});if(inp)inp.focus();}}
+    else{const fb=nb.querySelector('.ko-fold');if(fb)fb.focus();}
+    return;
+  }
+  if(b.dataset.act==='add'){koFoldSet(sl,false);const used=new Set(list.map(q=>q.at)),pick=['bottom','top','corners'].find(a=>!used.has(a))||'xy';list.push(Object.assign({},KO_NEW[pick]));}
   else if(b.dataset.act==='del'){const i=+b.closest('.ko-item').dataset.i;list.splice(i,1);}
   koSet(sl,list);koRender(sl);recalc();
   const nb=document.getElementById(KO_SLOT[sl].box);if(nb&&b.dataset.act==='add'){const items=nb.querySelectorAll('.ko-item');const last=items[items.length-1];if(last){const inp=last.querySelector('input');if(inp)inp.focus();}}
@@ -3231,6 +3302,75 @@ function koTxt(ko){
   if(!koOn(ko))return '';
   const a=[];if(ko.zones)a.push('禁長區域 '+ko.zones+' 處');if(ko.pct)a.push('其他損失 '+(+ko.pct.toFixed(1))+'%');
   return '有效鰭片長 '+(ko.cover*100).toFixed(0)+'%（'+a.join('、')+'）';
+}
+/* 禁長區域的面積拆解（使用者要求 2026-12：「禁區設好後跟沒設禁區前的原面積差異，不包含次要增加的面積」）
+   參考設計＝同一組參數、拿掉禁長區域與其他損失，再算一次（computeAll）→ 所需面積 A0、鰭片高 FH0、片數。在參考設計的鰭片上：
+   ① 禁長區域吃掉的鰭片面積（主要）＝ 2 ×（沒有禁區的鰭片側面積 − 套上禁區的側面積），都在 FH0
+   ② 只補回被吃掉的面積（h、η 照參考設計）：所需面積還是 A0 → 鰭片要長到 FH1
+   ③ 實際：鰭片變高 → h（約 FH 的 −0.2 次方）與鰭片效率 η 下降 → 所需面積 A2 比 A0 多（次要＝A2 − A0），鰭片高 FH2
+   面積 m²、高度 mm。畫面（視覺化報告、參數控制台禁長區域卡片、FR2 結果卡）與 PDF 共用；以 R 為 key 記住（同一次重算只算一次）。 */
+const KO_SPLIT=new WeakMap();
+function koSideFns(kind,q,lay,nf,t,gap){   // q＝這一面的參數（fin_ko、fin_ko_pct）；t／gap＝排鰭片用的厚度與 air gap（Die-casting＝根部）
+  const L=lay.L,W=lay.W,zs=nf>0?Fr2Calc.finCenters(W,nf,t,gap):[];
+  const rects=Fr2Calc.koRects(q.fin_ko,L,W),kf=1-Fr2Calc.koPct(q.fin_ko_pct)/100;
+  if(kind==='front'){   // FR2 前蓋：窗旁照掃描角斜切 → 側面積不是 FH 的一次式
+    const c0=Fr2Calc.frontCaps(lay,zs,null),c1=rects.length?Fr2Calc.frontCaps(lay,zs,(x,z)=>Fr2Calc.koIn(rects,x,z)):c0;
+    return {ref:FH=>Fr2Calc.capSum(c0,FH),ko:FH=>Fr2Calc.capSum(c1,FH)*kf};
+  }
+  const s=Fr2Calc.koFinLen(q.fin_ko,L,W,zs,q.fin_ko_pct).sum;
+  return {ref:FH=>nf*L*FH,ko:FH=>s*FH};
+}
+function koSplitCalc(base,fn,A0,FH0,A2,FH2){   // base＝底面（mm²）
+  const side0=fn.ref(FH0),fin0=2*side0/1e6,lost=Math.max(0,2*(side0-fn.ko(FH0))/1e6);
+  const A0c=(base+2*side0)/1e6;   // 參考設計在 FH0 的面積（＝A0，差在反推的收斂誤差）→ 沒吃掉東西時 FH1 剛好＝FH0
+  const FH1=lost>0?Fr2Calc.invert(FH=>(base+2*fn.ko(FH))/1e6,A0c,Fr2Calc.FH_MAX):FH0;
+  return {A0,FH0,fin0,lost,lostPct:fin0>0?lost/fin0*100:0,FH1,A2,FH2,sec:A2-A0};
+}
+function koSplit(R,g,comps){
+  if(!R||R.blocked)return null;
+  if(KO_SPLIT.has(R))return KO_SPLIT.get(R);
+  let out=null;
+  try{out=R.fr2?koSplitFr2(R,g,comps):koSplitFr1(R,g,comps);}catch(e){console.warn('[koSplit]',e);out=null;}
+  KO_SPLIT.set(R,out);return out;
+}
+function koSplitFr1(R,g,comps){
+  if(!koOn(R.fin_ko)||!(R.Fin_Height>0))return null;
+  const R0=computeAll(Object.assign({},g,{fin_ko:[],fin_ko_pct:0}),comps);
+  if(!R0||R0.blocked||!(R0.Fin_Height>0)||!(R0.Fin_Count>0))return null;
+  const isDC=String(g.fin_tech_selector_v2||'').includes('Die-casting');
+  const fn=koSideFns('rear',g,{L:R0.L_hsk,W:R0.W_hsk},R0.Fin_Count,isDC?R0.T_root:_num(g.Fin_t),isDC?R0.G_root:_num(g.Gap));
+  return koSplitCalc(R0.L_hsk*R0.W_hsk,fn,R0.Area_req,R0.Fin_Height,R.Area_req,R.Fin_Height);
+}
+function koSplitFr2(R,g,comps){
+  let R0=null;const out={};
+  ['rear','front'].forEach(k=>{
+    const sk=R.fr2[k];if(!sk||!koOn(sk.ko)||!(isFinite(sk.FH)&&sk.FH>0))return;
+    if(!R0)R0=computeAll(Object.assign({},g,{fr2_rear_ko:[],fr2_rear_ko_pct:0,fr2_front_ko:[],fr2_front_ko_pct:0}),comps);
+    const s0=R0&&R0.fr2&&R0.fr2[k];if(!s0||!(isFinite(s0.FH)&&s0.FH>0)||!(s0.nf>0))return;
+    const q=fr2SinkP(g,k);
+    const fn=koSideFns(k,q,R.fr2.lay,s0.nf,s0.isDC?s0.T_root:q.Fin_t,s0.isDC?s0.G_root:q.Gap);
+    out[k]=koSplitCalc(s0.base_mm2,fn,s0.Area_req,s0.FH,sk.Area_req,sk.FH);
+  });
+  return Object.keys(out).length?out:null;
+}
+/* 畫面：一張小表（沒有禁長區域 → ① 吃掉 → ② h／η 下降 → 實際），視覺化報告與 FR2 結果卡共用 */
+function koSplitRows(s){
+  const a3=v=>(+v).toFixed(3),f1=v=>isFinite(v)?(+v).toFixed(1):'—',sg=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(1);
+  return [
+    {k:'ref',lab:'沒有禁長區域',a:a3(s.A0)+' m²',an:'所需散熱面積',fh:f1(s.FH0)+' mm',fn:''},
+    {k:'lost',lab:'① 禁長區域吃掉的鰭片面積（主要）',a:a3(s.lost)+' m²',an:'沒有禁區時鰭片面積的 '+s.lostPct.toFixed(1)+'%',fh:f1(s.FH1)+' mm',fn:'只補回被吃掉的面積（'+sg(s.FH1-s.FH0)+'）'},
+    {k:'sec',lab:'② 鰭片變高 → h、η 下降多要的面積（次要）',a:(s.sec>=0?'+':'−')+a3(Math.abs(s.sec))+' m²',an:'所需散熱面積 '+a3(s.A0)+' → '+a3(s.A2),fh:f1(s.FH2)+' mm',fn:sg(s.FH2-s.FH1)},
+    {k:'tot',lab:'實際（有禁長區域）',a:a3(s.A2)+' m²',an:'所需散熱面積',fh:f1(s.FH2)+' mm',fn:'比沒有禁區 '+sg(s.FH2-s.FH0)}
+  ];
+}
+const KO_SPLIT_TIP='① 吃掉的面積＝在沒有禁長區域的鰭片高度下，禁長區域（＋其他損失）拿掉的鰭片側面積（兩面）；這一段要靠鰭片長高補回來，所需散熱面積不變。'+
+  '② 鰭片變高以後 h（約與鰭片高的 −0.2 次方成正比）與鰭片效率 η 變小，同樣的熱要更多面積 → 所需散熱面積變大，鰭片再長高一點。';
+const KO_SPLIT_SUB='① 在沒有禁長區域的鰭片高度下算；② 是鰭片長高以後多出來的';
+function koSplitHtml(s,sub){
+  if(!s)return '';sub=sub||KO_SPLIT_SUB;
+  return '<div class="vr-ko" title="'+_vEsc(KO_SPLIT_TIP)+'"><div class="vr-ko-t">禁長區域的面積拆解'+(sub?'<span>'+_vEsc(sub)+'</span>':'')+'</div><table class="vr-ko-tb"><thead><tr><th></th><th>面積</th><th>鰭片高度</th></tr></thead><tbody>'+
+    koSplitRows(s).map(r=>'<tr class="ko-'+r.k+'"><th scope="row">'+_vEsc(r.lab)+'</th><td><b>'+r.a+'</b><small>'+_vEsc(r.an)+'</small></td><td><b>'+r.fh+'</b>'+(r.fn?'<small>'+_vEsc(r.fn)+'</small>':'')+'</td></tr>').join('')+
+    '</tbody></table></div>';
 }
 function calcFinCount(W,gap,ft){if(gap+ft<=0)return 0;let n=Math.floor((W+gap)/(gap+ft));while(n>0&&(n*ft+(n-1)*gap)>W+0.001)n--;return Math.max(n,0);}
 
@@ -3531,7 +3671,7 @@ const FR2_FIN_KEYS=['fr2_rear_tech','fr2_rear_gap','fr2_rear_fin_t','fr2_rear_dr
 const KO_ARRAY_KEYS=['fin_ko','fr2_rear_ko','fr2_front_ko'];
 const FR2_GLOBAL_KEYS=['fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_arch','fr2_front_mat','fr2_flat_face','fr2_dg_x','fr2_dg_z',
   'fr2_pw_mode','fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off','fr2_pw_x','fr2_pw_z','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink',
-  'fr2_b2b','fr2_cav_f','fr2_fc_t','fr2_cav_r','fr2_ant_L','fr2_ant_W','fr2_ant_dx','fr2_ant_dz','fr2_scan_az','fr2_scan_el','fr2_scan_mg',
+  'fr2_b2b','fr2_cav_f','fr2_fc_t','fr2_cav_r','fr2_ant_L','fr2_ant_W','fr2_ant_pitch','fr2_ant_dummy','fr2_ant_edge','fr2_ant_manual','fr2_ant_dx','fr2_ant_dz','fr2_scan_az','fr2_scan_el','fr2_scan_mg',
   'fr2_rad_gap','fr2_rad_t','fr2_rad_density','fr2_hp_n','fr2_hp_qmax'].concat(FR2_FIN_KEYS);
 const FR2_SELECT_KEYS=['fr2_arch','fr2_front_mat','fr2_flat_face','fr2_pw_mode','fr2_pw_by','fr2_pw_edge','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink','fr2_rear_tech','fr2_front_tech'];
 // 舊版「快速擺法」存的 key（2026-12 PR 5 之前的專案才有）：不再寫、只在載入舊專案轉成座標時讀（fr2MigrateGlobals）；那時沒存的用這組
@@ -3547,11 +3687,14 @@ function fr2KeyIdle(k,p){
   if(['fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off'].includes(k))return pm!=='beside';
   if(['fr2_pw_x','fr2_pw_z'].includes(k))return pm!=='free';
   if(['fr2_pw_L','fr2_pw_W','fr2_pw_sink'].includes(k))return pm==='merged';
+  // 天線陣列：跟著 BF IC 推算時，長寬是推導值（不提示、不檢查手填）；單元間距、dummy、板邊只在推算時用到
+  if(['fr2_ant_L','fr2_ant_W'].includes(k))return fr2AntFollow(p);
+  if(['fr2_ant_pitch','fr2_ant_dummy','fr2_ant_edge'].includes(k))return !fr2AntFollow(p);
   return false;
 }
 // FR1 專用、FR2 不用的參數（FR2 專案的預設值提示不列）：PCB 尺寸、屏蔽罩、濾波器＋單一散熱器的鰭片（FR2 兩面各自一組）
 const FR1_FIN_KEYS=['Gap','Fin_t','Draft_Angle','fin_tech_selector_v2','fin_ko','fin_ko_pct'];
-const FR2_NUM_KEYS=FR2_GLOBAL_KEYS.filter(k=>!FR2_SELECT_KEYS.includes(k)&&!KO_ARRAY_KEYS.includes(k));
+const FR2_NUM_KEYS=FR2_GLOBAL_KEYS.filter(k=>!FR2_SELECT_KEYS.includes(k)&&!KO_ARRAY_KEYS.includes(k)&&k!=='fr2_ant_manual');   // fr2_ant_manual：✂ 的開關（沒有輸入框）
 const FR1_ONLY_KEYS=['L_pcb','W_pcb','H_shield','H_filter','filter_density','shielding_density','Margin'].concat(FR1_FIN_KEYS);
 function bandGlobalKeys(){return isFr2()?PROJECT_GLOBAL_KEYS.concat(FR2_GLOBAL_KEYS):PROJECT_GLOBAL_KEYS;}
 const FR2_SINK_SHORT={rear:'後殼',front:'前蓋'};
@@ -3618,8 +3761,8 @@ function fr2SinkP(p,k){
 }
 
 /* FR2 的參數檢查（擋計算；同 FR1 的 listBadGlobals：清空的欄位不當 0 算） */
-const FR2_REQ_POS=['fr2_rear_margin','fr2_front_margin','t_base','fr2_rear_gap','fr2_rear_fin_t','fr2_front_gap','fr2_front_fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_f','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_rad_t','fr2_rad_density'];
-const FR2_REQ_NONNEG=['fr2_b2b','fr2_pw_gap','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_gap','fr2_hp_n'];
+const FR2_REQ_POS=['fr2_rear_margin','fr2_front_margin','t_base','fr2_rear_gap','fr2_rear_fin_t','fr2_front_gap','fr2_front_fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_f','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_ant_pitch','fr2_rad_t','fr2_rad_density'];
+const FR2_REQ_NONNEG=['fr2_b2b','fr2_pw_gap','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_gap','fr2_hp_n','fr2_ant_dummy','fr2_ant_edge'];
 const FR2_REQ_FIN=['fr2_dg_x','fr2_dg_z','fr2_pw_x','fr2_pw_z','fr2_pw_off'];   // 板子位置、偏移：可以是負的，但要填（目前擺法用不到的不檢查：fr2KeyIdle）
 function listBadGlobalsFr2(p,comps){
   const bad=[],pos=k=>parseFloat(p[k])>0,empty=new Set(p._emptyIds||[]),has=k=>bad.some(b=>b.key===k);
@@ -3771,6 +3914,8 @@ function computeAllFr2(params,comps){
          weights:{rear:wRear,front:wFront,wall:wWall,radome:wRad,pcb:wPcb},fe,fin:{rear:fr2FinOf(p,'rear'),front:fr2FinOf(p,'front')}}};
 }
 
+/* 塑膠窗怎麼來的（使用者的步驟 1–3；畫面、3D、報告共用） */
+const FR2_WIN_TIP='塑膠窗＝天線禁置區（天線陣列的方框，直直往上）＋掃描範圍：水平、垂直掃描都以每一組（H／V 極化）的中心為軸心，各往兩側 ±(掃描角＋餘裕)，取前蓋外表面那一層；窗旁的鰭片高度上限＝離掃描軸心的距離 ÷ tan(掃描角＋餘裕) − 前蓋外表面高';
 /* 參數控制台：排列的擺法（class）、銅塊／錫片、兩面鰭片、FR2 的整機尺寸與塑膠窗（推導值）＋兩面散熱的結果（每次 recalc） */
 function renderFr2Side(){
   const dv=document.getElementById('fr2-derive'),rs=document.getElementById('fr2-res');
@@ -3787,12 +3932,13 @@ function renderFr2Side(){
   const pl=document.getElementById('fr2-plan');if(pl&&!fr2Drag)pl.innerHTML=fr2PlanHtml(lay,G);
   fr2RelRender();
   fr2FinUI();
+  renderFr2Ant();
   if(lay.err.length||!lay.housing){dv.innerHTML='<div class="dd-row"><span>整機長 × 寬</span><b>—</b></div><div class="dd-sum">'+_vEsc((lay.err[0]||{why:'參數還沒填完'}).why)+'</div>';}
   else{
     dv.innerHTML='<div class="dd-row"><span>整機長 L</span><b>'+f0(lay.L)+' mm</b></div><div class="dd-sum">板子 '+f0(lay.Lb)+' ＋ T/B '+vrN(G.Top)+'/'+vrN(G.Btm)+'</div>'+
       '<div class="dd-row"><span>整機寬 W</span><b>'+f0(lay.W)+' mm</b></div><div class="dd-sum">板子 '+f0(lay.Wb)+' ＋ L/R '+vrN(G.Left)+'/'+vrN(G.Right)+'</div>'+
-      '<div class="dd-row" title="天線陣列四周各外擴 前蓋外表面高 × tan(掃描角＋餘裕)"><span>塑膠窗</span><b>'+(lay.win?f0(lay.win.x1-lay.win.x0)+' × '+f0(lay.win.z1-lay.win.z0):'—')+'</b></div>'+
-      '<div class="dd-sum">佔前蓋 '+(lay.L*lay.W>0?(lay.A_win/(lay.L*lay.W)*100).toFixed(0):'—')+'%</div>';
+      '<div class="dd-row" title="'+_vEsc(FR2_WIN_TIP)+'"><span>塑膠窗</span><b>'+(lay.win?f0(lay.win.x1-lay.win.x0)+' × '+f0(lay.win.z1-lay.win.z0):'—')+'</b></div>'+
+      '<div class="dd-sum">'+(lay.wins&&lay.wins.length>1?'十字形・':'')+'佔前蓋 '+(lay.L*lay.W>0?(lay.A_win/(lay.L*lay.W)*100).toFixed(0):'—')+'%</div>';
   }
   const R=calcResults;
   if(!R||R.blocked){rs.innerHTML='<div class="rd-title">兩面散熱</div><div class="fr2-res-msg is-bad">參數或元件還沒填完，無法計算（見元件設定的紅色提示）</div>';return;}
@@ -3872,7 +4018,7 @@ function fr2PlanHtml(lay,p){
   if(dp)s+=bad(dp);
   if(flat&&rp)s+=bad(rp);
   const cn=H(lay.conn);if(cn)s+=R(cn,'#0b0d10','#e6eef6');
-  const win=H(lay.win);if(win)s+=R(win,'none','#d2ad52',' stroke-dasharray="'+f(sw*4)+' '+f(sw*3)+'"');
+  (lay.wins||[]).forEach(q=>{const win=H(q);if(win)s+=R(win,'none','#d2ad52',' stroke-dasharray="'+f(sw*4)+' '+f(sw*3)+'"');});
   s+='<rect x="'+f(pad)+'" y="'+f(pad+L-sw*2)+'" width="'+f(W)+'" height="'+f(sw*4)+'" fill="#e6eef6"/>';   // I/O 端：下緣一條白線
   s+='</svg>';
   // 讀值（HTML）
@@ -4100,12 +4246,13 @@ function bfBodyOf(c){
    → H、V 各一列時兩列各自一組、高度各自算。整組位置量的是 RF 板（lay.rf）的板邊。 */
 function fr2BfPlan(p,comps){
   if(!isFr2())return null;
-  const rows=((comps&&comps.rf)||[]).filter(c=>c&&!c._excluded&&Fr2Calc.isBfic(c)&&Math.floor(_num(c.Qty))>0);
+  const rows=fr2BfRowsOf(comps);
   if(!rows.length)return null;
   const lay=fr2Layout(p);
   if(lay.err.length||!lay.arr)return {lay,plan:null,rows:rows.map(c=>({comp:c,cid:c._cid,chips:[],topX:NaN,hgt:NaN})),N:0};
   const N=rows.reduce((s,c)=>s+Math.floor(_num(c.Qty)),0);
-  const plan=Fr2Calc.bfPlan(N,lay.arr,Object.assign(bfOpts(),{body:bfBodyOf(rows[0]),ref:lay.rf}));
+  const opts=Object.assign(bfOpts(),{body:bfBodyOf(rows[0]),ref:lay.rf}),fol=fr2AntNow&&fr2AntNow.ok&&fr2AntFollow(p);
+  const plan=Fr2Calc.bfPlan(N,lay.arr,fol?Fr2Calc.antFollowOpts(fr2AntNow,opts):opts);   // 陣列跟著 BF IC：排法、中心距、兩組中間的間隙照推算
   const order=plan.split?plan.chips.filter(q=>q.grp===0).concat(plan.chips.filter(q=>q.grp===1)):plan.chips.slice();
   let k=0;
   const per=rows.map(c=>{const n=Math.floor(_num(c.Qty)),ch=order.slice(k,k+n);k+=n;
@@ -4143,10 +4290,65 @@ function bfPosMigrate(){
   if(okN(eB))bfPosApply('edgeB',eB,info);
   if(okN(eL))bfPosApply('edgeL',eL,info);
 }
-/* recalc 時（computeAll 之前）：BF IC 的元件相對高度＝最上面那一列（沒按 ✂ 的） */
+/* ── FR2：天線陣列（天線禁置區）跟著 BF IC（使用者定義 2026-12，照實際的天線設計圖）────────────────────
+   一顆 BF IC 帶一塊子陣列 → 陣列＝每顆的子陣列拼起來＋H／V 兩組中間多空 k 排＋外圈 dummy＋板邊（Fr2Calc.antFromBf；
+   設計圖：24 顆、6 列 × 4 行、每顆 8 × 4 單元、間距 146 mil、中間多 2 排、dummy 2 圈 ＝ 78.59 × 204.67 mm）。
+   有 BF IC、沒按 ✂（fr2_ant_manual 不是 true）→ fr2_ant_L／W 由推算帶入（推導值：畫面上鎖定、跟著存檔）；✂ → 手填（fr2_ant_manual:true），↺ 改回推算。
+   舊專案（手填過陣列）打開就換成推算值，卡片寫出存檔時的值（按 ✂ 改回那一組手填）。
+   掃描軸心（使用者的步驟 2、3）：水平、垂直掃描都以每組 H／V 極化的中心為軸心（左右分組＝水平 2 條、垂直 1 條；上下分組相反） → G._scan（給 Fr2Calc.layout；不存檔） */
+let fr2AntNow=null;   // 這一次 recalc 的推算結果（Fr2Calc.antFromBf；沒有在推算 → null）
+function fr2BfRowsOf(comps){return ((comps&&comps.rf)||[]).filter(c=>c&&!c._excluded&&Fr2Calc.isBfic(c)&&Math.floor(_num(c.Qty))>0);}
+function fr2AntFollow(p){p=p||G;return isFr2()&&p.fr2_ant_manual!==true&&fr2BfRowsOf(components).length>0;}
+function fr2AntOpts(p){const b=(layout3dFr2&&layout3dFr2.bf)||{};
+  return Object.assign(bfOpts(),{d:_num(p.fr2_ant_pitch),nd:_num(p.fr2_ant_dummy),edge:_num(p.fr2_ant_edge),gapK:b.gapK,fitL:_num(p.fr2_rf_L),fitW:_num(p.fr2_rf_W)});}
+function fr2AntDerive(){
+  fr2AntNow=null;const on=fr2AntFollow(G);document.body.classList.toggle('fr2-ant-follow',on);
+  if(!on)return;
+  const N=fr2BfRowsOf(components).reduce((s,c)=>s+Math.floor(_num(c.Qty)),0),a=Fr2Calc.antFromBf(N,fr2AntOpts(G));
+  fr2AntNow=a;if(!a.ok)return;
+  const r2=v=>Math.round(v*100)/100;G.fr2_ant_L=r2(a.L);G.fr2_ant_W=r2(a.W);
+  ['fr2_ant_L','fr2_ant_W'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=String(G[k]);});
+}
+/* 存檔時（資料庫裡／匯入的檔案裡）的陣列長寬：舊專案手填過的值，卡片寫出來、按 ✂ 改回它。
+   fr2AntGp＝載入時的 global_params（loadGlobalsForProject）、存檔成功後換成寫進去的那一份 */
+let fr2AntGp=null;
+function fr2AntSavedOf(){const g=fr2AntGp;if(!g)return null;const L=_num(g.fr2_ant_L),W=_num(g.fr2_ant_W);return L>0&&W>0?{L,W,manual:g.fr2_ant_manual===true}:null;}
+function fr2AntCut(){
+  const sv=fr2AntSavedOf();G.fr2_ant_manual=true;
+  if(sv&&!sv.manual&&(Math.abs(sv.L-_num(G.fr2_ant_L))>0.05||Math.abs(sv.W-_num(G.fr2_ant_W))>0.05)){G.fr2_ant_L=sv.L;G.fr2_ant_W=sv.W;}   // 舊專案：改回存檔時手填的那一組
+  ['fr2_ant_L','fr2_ant_W'].forEach(k=>{const el=document.getElementById(k);if(el)el.value=String(G[k]);});
+  recalc();
+}
+function fr2AntRelock(){G.fr2_ant_manual=false;recalc();}
+function renderFr2Ant(){
+  const box=document.getElementById('fr2-ant-auto'),rl=document.getElementById('fr2-ant-relock');if(!box||!rl)return;
+  const hasBf=isFr2()&&fr2BfRowsOf(components).length>0,f1=v=>isFinite(v)?(+v).toFixed(1):'—';
+  rl.innerHTML=hasBf&&G.fr2_ant_manual===true?'<span>手填（不跟著 BF IC）</span><button type="button" class="fr2-ant-btn" onclick="fr2AntRelock()" title="改回跟著 BF IC 推算：每顆的子陣列拼起來＋中間多空的排數＋外圈 dummy＋板邊">↺ 跟著 BF IC</button>':'';
+  if(!fr2AntFollow(G)){box.innerHTML='';return;}
+  const a=fr2AntNow,cut='<button type="button" class="fr2-ant-btn" onclick="fr2AntCut()" title="改成手填陣列長寬（不跟著 BF IC）" aria-label="改成手填天線陣列長寬">✂</button>';
+  if(!a||!a.ok){box.innerHTML='<div class="fa-head"><span>天線禁置區 · 跟著 BF IC</span>'+cut+'</div><div class="fa-val">—</div><div class="dd-sum">單元間距還沒填（須大於 0）</div>';return;}
+  const sv=fr2AntSavedOf(),was=sv&&(Math.abs(sv.L-_num(G.fr2_ant_L))>0.05||Math.abs(sv.W-_num(G.fr2_ant_W))>0.05);
+  const tip='長 × 寬（mm）＝每顆 BF IC 的子陣列拼起來（'+a.r+' 列 × '+a.c+' 行、每顆 '+a.sx+' × '+a.sz+' 個單元 × 間距 '+vrN(a.d)+'）'+(a.split?'＋兩組中間多空 '+a.gapK+' 排':'')+'＋外圈 dummy '+a.nd+' 圈＋板邊 '+vrN(a.edge)+' mm。BF IC 的排法在 3D 模擬視圖的「BF IC」分頁改';
+  box.innerHTML='<div class="fa-head" title="'+_vEsc(tip)+'"><span>天線禁置區 · 跟著 BF IC</span>'+cut+'</div>'+
+    '<div class="fa-val" title="'+_vEsc(tip)+'">'+f1(a.L)+' × '+f1(a.W)+'<small>mm</small></div>'+
+    '<div class="dd-sum">BF IC '+a.N+' 顆 · '+a.r+' 列 × '+a.c+' 行</div>'+
+    '<div class="dd-sum">'+a.rows+' × '+a.cols+' 個單元（每顆 '+a.sx+' × '+a.sz+(a.split?'、中間多 '+a.gapK+' 排':'')+'、dummy '+a.nd+' 圈）</div>'+
+    (a.fit?'':'<div class="fr2-ant-was">比 RF 板大：請確認 BF IC 的排法、單元間距或 RF 板尺寸</div>')+
+    (was?'<div class="fr2-ant-was">存檔時 '+f1(sv.L)+' × '+f1(sv.W)+(sv.manual?'':'（按 ✂ 改回手填這一組）')+' → 按「儲存專案」寫回</div>':'');
+}
+/* 掃描軸心：BF IC 每一組的中心（離天線陣列中心多少）→ G._scan（Fr2Calc.layout 讀；底線開頭＝不存檔） */
+function fr2ScanSet(){
+  const bp=bfPlanNow,pl=bp&&bp.plan,a=bp&&bp.lay&&bp.lay.arr;
+  if(!pl||!pl.ok||!a||!Array.isArray(pl.gc)||!pl.gc.length){delete G._scan;return;}
+  const cx=(a.x0+a.x1)/2,cz=(a.z0+a.z1)/2,u=v=>[...new Set(v.map(q=>Math.round(q*1000)/1000))];
+  G._scan={xs:u(pl.gc.map(g=>g.x-cx)),zs:u(pl.gc.map(g=>g.z-cz))};
+}
+/* recalc 時（computeAll 之前）：天線陣列跟著 BF IC、BF IC 的元件相對高度＝最上面那一列（沒按 ✂ 的）、掃描軸心 */
 function applyBfHeightsFr2(){
+  fr2AntDerive();
   bfPosMigrate();
   bfPlanNow=isFr2()?fr2BfPlan(G,components):null;
+  fr2ScanSet();
   const bp=bfPlanNow;if(!bp||!bp.plan||!bp.plan.ok)return;
   bp.rows.forEach(r=>{if(bfHgtFree(r.comp)||!isFinite(r.hgt))return;if(_num(r.comp['Height(mm)'])!==r.hgt)r.comp['Height(mm)']=r.hgt;});
 }
@@ -5336,7 +5538,7 @@ function vrResultHtml(R,g){
     h+='<div class="vr-chain"><div class="vr-chain-t">體積怎麼決定的<span>散熱器依瓶頸元件設計，鰭片高度由所需散熱面積反推</span></div><div class="vr-steps">'+
       vrSteps(R,g).map((x,i)=>'<div class="vr-step" title="'+_vEsc(x.tip)+'"><div><span class="no">'+(i+1)+'</span><span class="sl">'+x.label+'</span></div>'+
         '<div class="sv">'+x.v+'<small>'+x.u+'</small></div><div class="sn">'+_vEsc(x.note)+'</div>'+(x.f?'<div class="sf">'+_vEsc(x.f)+'</div>':'')+'</div>').join('')+
-      '</div></div>';
+      '</div>'+koSplitHtml(koSplit(R,g,components))+'</div>';
   }
   return h+'</section>';
 }
@@ -5372,9 +5574,11 @@ function fr2SinkStepsHtml(sk,R,g){
       'h＝對流 '+sk.h_conv.toFixed(2)+' ＋ 輻射 '+sk.h_rad.toFixed(2)+' W/m²K；η＝鰭片效率 '+sk.eta_fin.toFixed(3)+' × 製程係數 '+fe.eta_process);
     h+=step(4,'鰭片高',f1(sk.FH),'mm',fn.tech+' · '+sk.nf+' 片 · air gap '+vrN(fn.gap)+' · fin pitch '+vrN(+pitch.toFixed(3))+' mm'+(sk.kind==='front'&&sk.capShare>0?' · '+(sk.capShare*100).toFixed(0)+'% 斜切':'')+(koOn(sk.ko)?' · '+koTxt(sk.ko):''),
       sk.FH>0?(sk.kind==='front'?'面積 ＝ (L×W − 塑膠窗) ＋ 2 × 每片鰭片側面（窗旁照掃描角斜切'+(koOn(sk.ko)?'、扣掉禁長區域':'')+'）':(koOn(sk.ko)?'面積 ＝ 底面 L×W ＋ 2 × 有效鰭片總長 × 鰭片高':'面積 ＝ 底面 L×W ＋ 2 × 片數 × L × 鰭片高')):'底面積已足夠，不需要鰭片',
-      sk.kind==='front'?'塑膠窗 '+(lay.win?(lay.win.x1-lay.win.x0).toFixed(0)+' × '+(lay.win.z1-lay.win.z0).toFixed(0)+' mm':'—')+'（天線陣列四周各外擴 前蓋外表面高 '+vrN(lay.h0)+' mm × tan(掃描角＋餘裕)）；窗旁的鰭片高度上限＝離陣列的距離 ÷ tan(掃描角＋餘裕) − '+vrN(lay.h0)+' mm':'');
+      sk.kind==='front'?'塑膠窗 '+(lay.win?(lay.win.x1-lay.win.x0).toFixed(0)+' × '+(lay.win.z1-lay.win.z0).toFixed(0)+' mm'+(lay.wins&&lay.wins.length>1?'（十字形）':''):'—')+'（天線禁置區＋掃描範圍：水平、垂直都以每組 H／V 極化的中心為軸心，取前蓋外表面高 '+vrN(lay.h0)+' mm）；窗旁的鰭片高度上限＝離掃描軸心的距離 ÷ tan(掃描角＋餘裕) − '+vrN(lay.h0)+' mm':'');
   }
-  return h+'</div></div>';
+  h+='</div>';
+  {const ks=koSplit(R,g,components);if(ks&&ks[sk.kind])h+=koSplitHtml(ks[sk.kind]);}
+  return h+'</div>';
 }
 function fr2ResultHtml(R,g,st){
   const pill=st==='ok'?(R.drc_warn?'<span class="vr-state warn">⚠ DRC 提醒</span>':'<span class="vr-state">✓ DRC 通過</span>')
@@ -5640,7 +5844,7 @@ function build3dDataFr2(){
     rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,bn:R.Bottleneck_Name,
     rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
     edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{}),posL:CompMerge.clone((layout3dFr2&&layout3dFr2.posL)||{})},
-    bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),pos:bfPosInfo(bp),
+    bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),pos:bfPosInfo(bp),ant:fr2AntNow&&fr2AntNow.ok?CompMerge.clone(fr2AntNow):null,
       rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,grp:r.grp,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
   };
 }
@@ -5661,6 +5865,7 @@ function r3fOnEdit(E){
     const okN=v=>typeof v==='number'&&isFinite(v);
     ['rowPitch','colPitch'].forEach(k=>{if(okN(E.bf[k])&&E.bf[k]>0)b[k]=Math.round(E.bf[k]*100)/100;});
     if(Array.isArray(E.bf.grid)&&E.bf.grid.length>=2)b.grid=E.bf.grid.slice(0,3).map(v=>Math.round(+v));
+    if(okN(E.bf.gapK)&&E.bf.gapK>=0&&Math.round(E.bf.gapK)!==Fr2Calc.BF_GAPK)b.gapK=Math.round(E.bf.gapK);   // 兩組中間多空幾排天線單元（預設 2 排不寫）
     layout3dFr2=layout3dFr2||{};layout3dFr2.bf=b;l3fTidy();
   }
   if(E.bfPos&&typeof E.bfPos==='object'){   // 先用目前的排法量（列距改了也是下一次才換）
@@ -6502,12 +6707,13 @@ function loadGlobalsForProject(saved){
   for(const k in gp)G[k]=gp[k];                      // 套上專案存過的值（含本工具不認識的 key）
   KO_ARRAY_KEYS.forEach(k=>{G[k]=Fr2Calc.koList(G[k]);});   // 禁長區域：整理成新的陣列（不可跟出廠預設或資料庫快取共用參照；編輯器一律換新陣列）
   const mig=fr2MigrateGlobals(gp);                   // FR2 舊資料 → 新的參數（結果不變）
+  fr2AntGp=gp;                                        // 天線陣列：存檔時的長寬（跟著 BF IC 推算之後，卡片寫出原本的值）
   fr2RelReset();                                      // 板子位置欄位的說法（哪一邊、對齊哪一條邊）照這個專案的座標重新認
   syncGlobalsToInputs(keys);
   // 不列入提示：板厚兩個值由 migrateThickGlobals 依元件回推（有自己的橫幅）；
   // 自訂鰭片係數是開關，出廠預設＝「不使用自訂、沿用製程預設係數」，不是猜出來的值；鰭片的其他損失 % 也是（0＝沒有損失）。
   // 頻段用不到的參數也不提示（FR1 專案不提 FR2 的疊板參數；FR2 專案不提 PCB 長寬、屏蔽罩、濾波器）—— setProjBand 要先跑
-  const quiet=k=>k==='t_PCB'||k==='Coin_T_Setting'||k==='fr2_dg_z'||k==='fr2_pw_z'||/^fin_(custom|eta|kfin)_/.test(k)||/_ko_pct$/.test(k)||mig.includes(k)||(isFr2()?FR1_ONLY_KEYS.includes(k)||fr2KeyIdle(k):FR2_GLOBAL_KEYS.includes(k));
+  const quiet=k=>k==='t_PCB'||k==='Coin_T_Setting'||k==='fr2_dg_z'||k==='fr2_pw_z'||/^fin_(custom|eta|kfin)_/.test(k)||/_ko_pct$/.test(k)||mig.includes(k)||(isFr2()?FR1_ONLY_KEYS.includes(k)||(fr2KeyIdle(k)&&!/^fr2_ant_/.test(k)):FR2_GLOBAL_KEYS.includes(k));   // 天線陣列那幾個要看元件（這時還是上一個專案的）→ 畫橫幅時再濾
   return keys.filter(k=>!has(gp,k)&&has(def,k)&&!quiet(k)&&document.getElementById(k));
 }
 /* FR2 舊資料的轉換（載入時，只改畫面；按「儲存專案」才寫回）—— 結果跟原本一樣：
@@ -6566,8 +6772,10 @@ function renderGlobalsBanner(){
     h+='<b>本專案還沒在 5G-RRU 存過參數</b>（多半是在 AI-Thermal 建立的專案）→ 參數控制台<b>全部是出廠預設值</b>。'+
        '<br>請先確認 PCB 尺寸、防水邊距、環境溫度、鰭片與基板等參數，再看計算結果。';
   }else{
-    h+='本專案<b>沒有存過以下 '+n.keys.length+' 個參數</b>，參數控制台已套用出廠預設值：'+
-       n.keys.map(k=>_vEsc(globalParamLabel(k))+' = <b>'+_vEsc(String(G[k])+(FR2_POS_PAIR[k]?', '+G[FR2_POS_PAIR[k]]:''))+'</b>').join('、')+'。';
+    const ks=n.keys.filter(k=>!(isFr2()&&FR2_GLOBAL_KEYS.includes(k)&&fr2KeyIdle(k)));   // 目前用不到的（例：沒有 BF IC → 單元間距）不列
+    if(!ks.length){el.innerHTML='';return;}
+    h+='本專案<b>沒有存過以下 '+ks.length+' 個參數</b>，參數控制台已套用出廠預設值：'+
+       ks.map(k=>_vEsc(globalParamLabel(k))+' = <b>'+_vEsc(String(G[k])+(FR2_POS_PAIR[k]?', '+G[FR2_POS_PAIR[k]]:''))+'</b>').join('、')+'。';
   }
   h+='<div style="margin-top:8px;">確認沒問題請按「💾 儲存專案」寫回資料庫。 <button class="btn btn-sm" onclick="dismissGlobalsNotes()">知道了</button></div></div>';
   el.innerHTML=h;
@@ -6732,7 +6940,7 @@ function adoptWrittenProject(docId,fields){
   components.rf=c.rf_data||[];components.digital=c.digital_data||[];components.pwr=c.pwr_data||[];
   normalizeComps();
   projectIdentitySet(docId,c.project_name||projectNameGet());
-  projBase=projBaseFrom(fields);
+  projBase=projBaseFrom(fields);fr2AntGp=projBase&&projBase.global_params;
   recalc();
   markProjectClean();
   _staleNotice=null;renderStaleBanner();
@@ -7083,7 +7291,7 @@ async function confirmCopyProject(){
     const aiLost=viaKSig()!==viaBefore||pcbThickSig()!==pcbBefore;
     const viaNote=aiLost?'\n\n注意：AI-Thermal 的資料（含 Thermal Via 設計與分類 PCB 板厚）不會跟著複製；Thermal Via 元件的板厚改用參數控制台的 PCB 板厚度。'+viaKChangeText():'';
     kcpReset();   // 複本沒有機構圖定位的紀錄（圖面屬於原專案；位置已經在元件與 3D 調整裡）
-    projBase=projBaseFrom(fields);markProjectClean();_staleNotice=null;renderStaleBanner();
+    projBase=projBaseFrom(fields);fr2AntGp=projBase&&projBase.global_params;markProjectClean();_staleNotice=null;renderStaleBanner();
     closeCopyModal();
     alert('✅ 已複製為新專案「'+name+'」！'+viaNote);
   }catch(e){alert('❌ 複製失敗: '+e.message);}
@@ -7889,6 +8097,19 @@ async function generatePDFReport() {
           ]}))]},
           layout:{hLineWidth:() => 0.6, vLineWidth:() => 0.6, hLineColor:() => '#dbe3ee', vLineColor:() => '#dbe3ee', paddingLeft:() => 5, paddingRight:() => 5, paddingTop:() => 4, paddingBottom:() => 5},
           margin:[0,0,0,12]});
+        const ks = R.fr2 ? null : koSplit(R, G, components);   // 禁長區域的面積拆解（畫面同一份 koSplitRows）
+        if (ks) {
+          out[out.length - 1].margin = [0,0,0,6];
+          out.push({text:[{text:'禁長區域的面積拆解', bold:true, color:'#1e3a5f'}, {text:'   ' + KO_SPLIT_SUB, color:'#64748b'}], fontSize:7.5, margin:[0,0,0,3]});
+          const cellT = (b, sm, col) => ({text:[{text:b, bold:true, color:col || '#0f172a'}, {text:sm ? '  ' + sm : '', color:'#64748b', fontSize:6}], fontSize:7});
+          out.push({table:{widths:['44%','28%','28%'], body:[
+              [{text:'', fontSize:6.5}, {text:'面積', fontSize:6.5, bold:true, color:'#64748b'}, {text:'鰭片高度', fontSize:6.5, bold:true, color:'#64748b'}]
+            ].concat(koSplitRows(ks).map(r => [{text:r.lab, fontSize:7, bold:true, color:r.k === 'lost' ? '#9a3412' : '#1e293b'},
+              cellT(r.a, r.an, r.k === 'lost' ? '#9a3412' : null), cellT(r.fh, r.fn)]))},
+            layout:{hLineWidth:k => k === 0 ? 0 : 0.5, vLineWidth:() => 0, hLineColor:() => '#e2e8f0', paddingLeft:() => 5, paddingRight:() => 5, paddingTop:() => 2.5, paddingBottom:() => 2.5},
+            margin:[0,0,0,12]});
+          out.push({text:KO_SPLIT_TIP, fontSize:5.8, color:'#64748b', margin:[0,-9,0,12]});
+        }
       }
       return out;
     }

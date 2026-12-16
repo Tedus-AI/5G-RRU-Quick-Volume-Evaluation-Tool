@@ -23,6 +23,9 @@
  *   [O] BF IC 調整：原地轉 90°、列距／行距（兩格）、整組離 RF 板邊（預設置中）、亂打放回、清空回自動、存檔還原、每一格的「自動／置中」鈕、回到預設
  *   [P] 一列多顆（DDR × 4）：每一顆在 3D 自己的長度位置（layout3d_fr2.posL，只改 3D、溫度不變）、比元件相對高度高的提醒＋一鍵改、
  *       方向鍵只動這一顆、清空回到跟著、存檔還原、整列 ↺
+ *   [Q] 天線陣列跟著 BF IC（使用者的設計圖）：天線單元照單元間距（含 dummy）、BF IC 分頁「兩組中間多空 N 排」、十字形塑膠窗的前蓋開口（照合起來的輪廓）
+ *   [R] 天線掃描範圍（半透明示意）：軸心＝每組 H／V 極化的中心、頂邊照掃描角、不進 AO／點不到／不算外框、工具列開關、標籤鈕、攤開不畫、報告不畫、改掃描角重建
+ *       （[A]–[P] 的專案是手填陣列 fr2_ant_manual:true）
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -80,7 +83,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const gp = {}; PROJECT_GLOBAL_KEYS.forEach(k => gp[k] = G[k]); gp.fin_tech_selector_v2 = G.fin_tech_selector_v2;
     // 平面排列（座標：板子左下角離 RF 板左下角）：Digital 在 RF 上方、重疊 30（x 170、置中 z 0）；PWR 自由位置、在 RF 下方置中（x −60、z 160）
     const gp2 = Object.assign({}, gp, { fr2_rf_L: 200, fr2_rf_W: 520, fr2_ant_L: 112, fr2_ant_W: 480, fr2_dg_L: 220, fr2_dg_W: 520, fr2_dg_x: 170, fr2_dg_z: 0,
-      fr2_pw_L: 60, fr2_pw_W: 200, fr2_pw_mode: 'free', fr2_pw_x: -60, fr2_pw_z: 160, fr2_dg_side: 'top', fr2_ov: 30, fr2_hp_n: 4 });
+      fr2_pw_L: 60, fr2_pw_W: 200, fr2_pw_mode: 'free', fr2_pw_x: -60, fr2_pw_z: 160, fr2_dg_side: 'top', fr2_ov: 30, fr2_hp_n: 4,
+      fr2_ant_manual: true });   // 這一組測試的天線陣列是手填的 112 × 480（BF IC 排進去）；陣列跟著 BF IC 推算見 [Q]
     FR2_GLOBAL_KEYS.forEach(k => { if (!(k in gp2)) gp2[k] = DEFAULT_CONFIG.global_params[k]; });
     const comps = JSON.parse(JSON.stringify({ rf: components.rf, digital: components.digital, pwr: components.pwr }));
     window.__db = { projects: {
@@ -715,6 +719,105 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     return { posL: layout3dFr2 && layout3dFr2.posL ? JSON.stringify(layout3dFr2.posL) : null, own: RRU3DFR2.dbg.LAY().inst.filter(q => q.row.key === cid).some(q => q.ownL) };
   }, P0.cid);
   ok('整列 ↺ → 逐顆位置一起清掉', !P7.own && (!P7.posL || !(P0.cid in JSON.parse(P7.posL))), P7);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+
+  console.log('\n[Q] 天線陣列跟著 BF IC（使用者的設計圖）：天線單元照單元間距、BF IC 分頁「兩組中間多空」、十字形塑膠窗的前蓋開口');
+  await page.evaluate(async () => {
+    const p = JSON.parse(JSON.stringify(window.__db.projects.F2)), mil = 0.0254;
+    Object.assign(p.global_params, { fr2_rf_L: 230, fr2_rf_W: 90, fr2_dg_L: 220, fr2_dg_W: 90, fr2_dg_x: 200, fr2_dg_z: 0, fr2_pw_x: -60, fr2_pw_z: 0, fr2_pw_W: 90,
+      fr2_ant_manual: false, fr2_ant_pitch: +(146 * mil).toFixed(4), fr2_ant_dummy: 2, fr2_ant_edge: +((379 - 292) * mil).toFixed(4), fr2_ant_dx: 0, fr2_ant_dz: 0 });
+    p.rf_data[0].Qty = 24; p.layout3d_fr2 = { bf: { axis: 'tb', sub: [8, 4] } }; p.project_name = '設計圖'; window.__db.projects.ANTF = p;
+    await cloudLoadOne('ANTF'); switchTab(3);
+  });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().bf && RRU3DFR2.dbg.P().bf.ant, null, { timeout: 90000 });
+  await page.waitForTimeout(400);
+  const Q1 = await page.evaluate(() => { const D = RRU3DFR2.dbg, P = D.P(), L = D.LAY(), b = D.built(), a = P.lay.arr;
+    D.setTab('bf'); const side = document.querySelector('#f3d-bf').textContent;
+    return { ant: P.bf.ant && [P.bf.ant.L, P.bf.ant.W], er: L.pl.elemRows, ec: L.pl.elemCols, px: L.pl.px, n: b.ant, arr: [a.x1 - a.x0, a.z1 - a.z0],
+      gk: !!document.getElementById('f3d-bf-gk'), gkv: (document.getElementById('f3d-bf-gk') || {}).value, side }; });
+  ok('天線單元 54 × 20（含 dummy 2 圈）、間距＝單元間距、3D 畫 1080 個；禁置區 78.59 × 204.67', Q1.er === 54 && Q1.ec === 20 && near(Q1.px, 3.7084, 1e-6) && Q1.n === 1080 &&
+     near(Q1.arr[0], 204.67, 0.01) && near(Q1.arr[1], 78.59, 0.01), Q1);
+  ok('BF IC 分頁：「兩組中間多空 2 排」、kv 寫「天線禁置區（跟著 BF IC）」、說明寫陣列跟著變', Q1.gk && Q1.gkv === '2' && /天線禁置區（跟著 BF IC）/.test(Q1.side) && /陣列與塑膠窗跟著變/.test(Q1.side), Q1.side.slice(0, 300));
+  await page.evaluate(() => { const el = document.getElementById('f3d-bf-gk'); el.value = '4'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(600);
+  const Q2 = await page.evaluate(() => ({ gk: layout3dFr2.bf.gapK, L: G.fr2_ant_L, er: RRU3DFR2.dbg.LAY().pl.elemRows }));
+  ok('改成多空 4 排 → layout3d_fr2.bf.gapK＝4、禁置區長 ＋2 × 單元間距、單元 56 列', Q2.gk === 4 && near(Q2.L, 204.67 + 2 * 3.7084, 0.02) && Q2.er === 56, Q2);
+  await page.evaluate(() => { const el = document.getElementById('f3d-bf-gk'); el.value = '2'; el.dispatchEvent(new Event('change', { bubbles: true })); });
+  await page.waitForTimeout(600);
+  ok('改回 2 排（預設）→ 不寫 gapK', await page.evaluate(() => !layout3dFr2.bf || !('gapK' in layout3dFr2.bf)));
+  // 十字形的塑膠窗：前腔 20、垂直掃描 70° → 垂直掃描從兩組的中心線算、超出禁置區的上下兩端 → 前蓋的開口是合起來的輪廓
+  await page.evaluate(() => { document.getElementById('fr2_cav_f').value = 20; document.getElementById('fr2_scan_el').value = 70; recalc(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().lay.wins.length > 1, null, { timeout: 90000 });
+  await page.waitForTimeout(400);
+  const Q3 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, P = D.P(), lay = P.lay, a = lay.arr, L = D.LAY();
+    let plate = null; D.scene.traverse(o => { if (o.isMesh && o.userData.what === 'fplate') plate = o; });
+    const top = L.yFC1, pos = plate.geometry.attributes.position, idx = plate.geometry.index;
+    const tri = []; const n = idx ? idx.count : pos.count;
+    for (let i = 0; i < n; i += 3) { const v = [0, 1, 2].map(k => { const j = idx ? idx.getX(i + k) : i + k; return [pos.getX(j), pos.getY(j), pos.getZ(j)]; });
+      if (v.every(p => Math.abs(p[1] - top) < 0.05)) tri.push(v); }
+    const cover = (x, z) => tri.some(([A, B, C]) => { const s = (p, q, r) => (q[0] - p[0]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[0] - p[0]);
+      const d1 = s(A, B, [x, 0, z]), d2 = s(B, C, [x, 0, z]), d3 = s(C, A, [x, 0, z]); return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0)); });
+    const cz = (a.z0 + a.z1) / 2, xTop = a.x1 + 1.5;
+    return { wins: lay.wins.length, A: lay.A_win, bb: (lay.win.x1 - lay.win.x0) * (lay.win.z1 - lay.win.z0), tris: tri.length,
+      inBox: cover((a.x0 + a.x1) / 2, cz), arm: cover(xTop, cz), beside: cover(xTop, a.z0 - 8), far: cover(4, 4), inside: Fr2Calc.inRects(lay.wins, xTop, cz) };
+  });
+  ok('十字形：塑膠窗好幾塊、合起來的面積比外框小', Q3.wins > 1 && Q3.A < Q3.bb - 1, Q3);
+  ok('前蓋開口照合起來的輪廓：禁置區裡、垂直掃描伸出去的那一段沒有前蓋；旁邊（掃描範圍外）、外殼角落有前蓋', !Q3.inBox && Q3.inside && !Q3.arm && Q3.beside && Q3.far, Q3);
+  console.log('\n[R] 天線掃描範圍（使用者的步驟 1–3）：半透明、不擋機台、點不到、工具列開關、報告不畫；軸心＝每組 H／V 極化的中心');
+  const R1 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg, lay = D.P().lay, a = lay.arr; let sc = null; D.scene.traverse(o => { if (o.name === 'scan') sc = o; });
+    if (!sc) return { has: false };
+    const meshes = [], lines = []; sc.children.forEach(o => { if (o.isMesh) meshes.push(o); else if (o.isLine || o.isLineSegments) lines.push(o); });
+    const m = meshes[0], pos = m.geometry.attributes.position, yS = sc.userData.yS, top = [];
+    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getY(i) - yS) < 1e-3) top.push([pos.getX(i), pos.getZ(i)]);
+    // 水平掃描的頂邊 z ＝ 軸心 ± yS·tan(水平)；垂直掃描的頂邊 x ＝ 軸心 ± yS·tan(垂直)
+    const hz = lay.scanZ.flatMap(z => [z - yS * lay.tanAz, z + yS * lay.tanAz]), vx = lay.scanX.flatMap(x => [x - yS * lay.tanEl, x + yS * lay.tanEl]);
+    const okH = hz.every(z => top.some(p => Math.abs(p[1] - z) < 1e-3)), okV = vx.every(x => top.some(p => Math.abs(p[0] - x) < 1e-3));
+    // 點不到：每一個物件的 raycast 都換成空函式（不加入任何交點）
+    const hitArr = []; sc.children.forEach(o => { if (!(o.isMesh || o.isLine)) return; if (Object.prototype.hasOwnProperty.call(o, 'raycast')) o.raycast({}, hitArr); else hitArr.push('proto'); });
+    const mats = meshes.map(o => o.material), tags = []; sc.children.forEach(o => { if (o.userData.scanTag) tags.push(o.element.textContent); });
+    const gc = (window.bfPlanNow && bfPlanNow.plan && bfPlanNow.plan.gc) || [];
+    return { has: true, vis: sc.visible, quads: sc.userData.quads, nx: lay.scanX.length, nz: lay.scanZ.length, okH, okV, hits: hitArr.length,
+      trans: mats.every(t => t.transparent && t.opacity <= 0.2 && t.depthWrite === false), ao: sc.children.filter(o => o.isMesh || o.isLine).every(o => o.userData.aoSkip && o.userData.noCenter && !o.castShadow),
+      inPart: Object.values(D.PARTS()).some(p => { let f = false; p && p.traverse(o => { if (o === sc) f = true; }); return f; }),
+      yS, yTop: D.LAY().yTop, tags, gcX: [...new Set(gc.map(g => Math.round(g.x * 1000) / 1000))].length, gcZ: [...new Set(gc.map(g => Math.round(g.z * 1000) / 1000))].length,
+      btn: document.getElementById('f3d-t-scan').getAttribute('aria-pressed') };
+  });
+  ok('有掃描範圍、預設顯示（工具列「掃描角」按下）', R1.has && R1.vis && R1.btn === 'true', R1);
+  ok('面數＝2 × (水平軸心數＋垂直軸心數)；軸心數＝BF IC 兩組中心的不同位置數（每組 H／V 極化的中心）', R1.quads === 2 * (R1.nx + R1.nz) && R1.nx === R1.gcX && R1.nz === R1.gcZ, R1);
+  ok('頂邊照掃描角：水平＝軸心 ± 高 × tan(水平)、垂直＝軸心 ± 高 × tan(垂直)；高度高過前蓋', R1.okH && R1.okV && R1.yS > R1.yTop, R1);
+  ok('半透明、不寫深度、不進 AO（不會畫成黑色）、不投影、不算進外框；不屬於任何部件', R1.trans && R1.ao && !R1.inPart, R1);
+  ok('點不到（raycast 換成空函式）', R1.hits === 0, R1);
+  ok('標籤：水平／垂直掃描角與軸心（每組 H／V 極化的中心）、天線禁置區', R1.tags.length === 3 && R1.tags.some(t => /水平掃描 ±/.test(t) && /極化的中心/.test(t)) && R1.tags.some(t => /垂直掃描 ±/.test(t)) && R1.tags.some(t => /天線禁置區/.test(t)), R1.tags);
+  const R2 = await page.evaluate(() => {
+    const D = RRU3DFR2.dbg; let sc = null; D.scene.traverse(o => { if (o.name === 'scan') sc = o; });
+    const tagVis = () => sc.children.filter(o => o.userData.scanTag).every(o => o.visible), out = {};
+    document.getElementById('f3d-t-scan').click(); out.off = { vis: sc.visible, btn: document.getElementById('f3d-t-scan').getAttribute('aria-pressed'), tag: sc.children.filter(o => o.userData.scanTag).some(o => o.visible) };
+    document.getElementById('f3d-t-scan').click(); out.on = { vis: sc.visible, tag: tagVis() };
+    document.getElementById('f3d-t-lbl').click(); out.lblOff = { vis: sc.visible, tag: sc.children.filter(o => o.userData.scanTag).some(o => o.visible) };
+    document.getElementById('f3d-t-lbl').click(); out.lblOn = tagVis();
+    document.querySelector('.f3d [data-state="flat"]').click(); D.settle(); out.flat = sc.visible;
+    document.querySelector('.f3d [data-state="exp"]').click(); D.settle(); out.exp = sc.visible;
+    document.querySelector('.f3d [data-state="asm"]').click(); D.settle(); out.asm = sc.visible;
+    out.snap = !!RRU3DFR2.snapshot(400, 250); out.after = sc.visible;
+    return out;
+  });
+  ok('按「掃描角」→ 收起來（含標籤）；再按 → 顯示', !R2.off.vis && R2.off.btn === 'false' && !R2.off.tag && R2.on.vis && R2.on.tag, R2);
+  ok('「標籤」鈕只收標籤、掃描範圍照畫', R2.lblOff.vis && !R2.lblOff.tag && R2.lblOn, R2);
+  ok('拆機攤開不畫；爆炸、組裝照畫', !R2.flat && R2.exp && R2.asm, R2);
+  ok('報告用的 3D 圖拍完照樣顯示', R2.snap && R2.after, R2);
+  // 換掃描角 → 重建、頂邊跟著變
+  await page.evaluate(() => { document.getElementById('fr2_scan_az').value = 45; recalc(); switchTab(3); });
+  await page.waitForFunction(() => { let sc = null; RRU3DFR2.dbg.scene.traverse(o => { if (o.name === 'scan') sc = o; }); return sc && Math.abs(RRU3DFR2.dbg.P().lay.tanAz - Math.tan((45 + (+document.getElementById('fr2_scan_mg').value || 0)) * Math.PI / 180)) < 1e-9; }, null, { timeout: 90000 });
+  await page.waitForTimeout(300);
+  const R3 = await page.evaluate(() => { const D = RRU3DFR2.dbg, lay = D.P().lay; let sc = null; D.scene.traverse(o => { if (o.name === 'scan') sc = o; });
+    const m = sc.children.find(o => o.isMesh), pos = m.geometry.attributes.position, yS = sc.userData.yS, top = [];
+    for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getY(i) - yS) < 1e-3) top.push(pos.getZ(i));
+    const hz = lay.scanZ.flatMap(z => [z - yS * lay.tanAz, z + yS * lay.tanAz]);
+    return { ok: hz.every(z => top.some(v => Math.abs(v - z) < 1e-3)), tag: sc.children.filter(o => o.userData.scanTag).map(o => o.element.textContent).find(t => /水平/.test(t)) }; });
+  ok('改水平掃描角 → 掃描範圍重建、頂邊與標籤跟著變', R3.ok && /水平掃描 ±/.test(R3.tag), R3);
+
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);

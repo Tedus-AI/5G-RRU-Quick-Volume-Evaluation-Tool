@@ -12,6 +12,9 @@
  *   [E] 存檔寫進 global_params、重新載入還原、不是未存修改；換專案不沿用
  *   [F] FR2：後殼、前蓋各自一組；後殼的區域讓後殼變高、前蓋不動；前蓋的區域逐點跳過；單面散熱時前蓋那一組藏起來
  *   [G] 3D（需要 WebGL＋THREE_DIR）：FR1、FR2 後殼／前蓋的鰭片照區域挖掉
+ *   [H] 面積拆解（使用者要求）：禁長區域吃掉的鰭片面積（主要，在沒有禁區的鰭片高度下）vs 鰭片變高 h、η 下降多要的面積（次要）；
+ *       視覺化報告、參數控制台卡片、PDF、FR2 兩面（[F] 裡）
+ *   [I] 區域清單整排收合：每塊一行摘要、點一行展開到那一塊、新增時自動展開、資料不變、狀態記在瀏覽器
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -143,6 +146,68 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('第 ④ 步：備註寫出有效鰭片長（禁長區域 2 處、其他損失 10%）、算式換成有效鰭片總長', /有效鰭片長 \d+%（禁長區域 2 處、其他損失 10%）/.test(D.note) && D.f === '面積 ＝ 底面 L×W ＋ 2 × 有效鰭片總長 × 鰭片高' && /有效鰭片總長＝/.test(D.tip), D);
   ok('rru_result.fin_cover＝涵蓋率（熱網路工具知道鰭片長不滿）', near(D.rr, Math.round(D.cover * 1000) / 1000, 1e-9), D);
 
+  console.log('\n[H] 面積拆解：禁長區域吃掉的鰭片面積（主要）vs 鰭片變高 h、η 下降多要的面積（次要）');
+  const H1 = await page.evaluate(() => {
+    const R = calcResults, ks = koSplit(R, G, components), R0 = computeAll(Object.assign({}, G, { fin_ko: [], fin_ko_pct: 0 }), components);
+    const L = R0.L_hsk, W = R0.W_hsk, n = R0.Fin_Count, zs = Fr2Calc.finCenters(W, n, G.Fin_t, G.Gap), s1 = Fr2Calc.koFinLen(G.fin_ko, L, W, zs, G.fin_ko_pct).sum;
+    const html = vrResultHtml(R, G), tb = (html.match(/<table class="vr-ko-tb">[\s\S]*?<\/table>/) || [''])[0];
+    const sp = document.getElementById('ko-fin-split');
+    return { ks, A0: R0.Area_req, FH0: R0.Fin_Height, A2: R.Area_req, FH2: R.Fin_Height, L, W, n, s1,
+      expLost: 2 * (n * L - s1) * R0.Fin_Height / 1e6, expFH1: R0.Fin_Height * n * L / s1, rows: (tb.match(/<tr class="ko-/g) || []).length,
+      hasT: /禁長區域的面積拆解/.test(html), lostTxt: tb.includes(ks.lost.toFixed(3) + ' m²'), secTxt: tb.includes('+' + ks.sec.toFixed(3) + ' m²'),
+      sp: { hidden: sp.hidden, txt: sp.textContent, title: sp.title }, again: koSplit(R, G, components) === ks };
+  });
+  const k1 = H1.ks;
+  ok('參考設計＝拿掉禁長區域與其他損失再算一次：A0、FH0 對得上', k1 && near(k1.A0, H1.A0, 1e-12) && near(k1.FH0, H1.FH0, 1e-12), { k1, A0: H1.A0, FH0: H1.FH0 });
+  ok('① 吃掉的鰭片面積＝2 ×（片數 × L − 有效鰭片總長）× FH0；佔沒有禁區時鰭片面積的比例', near(k1.lost, H1.expLost, 1e-9) && near(k1.lostPct, (H1.n * H1.L - H1.s1) / (H1.n * H1.L) * 100, 1e-9), { lost: k1.lost, exp: H1.expLost });
+  ok('只補回吃掉的面積：鰭片 FH1＝FH0 × 片數 × L ÷ 有效鰭片總長（所需面積不變）', near(k1.FH1, H1.expFH1, 1e-3), { FH1: k1.FH1, exp: H1.expFH1 });
+  ok('② 次要＝實際所需面積 − 沒有禁區的所需面積（> 0：鰭片變高 h、η 下降）；實際鰭片 FH2 > FH1 > FH0', near(k1.sec, H1.A2 - H1.A0, 1e-12) && k1.sec > 0 && k1.FH2 === H1.FH2 && H1.FH2 > k1.FH1 && k1.FH1 > k1.FH0, k1);
+  ok('視覺化報告：「禁長區域的面積拆解」四列（沒有禁區／① 吃掉／② h、η／實際），數字跟計算同一份；同一次重算只算一次', H1.hasT && H1.rows === 4 && H1.lostTxt && H1.secTxt && H1.again, H1);
+  ok('參數控制台卡片：吃掉 x m²（鰭片面積 y%）＋鰭片 FH0 → FH1（補回）→ FH2', !H1.sp.hidden && H1.sp.txt.includes('吃掉 ' + k1.lost.toFixed(3) + ' m²') &&
+     H1.sp.txt.includes(k1.FH0.toFixed(1) + ' → ' + k1.FH1.toFixed(1) + '（補回）→ ' + k1.FH2.toFixed(1) + ' mm') && /① 禁長區域吃掉/.test(H1.sp.title) && /② 鰭片變高/.test(H1.sp.title), H1.sp);
+  const H2 = await page.evaluate(async () => {
+    window.__dd = null; ensurePdfmake = async () => {}; loadCJKFont = async () => true;
+    window.pdfMake = { createPdf: dd => ({ download() { window.__dd = dd; } }) };
+    await generatePDFReport();
+    const flat = n => typeof n === 'string' ? n : Array.isArray(n) ? n.map(flat).join('') : (n && typeof n === 'object') ? (flat(n.text || '') + flat(n.stack || '') + flat(n.columns || '') + (n.table ? flat(n.table.body) : '')) : '';
+    const all = window.__dd ? flat(window.__dd.content) : '';
+    return { has: /禁長區域的面積拆解/.test(all), lost: all.includes(koSplit(calcResults, G, components).lost.toFixed(3) + ' m'), p1: /\(1\) 禁長區域吃掉的鰭片面積/.test(all),
+      bad: (JSON.stringify(window.__dd && window.__dd.content, (k, v) => k === 'image' ? undefined : v).match(/[！-～←-⇿≤≥■-➿Ͱ-Ͽ∝]/g) || []).slice(0, 10) };
+  });
+  ok('PDF：設計結果後面有同一張面積拆解（圈數字換成 (1)、沒有字型缺字）', H2.has && H2.lost && H2.p1 && !H2.bad.length, H2);
+  const H3 = await page.evaluate(() => { const g = Object.assign({}, G, { fin_ko: [], fin_ko_pct: 0 }), R = computeAll(g, components); return { ks: koSplit(R, g, components), html: /禁長區域的面積拆解/.test(vrResultHtml(R, g)) }; });
+  ok('沒有禁長區域 → 不拆解、不顯示', H3.ks === null && !H3.html, H3);
+
+  console.log('\n[I] 區域清單整排收合（區域一多卡片太長）');
+  const I0 = await page.evaluate(() => { const g0 = JSON.stringify(G.fin_ko);
+    document.querySelector('#ko-fin .ko-add').click(); document.querySelector('#ko-fin .ko-add').click();   // 2 → 4 塊
+    const b = document.getElementById('ko-fin'), fb = b.querySelector('.ko-fold');
+    return { g0, n: koZones('fin').length, fold: !!fb, txt: fb && fb.textContent, exp: fb && fb.getAttribute('aria-expanded'), listVis: !b.querySelector('.ko-list').hidden, items: b.querySelectorAll('.ko-item').length }; });
+  ok('有區域時卡片多一顆「▾ 收合清單 · N 個區域」、預設展開', I0.n === 4 && I0.fold && /收合清單/.test(I0.txt) && /4 個區域/.test(I0.txt) && I0.exp === 'true' && I0.listVis && I0.items === 4, I0);
+  const I1 = await page.evaluate(() => { const before = JSON.stringify(G.fin_ko), A = calcResults.Area_req, d = projectIsDirty();
+    document.querySelector('#ko-fin .ko-fold').click();
+    const b = document.getElementById('ko-fin'), fb = b.querySelector('.ko-fold'), rows = [...b.querySelectorAll('.ko-fsum button')].map(x => x.textContent);
+    const h = b.getBoundingClientRect().height;
+    return { before, after: JSON.stringify(G.fin_ko), sameA: calcResults.Area_req === A, dirtySame: projectIsDirty() === d, exp: fb.getAttribute('aria-expanded'), txt: fb.textContent,
+      listHidden: b.querySelector('.ko-list').hidden, rows, map: !!b.querySelector('svg.ko-map'), sum: document.getElementById('ko-fin-sum').textContent, split: !document.getElementById('ko-fin-split').hidden,
+      focus: document.activeElement === fb, ls: localStorage.getItem('rru.koFold.v1'), h }; });
+  ok('按收合 → 清單收起來、每塊一行摘要（位置＋尺寸）；小圖、摘要、面積拆解照留；資料與計算不變', I1.exp === 'false' && /展開編輯/.test(I1.txt) && I1.listHidden && I1.rows.length === 4 &&
+     /^1\. .+：/.test(I1.rows[0]) && I1.rows.some(r => /四角（對鎖）：每角 30 × 30/.test(r)) && I1.rows.some(r => /頂部（手把）：深 30 · 寬 120/.test(r)) &&
+     I1.map && /鰭片長/.test(I1.sum) && I1.split && I1.before === I1.after && I1.sameA && I1.dirtySame && I1.focus, I1);
+  ok('收合狀態記在瀏覽器（每一面各自）', /"fin":true/.test(I1.ls || ''), I1.ls);
+  await page.evaluate(() => recalc());
+  const I2 = await page.evaluate(() => ({ hidden: document.querySelector('#ko-fin .ko-list').hidden, rows: document.querySelectorAll('#ko-fin .ko-fsum button').length }));
+  ok('重算後照樣收著', I2.hidden && I2.rows === 4, I2);
+  const I3 = await page.evaluate(() => { document.querySelectorAll('#ko-fin .ko-fsum button')[2].click();
+    const b = document.getElementById('ko-fin'), it = document.activeElement && document.activeElement.closest('.ko-item');
+    return { hidden: b.querySelector('.ko-list').hidden, exp: b.querySelector('.ko-fold').getAttribute('aria-expanded'), i: it && it.dataset.i }; });
+  ok('點摘要的第 3 行 → 展開、游標跳到第 3 塊', !I3.hidden && I3.exp === 'true' && I3.i === '2', I3);
+  const I4 = await page.evaluate(() => { document.querySelector('#ko-fin .ko-fold').click(); document.querySelector('#ko-fin .ko-add').click();
+    const b = document.getElementById('ko-fin'); return { hidden: b.querySelector('.ko-list').hidden, n: koZones('fin').length, focus: document.activeElement && document.activeElement.closest('.ko-item') && document.activeElement.closest('.ko-item').dataset.i }; });
+  ok('收著時按「＋ 新增禁長區域」→ 自動展開、游標在新的那一塊', !I4.hidden && I4.n === 5 && I4.focus === '4', I4);
+  await page.evaluate(() => { const list = koZones('fin').slice(0, 2); koSet('fin', list); koRender('fin'); recalc(); });
+  ok('回到 2 塊（後面的測試用）', await page.evaluate(() => koZones('fin').length === 2 && JSON.stringify(G.fin_ko) === '[{"at":"bottom","d":40},{"at":"top","d":30,"s":120}]'));
+
   console.log('\n[E] 存檔、重新載入、換專案');
   const E = await page.evaluate(async () => {
     window.__writes = []; await cloudSaveProject();
@@ -160,10 +225,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('編輯不會改到出廠預設與資料庫快取（一律換新陣列）', E2.def === '[]' && E2.d0 === '[]' && E2.db === E.saved.ko, E2);
 
   console.log('\n[F] FR2：後殼、前蓋各自一組');
-  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+  // 前蓋要長鰭片才看得出禁長區域的影響：塑膠窗照掃描軸心算之後（天線禁置區＋掃描範圍）前蓋可用面積變多 → 前蓋安全係數拉高到 2.5
+  await page.evaluate(async () => { await cloudLoadOne('F2'); document.getElementById('fr2_front_margin').value = 2.5; recalc(); });
   const F0 = await page.evaluate(() => { const f = calcResults.fr2; return { rear: f.rear.FH, front: f.front.FH, rc: f.rear.ko.cover, fc: f.front.ko.cover,
     vis: ['ko-fin', 'ko-rear', 'ko-front'].map(id => getComputedStyle(document.getElementById(id)).display !== 'none') }; });
-  ok('FR2：後殼、前蓋各一張卡片（FR1 那張藏起來）；沒有區域＝涵蓋率 1', F0.vis.join() === 'false,true,true' && F0.rc === 1 && F0.fc === 1, F0);
+  ok('FR2：後殼、前蓋各一張卡片（FR1 那張藏起來）；沒有區域＝涵蓋率 1；兩面都要長鰭片', F0.vis.join() === 'false,true,true' && F0.rc === 1 && F0.fc === 1 && F0.front > 0 && F0.rear > 0, F0);
   await page.evaluate(() => document.querySelector('#ko-rear .ko-add').click()); await page.waitForTimeout(200);
   const F1 = await page.evaluate(() => { const f = calcResults.fr2, L = f.lay.L; return { rear: f.rear.FH, front: f.front.FH, rc: f.rear.ko.cover, L, g: JSON.stringify(G.fr2_rear_ko),
     A: f.rear.Area_req, base: f.lay.L * f.lay.W, sum: f.rear.ko.sum, side: f.rear.finSide_mm2, note: document.querySelector('#tab2') ? '' : '' }; });
@@ -175,6 +241,20 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     rr: (r => [r.rear.fin_cover, r.front.fin_cover])(rruDesignResultFr2(G, components)) }; });
   ok('前蓋加底部 40 mm → 前蓋鰭片變高（逐點跳過、斜切照舊）、後殼不動', F2.front > F1.front && F2.rear === F1.rear && F2.g === '[{"at":"bottom","d":40}]' && F2.fc < 1, F2);
   ok('結果卡兩面都寫出有效鰭片長；rru_result 的 rear／front 各有 fin_cover', F2.card === 2 && F2.rr[0] < 1 && F2.rr[1] < 1, F2);
+  const F2k = await page.evaluate(() => {
+    const R = calcResults, ks = koSplit(R, G, components), g0 = Object.assign({}, G, { fr2_rear_ko: [], fr2_rear_ko_pct: 0, fr2_front_ko: [], fr2_front_ko_pct: 0 }), R0 = computeAll(g0, components);
+    const lay = R.fr2.lay, s0 = R0.fr2.rear, q = fr2SinkP(G, 'rear'), zs = Fr2Calc.finCenters(lay.W, s0.nf, q.Fin_t, q.Gap), s1 = Fr2Calc.koFinLen(q.fin_ko, lay.L, lay.W, zs, q.fin_ko_pct).sum;
+    const f0 = R0.fr2.front, qf = fr2SinkP(G, 'front'), zf = Fr2Calc.finCenters(lay.W, f0.nf, qf.Fin_t, qf.Gap);
+    const ref = Fr2Calc.capSum(Fr2Calc.frontCaps(lay, zf, null), f0.FH), rects = Fr2Calc.koRects(qf.fin_ko, lay.L, lay.W);
+    const kof = Fr2Calc.capSum(Fr2Calc.frontCaps(lay, zf, (x, z) => Fr2Calc.koIn(rects, x, z)), f0.FH);
+    const html = fr2ResultHtml(R, G, vrState(R));
+    return { rear: ks && ks.rear, front: ks && ks.front, expRear: 2 * (s0.nf * lay.L - s1) * s0.FH / 1e6, A0r: s0.Area_req, A0f: f0.Area_req, expFront: 2 * (ref - kof) / 1e6,
+      A2f: R.fr2.front.Area_req, n: (html.match(/禁長區域的面積拆解/g) || []).length,
+      sp: ['ko-rear-split', 'ko-front-split'].map(id => { const e = document.getElementById(id); return !e.hidden && /吃掉 /.test(e.textContent); }) };
+  });
+  ok('FR2：兩面各自拆解（後殼＝2 ×（片數 × L − 有效總長）× FH0；前蓋＝斜切側面積扣掉禁長區域的差）', F2k.rear && F2k.front && near(F2k.rear.lost, F2k.expRear, 1e-9) &&
+     near(F2k.rear.A0, F2k.A0r, 1e-12) && near(F2k.front.lost, F2k.expFront, 1e-9) && near(F2k.front.A0, F2k.A0f, 1e-12) && F2k.front.FH1 > F2k.front.FH0 && near(F2k.front.sec, F2k.A2f - F2k.A0f, 1e-12), F2k);
+  ok('FR2 結果卡兩面各一張面積拆解；參數控制台兩張卡片都寫吃掉多少', F2k.n === 2 && F2k.sp.join() === 'true,true', F2k);
   await page.evaluate(() => { document.getElementById('fr2_arch').value = 'single-stack'; document.getElementById('fr2_arch').dispatchEvent(new Event('change', { bubbles: true })); });
   await page.waitForTimeout(200);
   const F3 = await page.evaluate(() => ({ front: getComputedStyle(document.getElementById('ko-front')).display, pct: getComputedStyle(document.getElementById('fr2_front_ko_pct')).display, rear: getComputedStyle(document.getElementById('ko-rear')).display }));

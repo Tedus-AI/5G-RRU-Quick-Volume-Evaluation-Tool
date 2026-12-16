@@ -3,7 +3,8 @@
  * ---------------------------------------------------------------------------
  *   [A] 板子排列：Digital 置中、PWR 靠 Digital 那一端；外殼＝三片外框＋防水邊距
  *   [B] 參數不合理 → err（同一邊、重疊太多、PWR 與 Digital 重疊、天線超出 RF 板、後腔放不下 Digital／PWR 板、掃描角 ≥ 89°）
- *   [C] 塑膠窗＝陣列四周各外擴 h0·tan(掃描角＋餘裕)；超出外殼 → 裁掉＋提醒；熱往前蓋的板子在掃描範圍裡 → 提醒
+ *   [C] 塑膠窗（使用者的步驟 1–3）＝天線禁置區（陣列方框）＋掃描範圍（水平從陣列寬度中心線、垂直從每組的中心線 ±h0·tan(掃描角＋餘裕)）；
+ *       十字形（幾塊矩形，面積＝合起來）；超出外殼 → 裁掉＋提醒；熱往前蓋的板子在禁置區／前腔的掃描範圍裡 → 提醒
  *   [H] 疊構（使用者的實際疊構 2026-12）：前蓋 → RF → Digital＋PWR（同一水平）→ 後殼；每片板子的熱往哪一面（boardSink）
  *   [D] 窗旁鰭片的斜切：capSum 與獨立的逐點積分相同；掃描角 0 → 只挖掉陣列本身
  *   [E] invert：單調函式反推
@@ -18,6 +19,8 @@
  *   [L] BF IC 分組（使用者定義 2026-12）：H／V 極化各一半＝左右各半（預設）或上下各半（哪一半是 H 不指定）、
  *       上下各半的分隔牆沿寬度、分不了兩組的說明
  *   [M] BF IC 調整：原地轉 90°、列距／行距（整排、整列一起調）、整組永遠置中在天線陣列（離 RF 板邊是量出來的）、重疊／超出 RF 板的提醒
+ *   [R] 天線陣列跟著 BF IC（使用者的設計圖 2026-12）：每顆帶一塊子陣列 × 單元間距＋中間多空 2 排＋dummy 2 圈＋板邊 → 78.59 × 204.67 mm；
+ *       BF IC 每組中心（掃描軸心）相距 26 × 146 mil、離禁置區上緣／右緣＝746.5／533.5 mil；自動挑排法（放得下 RF 板）；矩形合併的小工具
  *   [Q] 鰭片禁長區域（使用者定義 2026-12：I/O 處、手把、對鎖結構讓鰭片長不滿）：底部／頂部／左右／四角／自訂、重疊的區域不重複扣、
  *       其他損失 %、沒有區域＝片數 × L（結果跟原本一樣）、不合理的區域不算、前蓋取樣跳過區域、3D 的分段
  * 執行：node tests/fr2-calc.unit.test.js
@@ -80,9 +83,17 @@ console.log('\n[C] 塑膠窗與掃描範圍');
 {
   const L = F.layout(P(), T), h0 = 15 + 4;
   ok('h0＝前腔＋前蓋＝19', L.h0 === h0);
-  ok('窗＝陣列四周外擴 h0·tan(15+5)（長度）／h0·tan(60+5)（寬度）',
-     near(L.win.x1 - L.win.x0, 150 + 2 * h0 * tan(20)) && near(L.win.z1 - L.win.z0, 120 + 2 * h0 * tan(65)), L.win);
-  ok('A_win＝窗面積', near(L.A_win, (L.win.x1 - L.win.x0) * (L.win.z1 - L.win.z0)));
+  // 水平：從寬度中心線 ±19·tan65 ＝ ±40.7（< 60）；垂直：從長度中心線 ±19·tan20 ＝ ±6.9（< 75）→ 都在方框裡 → 窗＝方框
+  ok('窗＝天線禁置區的方框（掃描範圍從中心線算、都在方框裡）：150 × 120、一塊', near(L.win.x1 - L.win.x0, 150) && near(L.win.z1 - L.win.z0, 120) && L.wins.length === 1, L.win);
+  ok('A_win＝窗面積', near(L.A_win, 150 * 120));
+  ok('掃描軸心＝陣列中心一條（沒有 BF IC 分組）', L.scanX.length === 1 && near(L.scanX[0], (L.arr.x0 + L.arr.x1) / 2) && L.scanZ.length === 1 && near(L.scanZ[0], (L.arr.z0 + L.arr.z1) / 2));
+  const N = F.layout(P({ fr2_ant_W: 60 }), T);
+  ok('陣列很窄（寬 60）→ 水平掃描範圍 ±40.7 比方框寬：窗寬＝2 × 19 × tan65、長＝陣列長', near(N.win.z1 - N.win.z0, 2 * h0 * tan(65)) && near(N.win.x1 - N.win.x0, 150) && N.wins.length === 1, N.win);
+  const X = F.layout(P({ fr2_ant_W: 60, fr2_ant_L: 20, fr2_scan_el: 40 }), T), hz = h0 * tan(65), hx = h0 * tan(45);
+  ok('陣列又短又窄、垂直 40° → 十字形（兩塊）：面積＝兩塊相加 − 重疊', X.wins.length === 2 && near(X.A_win, 20 * 2 * hz + 2 * hx * 60 - 20 * 60) && near(X.win.x1 - X.win.x0, 2 * hx) && near(X.win.z1 - X.win.z0, 2 * hz), { wins: X.wins, A: X.A_win });
+  const G2 = F.layout(Object.assign(P({ fr2_ant_L: 200, fr2_scan_el: 60 }), { _scan: { xs: [-60, 60], zs: [0] } }), T);
+  ok('BF IC 分上下兩組（_scan.xs ±60）→ 垂直掃描從兩組各自的中心線算（窗沿長度＝兩組中心 ± 19·tan65、超出方框才算）',
+     G2.scanX.length === 2 && near(G2.scanX[1] - G2.scanX[0], 120) && near(G2.win.x1 - G2.win.x0, Math.max(200, 120 + 2 * h0 * tan(65))), { sx: G2.scanX, win: G2.win });
   ok('窗在外殼裡 → 沒有提醒', L.warn.length === 0, L.warn);
   const B = F.layout(P({ fr2_scan_az: 80, fr2_scan_mg: 5, fr2_cav_f: 40 }), T);
   ok('窗超出外殼 → 裁到外殼邊＋提醒', B.win.z0 >= 0 && B.win.z1 <= B.W && B.warn.some(w => /超出外殼/.test(w)), { win: B.win, W: B.W, warn: B.warn });
@@ -90,7 +101,7 @@ console.log('\n[C] 塑膠窗與掃描範圍');
   ok('熱往前蓋的 Digital 板有一部分在掃描範圍 → 提醒', C.warn.some(w => /Digital 板/.test(w) && /掃描範圍/.test(w)), C.warn);
   const C2 = F.layout(P({ fr2_ov: 120, fr2_cav_f: 30, fr2_dg_sink: 'rear' }), T);
   ok('同一片 Digital 板改成熱往後殼 → 不提醒（凸台從後殼長，不經過前腔）', !C2.warn.some(w => /Digital 板/.test(w)), C2.warn);
-  ok('keep＝陣列四周外擴 前腔深度 × tan（前腔裡的掃描範圍）', near(C.keep.x1 - C.keep.x0, 150 + 2 * 30 * tan(20)) && near(C.keep.z1 - C.keep.z0, 120 + 2 * 30 * tan(65)), C.keep);
+  ok('keep＝前腔頂那一層的禁置區＋掃描範圍（水平 ±30·tan65 ＝ ±64.3 比方框寬）', near(C.keep.x1 - C.keep.x0, 150) && near(C.keep.z1 - C.keep.z0, 2 * 30 * tan(65)) && C.keeps.length === 1, C.keep);
   const C3 = F.layout(P({ fr2_rf_sink: 'front' }), T);
   ok('RF 板的熱往前蓋 → 提醒（陣列四周的前蓋是塑膠窗）', C3.warn.some(w => /RF 板的熱往前蓋/.test(w)), C3.warn);
 }
@@ -120,9 +131,10 @@ console.log('\n[D] 窗旁鰭片的斜切（capSum）');
     const N = Math.ceil(L.L), dx = L.L / N; let s = 0;
     zs.forEach(z => { for (let k = 0; k < N; k++) { const x = (k + 0.5) * dx;
       if (z >= L.win.z0 && z <= L.win.z1 && x >= L.win.x0 && x <= L.win.x1) continue;
-      const dz = Math.max(0, L.arr.z0 - z, z - L.arr.z1), ddx = Math.max(0, L.arr.x0 - x, x - L.arr.x1);
-      const lim = Math.max(dz > 0 ? dz / L.tanAz : 0, ddx > 0 ? ddx / L.tanEl : 0) - L.h0;
-      s += Math.min(FH, Math.max(lim, 0)) * dx; } });
+      // 使用者的步驟 1–3：陣列長度範圍裡 → 離寬度中心線 ÷ tan(水平)；寬度範圍裡 → 離長度中心線 ÷ tan(垂直)；四個角外 → 不限
+      const inX = x >= L.arr.x0 && x <= L.arr.x1, inZ = z >= L.arr.z0 && z <= L.arr.z1, cx = (L.arr.x0 + L.arr.x1) / 2, cz = (L.arr.z0 + L.arr.z1) / 2;
+      const y = inX ? Math.abs(z - cz) / L.tanAz : inZ ? Math.abs(x - cx) / L.tanEl : Infinity;
+      s += Math.min(FH, Math.max(y - L.h0, 0)) * dx; } });
     return s;
   };
   [0, 5, 20, 37.5, 80, 300].forEach(FH => ok('capSum(' + FH + ') ＝ 逐點積分', near(F.capSum(C, FH), brute(FH), 1e-9), { got: F.capSum(C, FH), want: brute(FH) }));
@@ -195,8 +207,14 @@ console.log('\n[G] capAt（3D 斜切外形）');
 {
   const L = F.layout(P(), T);
   ok('塑膠窗裡 → -1（沒有鰭片）', F.capAt(L, (L.win.x0 + L.win.x1) / 2, (L.win.z0 + L.win.z1) / 2) === -1);
-  const x = L.win.x0 - 3, z = (L.arr.z0 + L.arr.z1) / 2, want = (L.arr.x0 - x) / L.tanEl - L.h0;
-  ok('窗外（沿長度離陣列 dx）→ dx/tan(仰角) − h0', near(F.capAt(L, x, z), Math.max(want, 0)), { got: F.capAt(L, x, z), want });
+  const cx = (L.arr.x0 + L.arr.x1) / 2, cz = (L.arr.z0 + L.arr.z1) / 2;
+  const x = L.win.x0 - 3, z = cz, want = (cx - x) / L.tanEl - L.h0;
+  ok('窗外、陣列寬度範圍裡（沿長度）→ 離垂直掃描軸心（長度中心）÷ tan(垂直) − h0', near(F.capAt(L, x, z), Math.max(want, 0)), { got: F.capAt(L, x, z), want });
+  const z2 = L.arr.z1 + 5, want2 = (z2 - cz) / L.tanAz - L.h0;
+  ok('窗外、陣列長度範圍裡（沿寬度）→ 離水平掃描軸心（寬度中心）÷ tan(水平) − h0（不是從陣列邊算）', near(F.capAt(L, cx, z2), Math.max(want2, 0)), { got: F.capAt(L, cx, z2), want2 });
+  ok('四個角外（兩個範圍都不在）→ Infinity（掃描範圍管不到）', F.capAt(L, L.arr.x1 + 5, L.arr.z1 + 5) === Infinity);
+  const G2 = F.layout(Object.assign(P({ fr2_ant_L: 200 }), { _scan: { xs: [-60, 60], zs: [0] } }), T), x3 = G2.arr.x1 + 10;
+  ok('分兩組 → 離最近那一條垂直掃描軸心算', near(F.capAt(G2, x3, (G2.arr.z0 + G2.arr.z1) / 2), Math.max((x3 - G2.scanX[1]) / G2.tanEl - G2.h0, 0)));
   ok('掃描角 0 → 陣列外是 Infinity', F.capAt(F.layout(P({ fr2_scan_az: 0, fr2_scan_el: 0, fr2_scan_mg: 0 }), T), 1, 1) === Infinity);
 }
 
@@ -401,6 +419,45 @@ console.log('\n[Q] 鰭片禁長區域（I/O 處、手把、對鎖結構：鰭片
   const rects = F.koRects([{ at: 'bottom', d: 50 }], 400, 300);
   const c0 = F.frontCaps(lay, zs), c1 = F.frontCaps(lay, zs, (x, z) => F.koIn(rects, x, z));
   ok('前蓋：frontCaps 跳過底部 50 mm 的取樣點（每片少 50 個）', c0.nSamp - c1.nSamp === 50 * zs.length && F.capSum(c1, 30) < F.capSum(c0, 30), { a: c0.nSamp, b: c1.nSamp });
+}
+
+console.log('\n[R] 天線陣列跟著 BF IC（使用者的設計圖 2026-12）');
+{
+  const mil = 0.0254, d = 146 * mil;
+  const a = F.antFromBf(24, { sub: [8, 4], grid: [6, 4, 0], axis: 'tb', d, nd: 2, edge: (379 - 292) * mil });
+  ok('24 顆、6 列 × 4 行、每顆 8 × 4（縱向 8）、上下兩組中間多 2 排、dummy 2 圈 → 禁置區 3094 × 8058 mil（78.59 × 204.67 mm）',
+     a.ok && a.r === 6 && a.c === 4 && a.split && near(a.W, 3094 * mil, 1e-6) && near(a.L, 8058 * mil, 1e-6), a);
+  ok('BF IC 負責的單元 16 × 50、單元格（含 dummy）20 × 54；兩組中間多 2 排 ＝ 7.42 mm；列距 8 × 146、行距 4 × 146 mil',
+     near(a.actW, 16 * d) && near(a.actL, 50 * d) && a.cols === 20 && a.rows === 54 && near(a.gap, 2 * d) && near(a.pX, 8 * d) && near(a.pZ, 4 * d) && a.autoX && a.autoZ);
+  const arr = F.rect(0, a.L, 0, a.W), pl = F.bfPlan(24, arr, F.antFollowOpts(a, { sub: [8, 4], axis: 'tb', body: { l: 433 * mil, w: 275 * mil } }));
+  const top = Math.max.apply(null, pl.chips.map(c => c.x)), right = Math.max.apply(null, pl.chips.map(c => c.z));
+  ok('BF IC 本體（11 × 7 mm）上緣離禁置區上緣 746.5 mil、右緣離右緣 533.5 mil（設計圖）', near(a.L - top - pl.bx / 2, 746.5 * mil, 1e-6) && near(a.W - right - pl.bz / 2, 533.5 * mil, 1e-6) && !pl.bodyAlongZ, { top, right, bx: pl.bx });
+  ok('兩組 BF IC 的中心（垂直掃描軸心）相距 26 × 146 mil（96.42 mm）、水平掃描軸心一條（寬度中心）', pl.gc.length === 2 && near(pl.gc[0].x - pl.gc[1].x, 26 * d) && near(pl.gc[0].z, a.W / 2) && near(pl.gc[1].z, a.W / 2), pl.gc);
+  ok('上下兩組之間 10 × 146 mil、同一組裡 8 × 146 mil；本體之間的空隙 1027 mil（26.09 mm）',
+     near(pl.chips.filter(c => c.row === 2)[0].x - pl.chips.filter(c => c.row === 3)[0].x, 10 * d) && near(pl.chips.filter(c => c.row === 0)[0].x - pl.chips.filter(c => c.row === 1)[0].x, 8 * d) &&
+     near(10 * d - pl.bx, 1027 * mil, 1e-6));
+  ok('bfPlan（跟著陣列）：單元格＝antFromBf（含 dummy）、間距＝d、候選照推算（含陣列大小）、不提「間距不是正方形」', pl.elemRows === 54 && pl.elemCols === 20 && pl.px === d && pl.cands.length > 0 && pl.cands[0].L > 0 && !pl.note.some(n => /間距差/.test(n)), pl.note);
+  const au = F.antFromBf(24, { sub: [4, 8], axis: 'tb', d, fitL: 230, fitW: 90 });
+  ok('自動挑排法：RF 板 230 × 90 → 只放得下 6 列 × 4 行、每顆縱向 8（子陣列長的那一邊順著長度）', au.r === 6 && au.c === 4 && au.sx === 8 && au.sz === 4 && au.fit && !au.manual, au);
+  const sq = F.antFromBf(32, { sub: [4, 4], axis: 'tb', d: 3.7, fitL: 353, fitW: 161 });
+  ok('自動：放得下的組合裡挑最接近正方形（32 顆 4 × 4 → 4 列 × 8 行）、上下分得了兩組', sq.r === 4 && sq.c === 8 && sq.split && sq.fit, { r: sq.r, c: sq.c, L: sq.L, W: sq.W });
+  const big = F.antFromBf(24, { sub: [8, 4], axis: 'tb', d, fitL: 100, fitW: 50 });
+  ok('都放不下 RF 板 → 挑超出最少的、fit:false', big.ok && big.fit === false);
+  const rp = F.antFromBf(24, { sub: [8, 4], grid: [6, 4, 0], axis: 'tb', d, nd: 2, edge: 2.21, rowPitch: 35 });
+  ok('自己填列距 35 → 陣列跟著變長（5 × 35 ＋ 2 排 ＋ 8 個單元）、autoX:false', near(rp.actL, 5 * 35 + 2 * d + 8 * d) && !rp.autoX && rp.autoZ);
+  const g3 = F.antFromBf(24, { sub: [8, 4], grid: [6, 4, 0], axis: 'tb', d, gapK: 0 });
+  ok('中間多空 0 排 → BF IC 負責的單元少 2 排（48 × d）', near(g3.actL, 48 * d) && near(g3.gap, 0) && g3.split);
+  const lr = F.antFromBf(24, { sub: [8, 4], grid: [6, 4, 0], axis: 'lr', d, nd: 2, edge: 2.21 });
+  ok('左右兩組 → 多空的 2 排改到寬度方向', near(lr.actW, 18 * d) && near(lr.actL, 48 * d));
+  ok('不分組 → 不多空', near(F.antFromBf(24, { sub: [8, 4], grid: [6, 4, 0], split: false, d }).actL, 48 * d));
+  ok('0 顆、間距沒填 → ok:false', !F.antFromBf(0, { d }).ok && !F.antFromBf(24, {}).ok && !F.antFromBf(24, { d: 0 }).ok);
+  ok('對不上的排法 → 自動＋說明', F.antFromBf(24, { d, grid: [7, 7, 0] }).note.some(n => /對不上/.test(n)));
+  // 矩形合併
+  const box = F.rect(0, 100, 0, 60), sl = F.rect(40, 60, -10, 70);
+  ok('unionArea：方框＋穿過它的一條 ＝ 6000 ＋ 2 × 20 × 10', F.unionArea([box, sl]) === 6400 && F.unionArea([]) === 0);
+  ok('unionLoop：十字形 12 個角；一塊 → 4 個角；分開的兩塊 → null', F.unionLoop([box, sl]).length === 12 && F.unionLoop([box]).length === 4 && F.unionLoop([box, F.rect(200, 210, 0, 10)]) === null);
+  ok('tidyRects：被別塊包住的拿掉', F.tidyRects([box, F.rect(10, 20, 10, 20)]).length === 1);
+  ok('scanOf：沒有 _scan／不是數字 → 中心一條', F.scanOf({}).xs.join() === '0' && F.scanOf({ _scan: { xs: ['a'] } }).xs.join() === '0' && F.scanOf({ _scan: { xs: [-5, 5], zs: [0] } }).xs.join() === '-5,5');
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

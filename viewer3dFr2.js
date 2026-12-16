@@ -428,6 +428,8 @@ const F3D_CSS = `
 
 /* ── FR2 專用（viewer3dFr2.js）── */
 .f3d .stabs{grid-template-columns:repeat(7,auto);}
+.f3d .stag{font:600 11px var(--ui);color:#0b4f8a;background:rgba(255,255,255,0.88);border:1px solid #6fb6f0;border-radius:5px;padding:2px 7px;white-space:nowrap;pointer-events:none;line-height:1.35;}
+.f3d .stag small{display:block;font-weight:500;font-size:10px;color:#36597a;}
 .f3d .btag{font:600 11px var(--ui);color:#fff;background:rgba(15,20,26,0.86);border:1px solid var(--bc,#5fd4dc);border-radius:5px;padding:2px 7px;white-space:nowrap;pointer-events:none;line-height:1.35;}
 .f3d .btag small{display:block;font-weight:500;font-size:10px;color:#c9d6e2;}
 .f3d .crow{display:grid;grid-template-columns:minmax(0,1fr) 62px 104px 22px 22px;gap:4px 5px;align-items:center;}
@@ -490,6 +492,7 @@ const F3D_HTML = `
         <div class="tgrp" aria-label="工具"><span class="cap">工具</span>
           <button class="tbtn" id="f3d-t-dim" aria-pressed="true">尺寸標註</button>
           <button class="tbtn" id="f3d-t-lbl" aria-pressed="true" title="部件名稱（拆機攤開時的 ①～⑤）與每一片板子的名稱標籤（爆炸、攤開、透視時）：按一下隱藏、再按一下顯示（快捷鍵 L）">標籤</button>
+          <button class="tbtn" id="f3d-t-scan" aria-pressed="true" title="天線掃描範圍（使用者的步驟 1–3）：天線禁置區（橘色虛線方框）＋從每一組 H／V 中心往外的水平／垂直掃描角（藍色半透明）。只是示意、不擋機台、點不到；報告與 PDF 不畫">掃描角</button>
           <button class="tbtn" id="f3d-t-sec" aria-pressed="false" title="剖開看疊層：前蓋鰭片／前蓋／前腔（Digital 板）／RF 板／後腔／後殼基板／後殼鰭片">剖面</button>
           <button class="tbtn" id="f3d-t-flip" aria-pressed="false" title="拆機攤開時把三片板子翻到另一面（RF 板：BF IC 那一面 ↔ 天線面；Digital／PWR：元件面 ↔ 背面）">板子翻面</button>
           <button class="tbtn" id="f3d-t-up" aria-pressed="false">直立安裝</button>
@@ -1337,7 +1340,7 @@ function layout() {
       LAYERS.forEach(k => { if (k === part) return; const b = boards[k]; if (!b) return;
         if ((yIn(pa, pb, b) && FR2.inter(pedR, b.r)) || (yIn(ba, bb, b) && FR2.inter(bodyR, b.r))) o.cross.push(k); });
       if (o.cross.length) cross.push(o);
-      o.scan = sink === 'front' && !!lay.keep && !!FR2.inter(pedR, lay.keep); if (o.scan) scan.push(o);
+      o.scan = sink === 'front' && (lay.keeps || (lay.keep ? [lay.keep] : [])).some(q => !!FR2.inter(pedR, q)); if (o.scan) scan.push(o);
       inst.push(o);
     }
   });
@@ -1514,8 +1517,9 @@ function buildBoard(k) {
   });
   if (k === 'rf' && LAY.pl && LAY.pl.elemRows * LAY.pl.elemCols <= 16384) {   // 天線單元（RF 板正面）：照 BF IC 排法的單元間距
     const pl = LAY.pl, a = P.lay.arr, sz = 0.42 * Math.min(pl.px, pl.pz), cnt = pl.elemRows * pl.elemCols;
+    const ox = ((a.x1 - a.x0) - pl.elemRows * pl.px) / 2, oz = ((a.z1 - a.z0) - pl.elemCols * pl.pz) / 2;   // 天線陣列跟著 BF IC 時，單元格外面還有一圈板邊
     const im = new THREE.InstancedMesh(new THREE.BoxGeometry(sz, 0.05, sz), MAT.gold, cnt), m4 = new THREE.Matrix4();
-    let n = 0; for (let i = 0; i < pl.elemRows; i++) for (let j = 0; j < pl.elemCols; j++) { m4.makeTranslation(a.x0 + (i + 0.5) * pl.px, 0.03, a.z0 + (j + 0.5) * pl.pz); im.setMatrixAt(n++, m4); }
+    let n = 0; for (let i = 0; i < pl.elemRows; i++) for (let j = 0; j < pl.elemCols; j++) { m4.makeTranslation(a.x0 + ox + (i + 0.5) * pl.px, 0.03, a.z0 + oz + (j + 0.5) * pl.pz); im.setMatrixAt(n++, m4); }
     im.userData.kind = 'ant'; im.userData.mat = MAT.gold; im.userData.what = 'ant'; im.castShadow = false; im.receiveShadow = true; grp.add(im); reg('ant', im);
   }
   if (k === 'dg' && LAY.conn) {                      // 板對板連接器（RF ↔ Digital）
@@ -1594,12 +1598,55 @@ function buildRear() {
   LAY.inst.filter(o => o.sink === 'rear').forEach(o => { const p = pedMesh(o), t = timMesh(o); if (p) { grp.add(p); reg('ped', p); } if (t) { grp.add(t); reg('ped', t); } });
   return grp;
 }
+/* ── 天線掃描範圍（使用者的步驟 1–3，2026-12）：① 天線禁置區＝天線陣列的方框直直往上（橘色虛線）；
+   ② 水平掃描、③ 垂直掃描都以每一組 H／V 極化的中心為軸心，往兩側 ±(掃描角＋餘裕)（藍色半透明；使用者確認 2026-12）。
+   跟計算同一組掃描軸心（P.lay.scanX／scanZ、tanAz／tanEl：Fr2Calc.layout）。只是示意：半透明、不寫深度（看得到後面的機台）、點不到、
+   不算進外框／對焦／陰影（掛在 rru、不是部件）；工具列「掃描角」開關（不存檔）；拆機攤開、整組翻轉時不畫；報告與 PDF 的 3D 圖不畫 ── */
+let SCAN = null;
+const SCAN_COL = 0x2f8fe0, SCAN_BOX = 0xd99a1e;
+function scanVis() {   // CSS2D 的標籤不看上層的 visible → 標籤自己也要設（標籤鈕關掉時也收）
+  if (!SCAN) return; const on = !!state.scan && state.st !== 'flat' && !state.pflip; SCAN.visible = on;
+  SCAN.children.forEach(o => { if (o.userData.scanTag) o.visible = on && state.lbl; });
+}
+function buildScan() {
+  const g = new THREE.Group(); g.name = 'scan'; g.userData.noCenter = true; g.userData.scan = true;
+  const lay = P.lay, a = lay && lay.arr; if (!a || !Array.isArray(lay.scanX) || !Array.isArray(lay.scanZ)) return g;
+  const yS = Math.max(LAY.yTop, LAY.yFC1 + (P.front.FH || 0)) + Math.max(25, 0.12 * Math.max(lay.L, lay.W));
+  const tz = lay.tanAz > 0 ? lay.tanAz : 0, tx = lay.tanEl > 0 ? lay.tanEl : 0, deg = t => Math.round(Math.atan(t) * 1800 / Math.PI) / 10;
+  const quads = [];
+  if (tz > 0) lay.scanZ.forEach(zc => [-1, 1].forEach(s => quads.push([[a.x0, 0, zc], [a.x1, 0, zc], [a.x1, yS, zc + s * yS * tz], [a.x0, yS, zc + s * yS * tz]])));
+  if (tx > 0) lay.scanX.forEach(xc => [-1, 1].forEach(s => quads.push([[xc, 0, a.z0], [xc, 0, a.z1], [xc + s * yS * tx, yS, a.z1], [xc + s * yS * tx, yS, a.z0]])));
+  const noPick = o => { o.raycast = () => {}; o.castShadow = false; o.receiveShadow = false; o.renderOrder = 20; o.userData.noCenter = true; o.userData.scan = true; o.userData.aoSkip = true; return o; };
+  if (quads.length) {
+    const pos = [], ln = [];
+    quads.forEach(q => { [0, 1, 2, 0, 2, 3].forEach(i => pos.push(...q[i])); [[1, 2], [2, 3], [3, 0]].forEach(([i, j]) => ln.push(...q[i], ...q[j])); });
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.add(noPick(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ color: SCAN_COL, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }))));
+    const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(ln, 3));
+    g.add(noPick(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: SCAN_COL, transparent: true, opacity: 0.7, depthWrite: false }))));
+  }
+  // 禁置區方框：四條直邊＋上下兩圈（虛線）
+  const c = [[a.x0, a.z0], [a.x1, a.z0], [a.x1, a.z1], [a.x0, a.z1]], bx = [];
+  c.forEach(([x, z], i) => { const [x2, z2] = c[(i + 1) % 4]; bx.push(x, 0, z, x, yS, z, x, 0, z, x2, 0, z2, x, yS, z, x2, yS, z2); });
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(bx, 3));
+  const bl = new THREE.LineSegments(bg, new THREE.LineDashedMaterial({ color: SCAN_BOX, dashSize: 4, gapSize: 3, transparent: true, opacity: 0.9, depthWrite: false }));
+  bl.computeLineDistances(); g.add(noPick(bl));
+  // 標籤（標籤鈕關掉時也收）
+  const tagAx = (t, p) => { const o = tagAt(g, p, t, 'stag'); o.userData.noCenter = true; o.userData.scanTag = true; return o; };
+  if (tz > 0) tagAx('水平掃描 ±' + deg(tz) + '°<small>軸心＝每組 H／V 極化的中心（' + lay.scanZ.length + ' 條）</small>', V(a.x1, yS, lay.scanZ[lay.scanZ.length - 1] + yS * tz));
+  if (tx > 0) tagAx('垂直掃描 ±' + deg(tx) + '°<small>軸心＝每組 H／V 極化的中心（' + lay.scanX.length + ' 條）</small>', V(Math.max(...lay.scanX) + yS * tx, yS, a.z1));
+  tagAx('天線禁置區 ' + f0(a.x1 - a.x0) + ' × ' + f0(a.z1 - a.z0) + '<small>直直往上</small>', V(a.x0, yS * 0.55, a.z0));
+  g.userData.yS = yS; g.userData.quads = quads.length;
+  return g;
+}
 /* ── 前蓋：板（塑膠窗開口）＋鰭片（窗旁照掃描角斜切：高度上限＝Fr2Calc.capAt，跟計算同一支）＋凸台＋塑膠天線罩 ── */
 function buildFront() {
   const grp = new THREE.Group(); grp.name = 'front';
   const L = P.lay.L, W = P.lay.W, win = P.lay.win, { yFC, yFC1 } = LAY, fcT = yFC1 - yFC;
+  // 塑膠窗＝天線禁置區＋掃描範圍（使用者的步驟 1–3），可能是十字形 → 開口用合起來的輪廓（一塊＝圓角矩形）
+  const wl = win && P.lay.wins && P.lay.wins.length > 1 ? window.Fr2Calc.unionLoop(P.lay.wins) : null, hole = win ? (wl || [win.x0, win.z0, win.x1, win.z1, 3]) : null;
   if (!plasticFront()) {                            // 整片塑膠罩（單面散熱）：沒有金屬前蓋，只有下面的天線罩
-    const plate = mesh(paintX(regroup(slab([0, 0, L, W, EDGE_R], win ? [[win.x0, win.z0, win.x1, win.z1, 3]] : [], yFC, fcT, 0.8), (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
+    const plate = mesh(paintX(regroup(slab([0, 0, L, W, EDGE_R], hole ? [hole] : [], yFC, fcT, 0.8), (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
     plate.userData.therm = 'x'; plate.userData.sec = 'alF'; plate.userData.what = 'fplate'; grp.add(plate); reg('front', plate);
   }
   const Fq = P.front, tTip = Fq.fin_t, gap = Fq.gap, st = { fins: 0, cham: 0, inWin: 0, ko: 0, samples: 0 };
@@ -1636,8 +1683,8 @@ function buildFront() {
   LAY.inst.filter(o => o.sink === 'front').forEach(o => { const p = pedMesh(o), t = timMesh(o); if (p) { grp.add(p); reg('ped', p); } if (t) { grp.add(t); reg('ped', t); } });
   if (win) {                                          // 塑膠天線罩：內面離天線面 rad_gap、厚 rad_t，蓋住整個塑膠窗；比前蓋外表面低 → 一圈裙邊接到前蓋
     const yR0 = P.lay.radGap, yR1 = yR0 + P.lay.radT;
-    const rp = mesh(slab([win.x0, win.z0, win.x1, win.z1, plasticFront() ? EDGE_R : 3], [], yR0, P.lay.radT, 0.4), MAT.radome, 'radome'); rp.userData.sec = 'rad'; rp.userData.what = 'radome'; grp.add(rp); reg('radome', rp);
-    if (yR1 < yFC1 - 0.1) {
+    const rp = mesh(slab(wl || [win.x0, win.z0, win.x1, win.z1, plasticFront() ? EDGE_R : 3], [], yR0, P.lay.radT, 0.4), MAT.radome, 'radome'); rp.userData.sec = 'rad'; rp.userData.what = 'radome'; grp.add(rp); reg('radome', rp);
+    if (yR1 < yFC1 - 0.1 && !wl) {                   // 裙邊（十字形的窗不畫裙邊）
       const sk = 1.5, m = mesh(slab([win.x0, win.z0, win.x1, win.z1, 3], [[win.x0 + sk, win.z0 + sk, win.x1 - sk, win.z1 - sk, 1.5]], yR1, yFC1 - yR1, 0.2), MAT.radome, 'radome');
       m.userData.sec = 'rad'; m.userData.what = 'radome'; grp.add(m); reg('radome', m);
     }
@@ -1700,7 +1747,7 @@ const f0 = v => isFinite(v) ? String(Math.round(v)) : '—';
 const holder = new THREE.Group(); scene.add(holder);
 let rru = null, FRONT = null, DG = null, RF = null, PW = null, REAR = null, dimsA = null, dimsF = [], titles = [], btags = [];
 let bbox = new THREE.Box3(), center = new THREE.Vector3(), radius = 300;
-const state = { mode: 'real', dims: true, lbl: true, st: 'asm', flip: false, upright: false, edit: false, solo: null, pflip: false };
+const state = { mode: 'real', dims: true, lbl: true, scan: true, st: 'asm', flip: false, upright: false, edit: false, solo: null, pflip: false };
 const HIDE = {};
 const HIDEI = new Set();
 function disposeTree(o) { o.traverse(x => { if (x.geometry) x.geometry.dispose(); if (x.element) x.element.remove();
@@ -1738,6 +1785,7 @@ function rebuild(projKey, keepView) {
   rru = new THREE.Group();
   REAR = buildRear(); RF = buildBoard('rf'); PW = buildBoard('pw'); DG = buildBoard('dg'); FRONT = buildFront();
   rru.add(REAR, PW, RF, DG, FRONT);
+  SCAN = buildScan(); rru.add(SCAN);           // 天線掃描範圍：在模型座標（不是部件）→ 不算進外框、對焦、陰影
   rru.updateMatrixWorld(true);
   const PM = PARTS();
   dimsF = PART_KEYS.map(k => { const d = dimsPart(k); d.userData.noCenter = true; PM[k].add(d); return d; });
@@ -1913,6 +1961,7 @@ function updateVis() {
   titles.forEach(t => { t.visible = !!t.userData.txt && state.st === 'flat' && state.lbl; const x = t.userData.txt; if (x) t.element.innerHTML = x[flipT[t.userData.part] ? 1 : 0]; });
   const showTag = state.lbl && !SEC.on && (state.st === 'exp' || (state.st === 'asm' && state.mode === 'xray'));
   btags.forEach(t => { t.visible = !t.userData.none && showTag && (!state.solo || state.solo.includes(t.userData.part)); });
+  scanVis();
   vcLabels();
   hidebarPlace();
   legendFit();
@@ -2709,7 +2758,8 @@ function renderBf() {
   if (box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // 輸入中不重畫（游標不跳）
   const o = b.opts || {}, sub = pl.sub, gridVal = pl.manual ? pl.r + ',' + pl.c + ',' + pl.o : 'auto';
   const wantSplit = o.split !== false, axis = pl.axis || 'lr';
-  const candTxt = q => q.r + ' 列 × ' + q.c + ' 行（每顆 ' + q.sx + ' × ' + q.sz + ' 單元，間距 ' + f2(q.px) + ' × ' + f2(q.pz) + '）' + (q.split || !wantSplit ? '' : ' · 分不了兩組');
+  const ant = b.ant;                               // 天線陣列跟著 BF IC（工具的 Fr2Calc.antFromBf）；null＝陣列手填（或沒在推算）
+  const candTxt = q => q.r + ' 列 × ' + q.c + ' 行（每顆 ' + q.sx + ' × ' + q.sz + ' 單元' + (q.L ? ' → 陣列 ' + f1(q.L) + ' × ' + f1(q.W) + (q.fit === false ? '，比 RF 板大' : '') : '，間距 ' + f2(q.px) + ' × ' + f2(q.pz)) + '）' + (q.split || !wantSplit ? '' : ' · 分不了兩組');
   let h = '<div class="note"><b>' + esc(b.rows.map(r => r.name + ' × ' + r.chips.length).join('、')) + '</b> → <b>' + pl.r + ' 列 × ' + pl.c + ' 行</b>' +
     (pl.manual ? ' <span class="tag man">手動</span>' : ' <span class="tag auto">自動</span>') + '</div>';
   h += '<div class="row"><span>排法</span><select id="f3d-bf-grid" aria-label="BF IC 排法"><option value="auto"' + (gridVal === 'auto' ? ' selected' : '') + '>自動</option>' +
@@ -2718,7 +2768,8 @@ function renderBf() {
   const gv = !wantSplit ? 'none' : axis;
   h += '<div class="row"><span title="H／V 極化各一半：兩組之間是後殼的 HSK 分隔牆（中間間隙＝一般的間隙＋牆厚）。左右＝從天線面看、I/O 端朝下（從 BF IC 那一面看左右相反）">分組（H／V 各半）</span><select id="f3d-bf-axis" aria-label="BF IC 分組">' +
     [['lr', '左右各半'], ['tb', '上下各半'], ['none', '不分組']].map(q => '<option value="' + q[0] + '"' + (gv === q[0] ? ' selected' : '') + '>' + q[1] + '</option>').join('') + '</select></div>';
-  h += '<div class="row"><span>分隔牆厚</span><input type="number" id="f3d-bf-wall" min="0" step="0.5" value="' + f1(pl.wall) + '" aria-label="分隔牆厚 mm"><span class="x">mm</span></div>';
+  if (ant && pl.split) h += '<div class="row"><span title="H／V 兩組中間多空幾排天線單元（設計圖：2 排 → 兩組 BF IC 的中心距＝(每顆的單元數＋2) × 單元間距）；天線陣列跟著變">兩組中間多空</span><input type="number" id="f3d-bf-gk" min="0" step="1" value="' + ant.gapK + '" aria-label="兩組中間多空幾排天線單元"><span class="x">排</span></div>';
+  h += '<div class="row"><span title="後殼上 H／V 兩組中間的 HSK 分隔牆厚度' + (ant ? '（兩組中間的間隙由「多空幾排」決定，牆放在中間）' : '（兩組中間的間隙＝一般的間隙＋牆厚）') + '">分隔牆厚</span><input type="number" id="f3d-bf-wall" min="0" step="0.5" value="' + f1(pl.wall) + '" aria-label="分隔牆厚 mm"><span class="x">mm</span></div>';
   h += '<div class="row"><span title="每一顆 BF IC 在原地轉 90°（中心不動）；預設長邊順著子陣列長的那一邊">本體原地轉 90°</span><input type="checkbox" id="f3d-bf-rot"' + (pl.rot90 ? ' checked' : '') + ' aria-label="BF IC 本體原地轉 90°"></div>';
   h += '<div class="cgrp">間距（整排、整列一起調；中心距）</div>';
   h += bfNumRow('px', 'rowPitch', '列距（上下）', '上下相鄰兩列 BF IC 的中心距（整排一起調）。空白＝子陣列大小（每顆在它負責的天線單元正後方）。分兩組時，兩組之間再加分隔牆厚',
@@ -2738,7 +2789,8 @@ function renderBf() {
   if (ps) h += '<div class="note">天線陣列跟著移（＝參數控制台的陣列偏移 長 ' + f1(ps.dx) + '、寬 ' + f1(ps.dz) + ' mm）→ 塑膠窗照掃描角跟著移、溫度重算。可填：下緣 ' + rg(ps.rangeB) + '、左緣 ' + rg(ps.rangeL) + ' mm</div>';
   const gapX = pl.bx > 0 ? pl.pitchX - pl.bx : NaN, gapZ = pl.bz > 0 ? pl.pitchZ - pl.bz : NaN;
   h += '<dl class="kv">' +
-    '<dt>天線單元</dt><dd>' + pl.elemRows + ' × ' + pl.elemCols + '</dd>' +
+    (ant ? '<dt>天線禁置區（跟著 BF IC）</dt><dd>' + f1(ant.L) + ' × ' + f1(ant.W) + ' mm</dd>' : '<dt>天線陣列（手填）</dt><dd>' + f1(P.lay.arr.x1 - P.lay.arr.x0) + ' × ' + f1(P.lay.arr.z1 - P.lay.arr.z0) + ' mm</dd>') +
+    '<dt>天線單元</dt><dd>' + pl.elemRows + ' × ' + pl.elemCols + (ant ? '（含 dummy ' + ant.nd + ' 圈）' : '') + '</dd>' +
     '<dt>單元間距（長 × 寬）</dt><dd>' + f2(pl.px) + ' × ' + f2(pl.pz) + ' mm</dd>' +
     '<dt>每顆子陣列</dt><dd>' + f1(pl.tileX) + ' × ' + f1(pl.tileZ) + ' mm</dd>' +
     '<dt>中心距（列 × 行）</dt><dd>' + f1(pl.pitchX) + ' × ' + f1(pl.pitchZ) + ' mm</dd>' +
@@ -2748,7 +2800,7 @@ function renderBf() {
   (pl.warn || []).forEach(w => { h += '<div class="warn">⚠ ' + esc(w) + '</div>'; });
   (pl.note || []).forEach(w => { h += '<div class="note">' + esc(w) + '</div>'; });
   h += bfMapSvg(pl) + bfMapLegend(pl, b);
-  h += '<div class="note">預設每顆 BF IC 在它負責的天線單元正後方（毫米波走線短）；元件相對高度自動帶最上面那一列（偏保守），元件設定那一格按 ✂ 可以改成自己填。</div>';
+  h += '<div class="note">每顆 BF IC 帶一塊子陣列、在它負責的天線單元正後方（毫米波走線短）' + (ant ? '；天線陣列（天線禁置區）＝子陣列拼起來＋中間多空的排數＋外圈 dummy＋板邊 → 改排法、每顆的單元數、列距／行距，陣列與塑膠窗跟著變（單元間距、dummy、板邊在參數控制台）' : '；天線陣列是手填的（參數控制台按 ↺ 改回跟著 BF IC）') + '。元件相對高度自動帶最上面那一列（偏保守），元件設定那一格按 ✂ 可以改成自己填。</div>';
   h += '<div class="row"><span></span><button type="button" class="mini" id="f3d-bf-reset">回到預設</button></div>';
   box.innerHTML = h;
 }
@@ -2777,7 +2829,11 @@ $('bf').addEventListener('change', e => {
     bfEdit({ sub: (a === 4 && b === 8) || (a === 8 && b === 4) ? undefined : [a, b], grid: undefined });
   } else if (t.id === 'f3d-bf-axis') bfEdit(t.value === 'none' ? { split: false, axis: undefined } : { split: undefined, axis: t.value === 'tb' ? 'tb' : undefined });
   else if (t.id === 'f3d-bf-rot') bfEdit({ rot90: t.checked ? true : undefined });
-  else if (t.id === 'f3d-bf-wall') {
+  else if (t.id === 'f3d-bf-gk') {                  // 兩組中間多空幾排天線單元：整數、≥ 0；預設 2 排不寫
+    const v = Math.round(+t.value);
+    if (String(t.value).trim() === '' || !(v >= 0)) { t.blur(); renderBf(); return; }
+    bfEdit({ gapK: v === window.Fr2Calc.BF_GAPK ? undefined : v });
+  } else if (t.id === 'f3d-bf-wall') {
     const w = +t.value;
     if (String(t.value).trim() === '' || !(w >= 0)) { t.blur(); renderBf(); return; }
     bfEdit({ wall: Math.abs(w - 3) < 1e-9 ? undefined : w });
@@ -2833,7 +2889,7 @@ function stkPlanSvg() {
   s += R(lay.rf, BOARD_COL.rf, BOARD_CSS.rf, ' stroke-width="' + f2(sw * 1.4) + '" fill-opacity="0.88"');   // RF 在最上層（從天線面看蓋在 Digital 上）
   s += R(lay.arr, 'none', '#d2ad52', ' stroke-width="' + f2(sw * 1.2) + '"');
   if (LAY.conn) s += R(LAY.conn, '#0b0d10', '#c9d6e2', ' stroke-width="' + f2(sw) + '"');
-  if (lay.win) s += R(lay.win, 'none', '#d2ad52', ' stroke-dasharray="' + f2(fs * 0.5) + ' ' + f2(fs * 0.3) + '" stroke-width="' + f2(sw) + '"');   // 塑膠窗畫在最上面（虛線）
+  (lay.wins || (lay.win ? [lay.win] : [])).forEach(q => { s += R(q, 'none', '#d2ad52', ' stroke-dasharray="' + f2(fs * 0.5) + ' ' + f2(fs * 0.3) + '" stroke-width="' + f2(sw) + '"'); });   // 塑膠窗畫在最上面（虛線；十字形＝每一塊）
   const lab = (q, t) => s += svgText(X((q.z0 + q.z1) / 2), Y((q.x0 + q.x1) / 2) + fs * 0.35, t, fs);
   if (lay.pw) lab(lay.pw, 'PWR'); lab(lay.dg, lay.pw ? 'Digital' : 'Digital（含 PWR）'); lab({ x0: lay.arr.x0, x1: lay.arr.x1, z0: lay.arr.z0, z1: lay.arr.z1 }, '天線陣列');
   const rfLab = { x0: lay.rf.x0, x1: lay.rf.x0 + fs * 2.2, z0: lay.rf.z0, z1: lay.rf.z1 }; lab(rfLab, 'RF');
@@ -3027,7 +3083,7 @@ function fillPanels() {
     ['整機高 H', f1(H), '後殼鰭片 ' + f1(P.rear.FH) + ' + 基板 ' + st.tBase + ' + 後腔 ' + st.cavR + ' + RF ' + f2(P.th.rf) + ' + max(前腔 ' + st.cavF + ' + 前蓋 ' + st.fcT + ' + 前蓋鰭片 ' + f1(P.front.FH) + ', 天線罩)'],
     [isFlat() ? '平對接' : '疊板', isFlat() ? 'RF ↔ Digital 同一層' : '前蓋 → RF → Digital' + (hasPw() ? '＋PWR' : '') + ' → 後殼', (isFlat() ? 'Digital 跟 RF 同一層（' + (P.lay.face === 'front' ? '天線面' : '背面') + '對齊；' : 'Digital 在 RF 板底下（') + '左下角離 RF 板左下角 ' + posTxt('dg') + '）；' + (hasPw() ? 'PWR 跟 Digital 同一水平（' + posTxt('pw') + '）' : 'PWR 跟 Digital 合板') + '；板對板連接器：' + connTxt() +
       '；熱往後殼：' + sinkWho('rear') + '，熱往前蓋：' + sinkWho('front')],
-    ['塑膠窗', lay.win ? f0(lay.win.x1 - lay.win.x0) + '×' + f0(lay.win.z1 - lay.win.z0) : '—', '天線陣列四周各外擴 前蓋外表面高 × tan(掃描角＋餘裕)'],
+    ['塑膠窗', lay.win ? f0(lay.win.x1 - lay.win.x0) + '×' + f0(lay.win.z1 - lay.win.z0) + (lay.wins && lay.wins.length > 1 ? '（十字形）' : '') : '—', '天線禁置區＋掃描範圍（水平、垂直都以每組 H／V 極化的中心為軸心，各 ±(掃描角＋餘裕)），取前蓋外表面那一層'],
     ['元件位置', '高度＋橫向', '長度＝Bottom＋元件相對高度（寫回元件設定）；橫向＝距板子左緣；BF IC 照排法'],
   ].map(([k, v, s], i) => i < 3 ? '<dt>' + k + '</dt><dd><b>' + esc(v) + '</b><span>' + esc(s) + '</span></dd>' : '<dt title="' + esc(s) + '">' + k + '</dt><dd title="' + esc(s) + '"><b>' + esc(v) + '</b></dd>').join('');
   const fins = q => !(q.Q > 0) ? '不長（沒有熱往這一面）' : q.drc ? '做不出來' : q.FH > 0 ? q.nf + ' 片 × ' + f1(q.FH) + ' mm' : '不需要（基板就夠）';
@@ -3258,6 +3314,10 @@ const gtao = new GTAOPass(scene, camera, 4, 4);
 gtao.updateGtaoMaterial({ radius: 8, distanceExponent: 1.2, thickness: 3, scale: 1.5, samples: 16, distanceFallOff: 1, screenSpaceRadius: false });
 gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 1, normalPhi: 2, radius: 10, rings: 3, samples: 24 });
 composer.addPass(gtao);
+// 天線掃描範圍這種「只是示意」的半透明面（userData.aoSkip）不進 GTAO 的法線／深度：進了的話，半透明面後面是空的背景，
+// 整片會被算成很深的遮蔽、畫成黑色
+{ const ov = gtao.overrideVisibility.bind(gtao);
+  gtao.overrideVisibility = function () { ov(); this.scene.traverse(o => { if (o.userData && o.userData.aoSkip) o.visible = false; }); }; }
 composer.addPass(new OutputPass());
 const labelRenderer = new CSS2DRenderer({ element: $('labels') });
 /* 正交／透視切換：只換算繪用的相機（主相機一直是透視、由 TrackballControls 控制）；AO 的相機型別要跟著換 */
@@ -3357,6 +3417,7 @@ $('t-dim').addEventListener('click', () => { state.dims = !state.dims; $('t-dim'
 /* 標籤（部件名稱＋接頭小標籤）顯示／隱藏：預設顯示；只在這次檢視（不存檔），換專案照舊；PDF、報告用的 3D 圖本來就不畫這些標籤 */
 function lblToggle() { state.lbl = !state.lbl; $('t-lbl').setAttribute('aria-pressed', String(state.lbl)); updateVis(); }
 $('t-lbl').addEventListener('click', lblToggle);
+$('t-scan').addEventListener('click', () => { state.scan = !state.scan; $('t-scan').setAttribute('aria-pressed', String(state.scan)); scanVis(); });
 window.addEventListener('keydown', e => {                  // L：3D 頁在畫面上、不是在輸入框裡打字時切換標籤
   if ((e.key !== 'l' && e.key !== 'L') || e.ctrlKey || e.metaKey || e.altKey || e.repeat || !onScreen()) return;
   const a = document.activeElement; if (a && (/INPUT|SELECT|TEXTAREA/.test(a.tagName) || a.isContentEditable)) return;
@@ -3621,7 +3682,7 @@ function pdfShots() {
     if (mode0 !== 'real') { state.mode = 'real'; applyMode(); }
     state.solo = null; Object.values(PARTS()).forEach(o => { if (o) o.visible = true; });
     Object.keys(HIDE).forEach(k => { HIDE[k] = false; }); HIDEI.clear(); applyHide();
-    state.upright = false; applyState('asm', true); if (dimsA) dimsA.visible = false; btags.forEach(t => { t.visible = false; }); holder.updateMatrixWorld(true);
+    state.upright = false; applyState('asm', true); if (dimsA) dimsA.visible = false; btags.forEach(t => { t.visible = false; }); if (SCAN) SCAN.visible = false; holder.updateMatrixWorld(true);
     const box = bbox.clone(), sz3 = box.getSize(new THREE.Vector3());
     const L = P.lay.L, W = P.lay.W, yb = LAY.yBot, yt = LAY.yTop, Ht = yt - yb, env = (x, y, z) => holder.localToWorld(V(x, y, z));
     out.iso = pShoot(Math.round(340 * PX), Math.round(250 * PX), pPersp(Math.round(340 * PX), Math.round(250 * PX), VIEWS.iso.d.clone().normalize(), box, 0.9), true);
@@ -3635,7 +3696,7 @@ function pdfShots() {
     lf.d = { W: [lf.pt(env(0, yb, 0)), lf.pt(env(0, yb, W))], H: [lf.pt(env(0, yb, 0)), lf.pt(env(0, yt, 0))] };
     lf.ports = [];
     Object.assign(out, { S, fr, tp, lf, L, W, Ht });
-    applyState('exp', true); if (dimsA) dimsA.visible = false; btags.forEach(t => { t.visible = false; }); holder.updateMatrixWorld(true);
+    applyState('exp', true); if (dimsA) dimsA.visible = false; btags.forEach(t => { t.visible = false; }); if (SCAN) SCAN.visible = false; holder.updateMatrixWorld(true);
     const ew = Math.round((A4W - 2 * PG) * PX), eh = Math.round(236 * PX), ecam = pPersp(ew, eh, VIEWS.exp.d.clone().normalize(), bbox.clone(), 0.94);
     out.exp = pShoot(ew, eh, ecam, true);
     const eproj = p => { const q = p.clone().project(ecam); return { x: (q.x + 1) / 2 * ew / PX, y: (1 - q.y) / 2 * eh / PX }; };
@@ -3757,7 +3818,7 @@ function pdfMap(c, X, Y, maxW, maxH) {
   R({ x0: 0, x1: L, z0: 0, z1: W }, PC.wall, PC.ink3, 0.6);
   R(lay.pw, '#f2dcd6', '#8a4636', 0.6); R(lay.rf, '#dcefe2', '#2f7a52', 0.6); R(lay.dg, 'rgba(214,228,243,0.92)', '#2f5f8a', 0.6);
   R(lay.arr, null, '#b8860b', 0.6);
-  if (lay.win) { c.setLineDash([3, 2]); R(lay.win, null, '#b8860b', 0.5); c.setLineDash([]); }
+  if (lay.win) { c.setLineDash([3, 2]); (lay.wins || [lay.win]).forEach(q => R(q, null, '#b8860b', 0.5)); c.setLineDash([]); }
   if (LAY.conn) R(LAY.conn, '#40444b', null);
   LAY.inst.forEach(o => { const lv = marginLevel(o.row.margin); c.fillStyle = lv ? lv.mk : '#9aa3ad'; c.globalAlpha = o.part === 'dg' ? 0.95 : 0.8;
     c.fillRect(px(o.z - o.bW / 2), py(o.x + o.bL / 2), o.bW * s, o.bL * s); c.globalAlpha = 1; });
@@ -3952,7 +4013,7 @@ function snapshot(w = 1600, h = 1000) {
     if (mode0 !== 'real') { state.mode = 'real'; applyMode(); }
     state.solo = null; Object.values(PARTS()).forEach(o => { if (o) o.visible = true; });
     Object.keys(HIDE).forEach(k => { HIDE[k] = false; }); HIDEI.clear(); applyHide();
-    state.upright = false; applyState('asm', true); if (dimsA) dimsA.visible = false; btags.forEach(t => { t.visible = false; }); holder.updateMatrixWorld(true);
+    state.upright = false; applyState('asm', true); if (dimsA) dimsA.visible = false; btags.forEach(t => { t.visible = false; }); if (SCAN) SCAN.visible = false; holder.updateMatrixWorld(true);
     return pShoot(w, h, pPersp(w, h, VIEWS.iso.d.clone().normalize(), bbox.clone(), 0.9), true).toDataURL('image/jpeg', 0.92);
   } catch (e) { console.warn('[3D FR2] snapshot failed:', e); return null; }
   finally {
