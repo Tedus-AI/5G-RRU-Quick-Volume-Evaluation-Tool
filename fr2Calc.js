@@ -347,6 +347,88 @@
     return z;
   }
 
+  /* ── 鰭片禁長區域（使用者定義 2026-12，FR1、FR2 共用）──────────────────────────────────────────────
+     實機的散熱器鰭片長不滿整個 L × W：I/O 處、上方手把、對鎖／掛耳結構會吃掉一段鰭片 → 同樣的散熱面積要長得更高。
+     座標＝從鰭片那一面看、I/O 端朝下：x＝距底（I/O 端，沿長度＝鰭片方向）、z＝距左（沿寬度）；mm。
+     一個區域 ＝ { at, d, s, o, x, z, l, w }：
+       at 'bottom'（底部，I/O）／'top'（頂部，手把）：深 d（沿長度往裡）、寬 s（沿寬度，沒填＝整個寬度）、偏移 o（往右為正，從中間算）；
+       at 'left'／'right'：深 d（沿寬度往裡）、長 s（沿長度，沒填＝整個長度）、偏移 o（往上為正，從中間算）；
+       at 'corners'（四角，對鎖／掛耳）：四個角各一塊 長 d（沿長度）× 寬 s（沿寬度）；
+       at 'xy'（自訂位置）：中心 (x, z)、長 l（沿長度）× 寬 w（沿寬度）。
+     鰭片中心落在區域的寬度範圍裡 → 那一段長度沒有鰭片（底面照樣算散熱面積）。另外「其他損失 %」把剩下的鰭片面積再打折。
+     計算只用到每片鰭片剩多長（koFinLen）；前蓋的斜切鰭片逐點跳過（frontCaps 的 skip）；3D 用 koKeep 畫出缺口。 */
+  var KO_AT = ['bottom', 'top', 'left', 'right', 'corners', 'xy'];
+  function koPos(v) { return typeof v === 'number' && isFinite(v) && v > 0; }
+  function koFin(v) { return typeof v === 'number' && isFinite(v); }
+  /* 一個區域整理成乾淨的物件（不認得／缺必要尺寸 → null） */
+  function koNorm(q) {
+    if (!q || typeof q !== 'object' || KO_AT.indexOf(q.at) < 0) return null;
+    var o = { at: q.at };
+    if (q.at === 'xy') {
+      if (!(koFin(q.x) && koFin(q.z) && koPos(q.l) && koPos(q.w))) return null;
+      o.x = q.x; o.z = q.z; o.l = q.l; o.w = q.w; return o;
+    }
+    if (!koPos(q.d)) return null;
+    o.d = q.d;
+    if (q.at === 'corners') { if (!koPos(q.s)) return null; o.s = q.s; return o; }
+    if (koPos(q.s)) o.s = q.s;
+    if (koFin(q.o) && q.o !== 0) o.o = q.o;
+    return o;
+  }
+  function koList(zones) { return (Array.isArray(zones) ? zones : []).map(koNorm).filter(Boolean); }
+  /* 區域 → 矩形（夾在 0～L、0～W 裡；面積 0 的不要） */
+  function koRects(zones, L, W) {
+    var out = [];
+    var push = function (x0, x1, z0, z1) {
+      x0 = Math.max(0, x0); x1 = Math.min(L, x1); z0 = Math.max(0, z0); z1 = Math.min(W, z1);
+      if (x1 - x0 > 1e-9 && z1 - z0 > 1e-9) out.push({ x0: x0, x1: x1, z0: z0, z1: z1 });
+    };
+    koList(zones).forEach(function (q) {
+      var o = q.o || 0;
+      if (q.at === 'bottom' || q.at === 'top') {
+        var sp = q.s || W, zc = W / 2 + o, x0 = q.at === 'bottom' ? 0 : L - q.d;
+        push(x0, x0 + q.d, zc - sp / 2, zc + sp / 2);
+      } else if (q.at === 'left' || q.at === 'right') {
+        var sl = q.s || L, xc = L / 2 + o, z0 = q.at === 'left' ? 0 : W - q.d;
+        push(xc - sl / 2, xc + sl / 2, z0, z0 + q.d);
+      } else if (q.at === 'corners') {
+        [[0, 0], [0, 1], [1, 0], [1, 1]].forEach(function (c) {
+          var x0 = c[0] ? L - q.d : 0, z0 = c[1] ? W - q.s : 0;
+          push(x0, x0 + q.d, z0, z0 + q.s);
+        });
+      } else push(q.x - q.l / 2, q.x + q.l / 2, q.z - q.w / 2, q.z + q.w / 2);
+    });
+    return out;
+  }
+  function koHitsFin(r, z) { return z >= r.z0 - 1e-9 && z <= r.z1 + 1e-9; }
+  /* 一片鰭片（中心 z）在 [a, b] 這一段沿長度剩下的區間（拿掉落在區域裡的部分） */
+  function koKeep(rects, a, b, z) {
+    var iv = rects.filter(function (r) { return koHitsFin(r, z); }).map(function (r) { return [Math.max(a, r.x0), Math.min(b, r.x1)]; })
+      .filter(function (q) { return q[1] > q[0]; }).sort(function (p, q) { return p[0] - q[0]; });
+    var out = [], x = a;
+    iv.forEach(function (q) { if (q[0] > x) out.push([x, q[0]]); x = Math.max(x, q[1]); });
+    if (x < b) out.push([x, b]);
+    return out;
+  }
+  function koIn(rects, x, z) {
+    for (var i = 0; i < rects.length; i++) { var r = rects[i]; if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true; }
+    return false;
+  }
+  function koPct(v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.min(v, 90) : 0; }
+  /* 每片鰭片剩多長、全部加起來（× (1 − 其他損失 %)）：
+     { sum（有效鰭片總長 mm）, full（片數 × L）, cover（sum ÷ full）, raw（扣掉區域、還沒扣其他損失）, per, rects, pct, n }。
+     沒有區域、沒有其他損失 → sum 剛好 ＝ 片數 × L（計算結果跟原本一樣） */
+  function koFinLen(zones, L, W, zs, pct) {
+    var n = zs.length, full = n * L, rects = koRects(zones, L, W), pc = koPct(pct), per, raw;
+    if (!rects.length) { raw = full; per = null; }
+    else {
+      per = zs.map(function (z) { return koKeep(rects, 0, L, z).reduce(function (s, q) { return s + q[1] - q[0]; }, 0); });
+      raw = per.reduce(function (s, v) { return s + v; }, 0);
+    }
+    var sum = pc ? raw * (1 - pc / 100) : raw;
+    return { sum: sum, full: full, cover: full > 0 ? sum / full : 1, raw: raw, per: per, rects: rects, pct: pc, n: n };
+  }
+
   /* 前蓋每一片鰭片沿長度取樣，算每一點可以長多高（cap，從前蓋外表面算起）：
      在塑膠窗裡 → 沒有鰭片（不取樣）；離窗遠到掃描角管不到 → Infinity。
      回傳 { caps: 由小到大的有限值, pre: 前綴和, nInf, dx, nSamp }，給 capSum 用 */
@@ -361,11 +443,13 @@
     var c = Math.max(yz, yx) - lay.h0;
     return isFinite(c) ? Math.max(c, 0) : Infinity;
   }
-  function frontCaps(lay, zs) {
+  function frontCaps(lay, zs, skip) {   // skip(x, z)＝這一點沒有鰭片（禁長區域，見 koRects）
     var L = lay.L, n = Math.max(1, Math.ceil(L / STEP)), dx = L / n, caps = [], nInf = 0, nSamp = 0;
     for (var i = 0; i < zs.length; i++) {
       for (var k = 0; k < n; k++) {
-        var c = capAt(lay, (k + 0.5) * dx, zs[i]);
+        var x = (k + 0.5) * dx;
+        if (skip && skip(x, zs[i])) continue;
+        var c = capAt(lay, x, zs[i]);
         if (c < 0) continue;
         nSamp++;
         if (!isFinite(c)) nInf++; else caps.push(c);
@@ -412,7 +496,8 @@
            數量是奇數、要分的那個方向是奇數或最後一列不滿 → 不分組、不畫牆（說明）。
          每顆帶 grp（0＝左／上、1＝右／下；不分組＝null）。
        - 使用者調整（2026-12）：rot90＝本體原地轉 90°（中心不動）；rowPitch／colPitch＝上下相鄰兩列／左右相鄰兩行的中心距（整排、整列一起調；
-         空白＝子陣列大小）；edgeB／edgeL＝整組位置：最下面那一列／最左邊那一行的中心離 RF 板（ref）下緣／左緣（空白＝置中，跟著天線陣列）。
+         空白＝子陣列大小）。整組永遠置中在天線陣列（每顆在它負責的天線單元後方）：整組要移 → 移天線陣列（參數控制台的天線陣列偏移，
+         使用者 2026-12：「改了 BF IC 位置，天線陣列要跟著跑」）。回傳的 edgeB／edgeL＝最下面那一列／最左邊那一行的中心離 RF 板（ref）下緣／左緣（量出來的）。
        - 元件相對高度：最上面那一列（離 I/O 端最遠）→ 工具自動帶入（偏保守）。
      座標同 layout（外殼座標，mm）：x＝長度（0 在 I/O 端）、z＝寬度（從天線面看，0 在左）。 */
   var BF_SUB = [4, 8], BF_WALL = 3;
@@ -429,9 +514,9 @@
     return (Array.isArray(v) && Math.round(v[0]) >= 1 && Math.round(v[1]) >= 1) ? [Math.round(v[0]), Math.round(v[1])] : BF_SUB.slice();
   }
   /* N 顆 BF IC 排在天線陣列 arr 底下。o＝{ sub:[a,b], wall, split(預設 true), axis('lr' 預設／'tb'), grid:[列, 行, 方向?]（手動指定，可省）,
-                                          body:{l,w}（本體，可省）, rot90, rowPitch, colPitch, ref（RF 板，整組位置與超出板子的檢查用）, edgeB, edgeL }
+                                          body:{l,w}（本體，可省）, rot90, rowPitch, colPitch, ref（RF 板：量整組位置、超出板子的檢查） }
      回傳 { ok, r, c, sx, sz（每顆負責的單元：沿長度 × 沿寬度）, px, pz（天線單元間距）, tileX, tileZ, empty, split, axis, groups, wall, wallRect,
-           rot90, bodyAlongZ（本體長邊沿寬度）, bx, bz, pitchX, pitchZ, pitchAuto:{X,Z}, edgeB, edgeL, edgeAuto:{B,L},
+           rot90, bodyAlongZ（本體長邊沿寬度）, bx, bz, pitchX, pitchZ, pitchAuto:{X,Z}, edgeB, edgeL（量出來的，沒有 ref＝NaN）,
            chips:[{x, z, row, col, grp}]（由上往下、由左往右）, topX, elemRows, elemCols, cands, warn, note }
      groups（分組時）＝[{ grp, side（'左'／'右'／'上'／'下'）, n }]。 */
   var BF_AXES = ['lr', 'tb'], BF_AXIS_LABEL = { lr: '左右各半', tb: '上下各半' };
@@ -494,12 +579,8 @@
     }
     var mn = function (k) { return out.chips.reduce(function (m, ch) { return Math.min(m, ch[k]); }, Infinity); };
     var mx = function (k) { return out.chips.reduce(function (m, ch) { return Math.max(m, ch[k]); }, -Infinity); };
-    // 整組位置：最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣（沒填＝置中）
+    // 整組位置（量出來的）：最下面那一列／最左邊那一行的中心離 RF 板下緣／左緣。整組永遠置中在天線陣列 → 要移就移陣列
     var ref = o.ref && fin(o.ref.x0) && fin(o.ref.x1) && fin(o.ref.z0) && fin(o.ref.z1) ? o.ref : null;
-    var setB = !!ref && fin(o.edgeB), setL = !!ref && fin(o.edgeL);
-    var sx = setB ? ref.x0 + o.edgeB - mn('x') : 0, sz = setL ? ref.z0 + o.edgeL - mn('z') : 0;
-    if (sx || sz) out.chips.forEach(function (ch) { ch.x += sx; ch.z += sz; });
-    out.edgeAuto = { B: !setB, L: !setL };
     out.edgeB = ref ? mn('x') - ref.x0 : NaN; out.edgeL = ref ? mn('z') - ref.z0 : NaN;
     out.topX = mx('x');
     if (split) {
@@ -516,10 +597,10 @@
     if (ref) {
       var hx = body ? out.bx / 2 : 0, hz = body ? out.bz / 2 : 0;
       var outB = out.chips.some(function (ch) { return ch.x - hx < ref.x0 - 1e-6 || ch.x + hx > ref.x1 + 1e-6 || ch.z - hz < ref.z0 - 1e-6 || ch.z + hz > ref.z1 + 1e-6; });
-      if (outB) out.warn.push('有 BF IC 超出 RF 板' + (body ? '（以本體算）' : '（以中心算）') + '：請確認整組位置、列距／行距');
+      if (outB) out.warn.push('有 BF IC 超出 RF 板' + (body ? '（以本體算）' : '（以中心算）') + '：請確認整組位置（天線陣列偏移）、列距／行距');
     }
-    if (!out.pitchAuto.X || !out.pitchAuto.Z || setB || setL)
-      out.note.push('列距／行距或整組位置是自己填的 → BF IC 不一定在它負責的天線單元正後方（天線單元照舊跟著陣列）');
+    if (!out.pitchAuto.X || !out.pitchAuto.Z)
+      out.note.push('列距／行距是自己填的 → BF IC 不一定在它負責的天線單元正後方（整組照樣置中在天線陣列）');
     if (wantSplit && !split) {
       var two = (tb ? '上下' : '左右') + '兩組（H／V 極化各一半）';
       if (N % 2) out.note.push('BF IC ' + N + ' 顆是奇數，不能平均分成' + two + ' → 不分組、不畫分隔牆');
@@ -540,6 +621,7 @@
     ARCHS: ARCHS, archOf: archOf, coolOf: coolOf, frontMat: frontMat, STACKS: STACKS, FACES: FACES, FACE_LABEL: FACE_LABEL, stackOf: stackOf, flatFace: flatFace, PW_MODES: PW_MODES, EDGES: EDGES, pwMode: pwMode, besideRect: besideRect,
     CONN_LEN: CONN_LEN, CONN_WID: CONN_WID, CONN_BITE: CONN_BITE, CONN_GAP_WARN: CONN_GAP_WARN, connector: connector, connectorFlat: connectorFlat, layout: layout,
     finCenters: finCenters, capAt: capAt, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert,
+    KO_AT: KO_AT, koNorm: koNorm, koList: koList, koRects: koRects, koKeep: koKeep, koIn: koIn, koPct: koPct, koFinLen: koFinLen,
     BF_SUB: BF_SUB, BF_WALL: BF_WALL, BF_AXES: BF_AXES, BF_AXIS_LABEL: BF_AXIS_LABEL, isBfic: isBfic, bfSub: bfSub, bfAxis: bfAxis, bfSides: bfSides, bfPlan: bfPlan
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

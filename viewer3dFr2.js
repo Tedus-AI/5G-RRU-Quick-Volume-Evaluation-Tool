@@ -440,6 +440,10 @@ const F3D_CSS = `
 .f3d #f3d-bf .row input[type=number]{width:64px;background:var(--chrome);color:var(--ink);border:1px solid var(--line2);border-radius:5px;padding:2px 5px;font:500 0.8rem var(--mono);text-align:right;}
 .f3d #f3d-bf .row select{background:var(--chrome);color:var(--ink);border:1px solid var(--line2);border-radius:5px;padding:2px 4px;font-size:0.78rem;max-width:200px;}
 .f3d #f3d-bf .row .x{color:var(--ink3);}
+.f3d #f3d-bf .bf-auto{appearance:none;flex:none;min-width:44px;border:1px solid var(--line2);background:var(--chrome3);color:var(--ink2);font:600 0.72rem var(--ui);border-radius:999px;padding:2px 9px;cursor:pointer;}
+.f3d #f3d-bf .bf-auto:hover{color:var(--ink);border-color:var(--ink3);}
+.f3d #f3d-bf .bf-auto.on{color:var(--t-param);border-color:rgba(95,212,220,.55);background:rgba(95,212,220,.13);}
+.f3d #f3d-bf .bf-auto:focus-visible{outline:2px solid var(--t-param);outline-offset:1px;}
 .f3d #f3d-bf .warn,.f3d #f3d-stk .warn,.f3d #f3d-fin .warn{font-size:0.75rem;color:var(--warn);line-height:1.45;margin-top:5px;}
 .f3d #f3d-bf .note,.f3d #f3d-stk .note,.f3d #f3d-fin .note{margin:5px 0 0;}
 .f3d .bf-leg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:0.74rem;color:var(--ink2);margin:0 0 4px;}
@@ -1557,13 +1561,26 @@ function buildRear() {
   if (R.nf > 0 && R.FH > 0) {
     const tRoot = R.isDC && R.T_root > tTip ? R.T_root : tTip;
     const zs = window.Fr2Calc.finCenters(W, R.nf, tRoot, R.isDC ? (tTip + gap - tRoot) : gap);
-    const fg = new THREE.ExtrudeGeometry(shapeXY([[-tRoot / 2, 0], [tRoot / 2, 0], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: L, bevelEnabled: false });
-    fg.rotateY(Math.PI / 2);
-    paintFin(fg, 'rear', y => -y);
-    const im = new THREE.InstancedMesh(fg, MAT.powderFin, zs.length), m4 = new THREE.Matrix4();
-    zs.forEach((z, i) => { m4.makeTranslation(0, yBase0, z); im.setMatrixAt(i, m4); });
-    im.castShadow = true; im.receiveShadow = true; im.userData.kind = 'fin'; im.userData.mat = MAT.powderFin; im.userData.sec = 'alR'; im.userData.what = 'rfin';
-    grp.add(im); reg('rfin', im); LAY.rearZs = zs;
+    // 禁長區域（I/O 處、手把、對鎖結構；計算也扣掉）：座標是從後殼鰭片那一面（背面）看 → 左右跟模型的 z 相反
+    const koR = (R.ko && R.ko.length ? window.Fr2Calc.koRects(R.ko, L, W) : []).map(q => ({ x0: q.x0, x1: q.x1, z0: W - q.z1, z1: W - q.z0 }));
+    const segs = zs.map(z => koR.length ? window.Fr2Calc.koKeep(koR, 0, L, z) : [[0, L]]);
+    const finGeo = (a, b) => { const g = new THREE.ExtrudeGeometry(shapeXY([[-tRoot / 2, 0], [tRoot / 2, 0], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: b - a, bevelEnabled: false });
+      g.rotateY(Math.PI / 2); if (a) g.translate(a, 0, 0); return paintFin(g, 'rear', y => -y); };
+    const whole = sg => sg.length === 1 && sg[0][0] <= 0 && sg[0][1] >= L;
+    const plain = zs.filter((z, i) => whole(segs[i]));
+    if (plain.length) {
+      const im = new THREE.InstancedMesh(finGeo(0, L), MAT.powderFin, plain.length), m4 = new THREE.Matrix4();
+      plain.forEach((z, i) => { m4.makeTranslation(0, yBase0, z); im.setMatrixAt(i, m4); });
+      im.castShadow = true; im.receiveShadow = true; im.userData.kind = 'fin'; im.userData.mat = MAT.powderFin; im.userData.sec = 'alR'; im.userData.what = 'rfin';
+      grp.add(im); reg('rfin', im);
+    }
+    const cutG = [];
+    zs.forEach((z, i) => { if (whole(segs[i])) return; segs[i].filter(([a, b]) => b - a >= 0.5).forEach(([a, b]) => { const g = finGeo(a, b); g.translate(0, yBase0, z); cutG.push(g); }); });
+    if (cutG.length) {
+      const g = mergeGeometries(cutG); cutG.forEach(q => q.dispose());
+      const m = mesh(g, MAT.powderFin, 'fin'); m.castShadow = m.receiveShadow = true; m.userData.sec = 'alR'; m.userData.what = 'rfin'; grp.add(m); reg('rfin', m);
+    }
+    LAY.rearZs = zs; LAY.rearKo = koR;
   }
   if (LAY.wallRect) {                                 // BF IC 兩組（左右或上下各半）之間的 HSK 分隔牆（從後殼內面長到 RF 板背面前 0.3 mm）
     const q = LAY.wallRect, geo = new RoundedBoxGeometry(q.x1 - q.x0, LAY.yRF0 - 0.3 - yCavR, q.z1 - q.z0, 2, Math.min(0.6, Math.min(q.x1 - q.x0, q.z1 - q.z0) / 4));
@@ -1585,7 +1602,9 @@ function buildFront() {
     const plate = mesh(paintX(regroup(slab([0, 0, L, W, EDGE_R], win ? [[win.x0, win.z0, win.x1, win.z1, 3]] : [], yFC, fcT, 0.8), (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
     plate.userData.therm = 'x'; plate.userData.sec = 'alF'; plate.userData.what = 'fplate'; grp.add(plate); reg('front', plate);
   }
-  const Fq = P.front, tTip = Fq.fin_t, gap = Fq.gap, st = { fins: 0, cham: 0, inWin: 0, samples: 0 };
+  const Fq = P.front, tTip = Fq.fin_t, gap = Fq.gap, st = { fins: 0, cham: 0, inWin: 0, ko: 0, samples: 0 };
+  // 禁長區域（I/O 處、手把、對鎖結構）：前蓋的鰭片在天線面那一側 → 從鰭片看＝模型的 x、z（計算也逐點跳過，Fr2Calc.frontCaps 的 skip）
+  const koF = Fq.ko && Fq.ko.length ? window.Fr2Calc.koRects(Fq.ko, L, W) : [];
   if (Fq.nf > 0 && Fq.FH > 0) {
     const tF = Fq.isDC && Fq.T_root > tTip ? (tTip + Fq.T_root) / 2 : tTip;
     const zs = window.Fr2Calc.finCenters(W, Fq.nf, tF, Fq.isDC ? (tTip + gap - tF) : gap);
@@ -1600,8 +1619,8 @@ function buildFront() {
         run = null;
       };
       for (let k = 0; k <= n; k++) {
-        const x = k * dx, cap = window.Fr2Calc.capAt(P.lay, x, z), h = cap < 0 ? 0 : Math.min(Fq.FH, cap);
-        st.samples++; if (cap < 0) st.inWin++; else if (cap < Fq.FH) st.cham++;
+        const x = k * dx, cap = window.Fr2Calc.capAt(P.lay, x, z), ko = koF.length && window.Fr2Calc.koIn(koF, x, z), h = cap < 0 || ko ? 0 : Math.min(Fq.FH, cap);
+        st.samples++; if (cap < 0) st.inWin++; else if (ko) st.ko++; else if (cap < Fq.FH) st.cham++;
         if (h > 0.05) (run = run || []).push([x, h]); else flush();
       }
       flush();
@@ -2629,7 +2648,8 @@ function wireComp() {
 }
 /* ── BF IC 排列（同 PR 2；工具算排法，這裡只交出設定） ──
    使用者定義（2026-12）：分組＝H／V 極化各一半 → 左右各半（預設）或上下各半，兩組之間是後殼的 HSK 分隔牆（哪一半是 H 不指定）；
-   本體原地轉 90°；列距／行距（整排、整列一起調，兩格）；整組離 RF 板邊（最下面那一列／最左邊那一行的中心，預設置中）。 */
+   本體原地轉 90°；列距／行距（整排、整列一起調，兩格）；整組離 RF 板邊（最下面那一列／最左邊那一行的中心，預設置中）
+   ＝BF IC＋天線陣列一起移（改的是參數控制台的天線陣列偏移；塑膠窗跟著移）。 */
 const BF_GRP_COL = ['#5aa2ff', '#f5a524'];   // 兩組在深色底上分得開（不用紅色：紅色留給錯誤）；不分組＝灰
 function bfGrpTxt(pl) {
   if (!pl || !pl.split || !pl.groups) return '不分組';
@@ -2672,9 +2692,14 @@ function bfMapLegend(pl, b) {
   if (pl && pl.wallRect) h += '<span>' + sw('#9aa9b8') + 'HSK 分隔牆 ' + f1(pl.wall) + ' mm</span>';
   return h + '<span>' + ln('solid ' + BOARD_CSS.rf) + 'RF 板</span><span>' + ln('dashed #d2ad52') + '天線陣列</span><span>數字＝中心離板邊 mm</span></div>';
 }
-function bfNumRow(id, label, tip, val, ph, auto, autoTxt, step) {
+/* 數字格＋右邊一顆「自動／置中」：亮的＝目前就是自動（跟著子陣列大小／天線陣列）；暗的＝自己填了，按一下清掉這一格、回到自動。
+   輸入到一半按它＝放棄打到一半的數字（mousedown 不讓輸入框先失焦送出，見下面的事件） */
+function bfNumRow(id, key, label, tip, val, ph, auto, autoTxt, why, step) {
+  const bt = auto ? '目前是' + autoTxt + '（' + why + '）；在左邊填數字可以自己指定' : '按一下改回' + autoTxt + '（' + why + '），清掉這一格';
   return '<div class="row"><span title="' + esc(tip) + '">' + label + '</span><input type="number" id="f3d-bf-' + id + '" step="' + (step || 0.5) + '" value="' + (val == null ? '' : val) +
-    '" placeholder="' + ph + '" aria-label="' + esc(label) + '（空白＝' + autoTxt + '）"><span class="x">mm' + (auto ? ' · ' + autoTxt : '') + '</span></div>';
+    '" placeholder="' + ph + '" aria-label="' + esc(label) + '（空白＝' + autoTxt + '）"><span class="x">mm</span>' +
+    '<button type="button" class="bf-auto' + (auto ? ' on' : '') + '" id="f3d-bf-' + id + '-auto" data-k="' + key + '" aria-pressed="' + (auto ? 'true' : 'false') +
+    '" aria-label="' + esc(label) + '：' + autoTxt + '" title="' + esc(bt) + '">' + autoTxt + '</button></div>';
 }
 function renderBf() {
   const d = P, box = $('bf'), b = d.bf;
@@ -2696,16 +2721,21 @@ function renderBf() {
   h += '<div class="row"><span>分隔牆厚</span><input type="number" id="f3d-bf-wall" min="0" step="0.5" value="' + f1(pl.wall) + '" aria-label="分隔牆厚 mm"><span class="x">mm</span></div>';
   h += '<div class="row"><span title="每一顆 BF IC 在原地轉 90°（中心不動）；預設長邊順著子陣列長的那一邊">本體原地轉 90°</span><input type="checkbox" id="f3d-bf-rot"' + (pl.rot90 ? ' checked' : '') + ' aria-label="BF IC 本體原地轉 90°"></div>';
   h += '<div class="cgrp">間距（整排、整列一起調；中心距）</div>';
-  h += bfNumRow('px', '列距（上下）', '上下相鄰兩列 BF IC 的中心距（整排一起調）。空白＝子陣列大小（每顆在它負責的天線單元正後方）。分兩組時，兩組之間再加分隔牆厚',
-    o.rowPitch, f1(pl.tileX), pl.pitchAuto.X, '自動');
-  h += bfNumRow('pz', '行距（左右）', '左右相鄰兩行 BF IC 的中心距（整列一起調）。空白＝子陣列大小。分兩組時，兩組之間再加分隔牆厚',
-    o.colPitch, f1(pl.tileZ), pl.pitchAuto.Z, '自動');
-  h += '<div class="cgrp">整組位置（中心到 RF 板邊）</div>';
-  h += bfNumRow('eb', '離 RF 板下緣', '最下面那一列 BF IC 的中心離 RF 板下緣（I/O 端）的距離；整組一起移、間距不變。空白＝置中（跟著天線陣列）',
-    o.edgeB, isFinite(pl.edgeB) ? f1(pl.edgeB) : '', pl.edgeAuto.B, '置中');
-  h += bfNumRow('el', '離 RF 板左緣', '最左邊那一行 BF IC 的中心離 RF 板左緣的距離（從天線面看、I/O 端朝下的左邊；從 BF IC 那一面看是右邊）；整組一起移。空白＝置中',
-    o.edgeL, isFinite(pl.edgeL) ? f1(pl.edgeL) : '', pl.edgeAuto.L, '置中');
-  if (!pl.edgeAuto.B || !pl.edgeAuto.L) h += '<div class="row"><span></span><button type="button" class="mini" id="f3d-bf-center">回到置中</button></div>';
+  h += bfNumRow('px', 'rowPitch', '列距（上下）', '上下相鄰兩列 BF IC 的中心距（整排一起調）。空白＝子陣列大小（每顆在它負責的天線單元正後方）。分兩組時，兩組之間再加分隔牆厚',
+    o.rowPitch, f1(pl.tileX), pl.pitchAuto.X, '自動', '子陣列大小');
+  h += bfNumRow('pz', 'colPitch', '行距（左右）', '左右相鄰兩行 BF IC 的中心距（整列一起調）。空白＝子陣列大小。分兩組時，兩組之間再加分隔牆厚',
+    o.colPitch, f1(pl.tileZ), pl.pitchAuto.Z, '自動', '子陣列大小');
+  // 整組位置＝天線陣列的位置（BF IC 永遠置中在陣列；改這兩格＝改參數控制台的天線陣列偏移 → 陣列、塑膠窗、窗旁鰭片跟著移，溫度重算）
+  const ps = b.pos, rg = q => q ? f1(q[0]) + '～' + f1(q[1]) : '—';
+  h += '<div class="cgrp">整組位置（BF IC＋天線陣列一起移；中心到 RF 板邊）</div>';
+  if (BF_MSG) h += '<div class="warn">⚠ ' + esc(BF_MSG) + '</div>';
+  const posTip = '整組＝BF IC＋天線陣列一起移（BF IC 照舊在它負責的天線單元正後方）；改的是參數控制台「天線陣列與掃描角」的偏移 → 前蓋的塑膠窗（照掃描角）、窗旁的鰭片跟著移，溫度重算。空白＝置中（陣列在 RF 板中間）';
+  const offB = ps ? Math.abs(ps.dx) > 1e-9 : false, offL = ps ? Math.abs(ps.dz) > 1e-9 : false;
+  h += bfNumRow('eb', 'edgeB', '離 RF 板下緣', '最下面那一列 BF IC 的中心離 RF 板下緣（I/O 端）的距離。' + posTip + '。可填 ' + rg(ps && ps.rangeB) + ' mm（陣列不可以超出 RF 板）',
+    offB ? f1(pl.edgeB) : null, isFinite(pl.edgeB) ? f1(pl.edgeB) : '', !offB, '置中', '陣列在 RF 板中間');
+  h += bfNumRow('el', 'edgeL', '離 RF 板左緣', '最左邊那一行 BF IC 的中心離 RF 板左緣的距離（從天線面看、I/O 端朝下的左邊；從 BF IC 那一面看是右邊）。' + posTip + '。可填 ' + rg(ps && ps.rangeL) + ' mm',
+    offL ? f1(pl.edgeL) : null, isFinite(pl.edgeL) ? f1(pl.edgeL) : '', !offL, '置中', '陣列在 RF 板中間');
+  if (ps) h += '<div class="note">天線陣列跟著移（＝參數控制台的陣列偏移 長 ' + f1(ps.dx) + '、寬 ' + f1(ps.dz) + ' mm）→ 塑膠窗照掃描角跟著移、溫度重算。可填：下緣 ' + rg(ps.rangeB) + '、左緣 ' + rg(ps.rangeL) + ' mm</div>';
   const gapX = pl.bx > 0 ? pl.pitchX - pl.bx : NaN, gapZ = pl.bz > 0 ? pl.pitchZ - pl.bz : NaN;
   h += '<dl class="kv">' +
     '<dt>天線單元</dt><dd>' + pl.elemRows + ' × ' + pl.elemCols + '</dd>' +
@@ -2726,11 +2756,19 @@ function bfEdit(patch) {
   if (!HOST.onEdit || !P || !P.bf) return;
   const cur = Object.assign({}, (P.bf && P.bf.opts) || {});
   delete cur.pol;                                   // 舊資料的「H 極化在」（已拿掉）：下一次調整就清掉
+  delete cur.edgeB; delete cur.edgeL;               // 整組位置不存在這裡（＝天線陣列偏移，工具在 recalc 時把舊資料轉過去）
+  BF_MSG = '';
   Object.keys(patch).forEach(k => { if (patch[k] === undefined) delete cur[k]; else cur[k] = patch[k]; });
   HOST.onEdit({ bf: cur });
 }
-const BF_NUM = { 'f3d-bf-px': ['rowPitch', v => v > 0], 'f3d-bf-pz': ['colPitch', v => v > 0], 'f3d-bf-eb': ['edgeB', () => true], 'f3d-bf-el': ['edgeL', () => true] };
+const BF_NUM = { 'f3d-bf-px': ['rowPitch', v => v > 0], 'f3d-bf-pz': ['colPitch', v => v > 0] };
+const BF_POS = { 'f3d-bf-eb': ['edgeB', 'rangeB', '離 RF 板下緣'], 'f3d-bf-el': ['edgeL', 'rangeL', '離 RF 板左緣'] };
+let BF_MSG = '';                                   // 整組位置超出範圍的提醒（下一次有效的調整就清掉）
+function bfPosEdit(patch) { if (!HOST.onEdit || !P || !P.bf) return; BF_MSG = ''; HOST.onEdit({ bfPos: patch }); }
+let BF_DROP = false;                               // 按「自動／置中」時放棄打到一半的數字（不送出那一次 change）
+$('bf').addEventListener('mousedown', e => { if (e.target.closest('.bf-auto')) e.preventDefault(); });   // 不讓輸入框先失焦、送出打到一半的數字
 $('bf').addEventListener('change', e => {
+  if (BF_DROP) return;
   const t = e.target;
   if (t.id === 'f3d-bf-grid') bfEdit({ grid: t.value === 'auto' ? undefined : t.value.split(',').map(Number) });
   else if (t.id === 'f3d-bf-sa' || t.id === 'f3d-bf-sb') {
@@ -2743,7 +2781,13 @@ $('bf').addEventListener('change', e => {
     const w = +t.value;
     if (String(t.value).trim() === '' || !(w >= 0)) { t.blur(); renderBf(); return; }
     bfEdit({ wall: Math.abs(w - 3) < 1e-9 ? undefined : w });
-  } else if (BF_NUM[t.id]) {                         // 空白＝自動／置中；亂打或不合理 → 放回原值、不寫入
+  } else if (BF_POS[t.id]) {                         // 整組位置＝天線陣列偏移：空白＝置中；超出範圍 → 放回原值＋提醒
+    const [k, rk, lab] = BF_POS[t.id], raw = String(t.value).trim(), v = +raw, ps = P.bf && P.bf.pos, r = ps && ps[rk];
+    if (raw === '') { bfPosEdit({ [k]: null }); return; }
+    if (!isFinite(v) || !r) { t.blur(); renderBf(); return; }
+    if (v < r[0] - 0.005 || v > r[1] + 0.005) { BF_MSG = lab + '只能填 ' + f1(r[0]) + '～' + f1(r[1]) + ' mm（再多天線陣列就超出 RF 板）'; t.blur(); renderBf(); return; }
+    bfPosEdit({ [k]: Math.round(v * 100) / 100 });
+  } else if (BF_NUM[t.id]) {                         // 空白＝自動；亂打或不合理 → 放回原值、不寫入
     const [k, ok] = BF_NUM[t.id], raw = String(t.value).trim(), v = +raw;
     if (raw === '') { bfEdit({ [k]: undefined }); return; }
     if (!isFinite(v) || !ok(v)) { t.blur(); renderBf(); return; }
@@ -2751,8 +2795,18 @@ $('bf').addEventListener('change', e => {
   }
 });
 $('bf').addEventListener('click', e => {
-  if (e.target.id === 'f3d-bf-reset') bfEdit({ sub: undefined, wall: undefined, split: undefined, axis: undefined, grid: undefined, rot90: undefined, rowPitch: undefined, colPitch: undefined, edgeB: undefined, edgeL: undefined });
-  else if (e.target.id === 'f3d-bf-center') bfEdit({ edgeB: undefined, edgeL: undefined });
+  if (e.target.id === 'f3d-bf-reset') { if (HOST.onEdit && P && P.bf) { BF_MSG = ''; HOST.onEdit({ bf: {}, bfPos: { edgeB: null, edgeL: null } }); } }   // 排法全部回預設＋陣列回到 RF 板中間
+  const ab = e.target.closest('.bf-auto');
+  if (ab) {
+    const k = ab.dataset.k, inp = ab.parentElement.querySelector('input'), a = document.activeElement;
+    if (a && a.tagName === 'INPUT' && $('bf').contains(a)) {
+      if (a === inp) { BF_DROP = true; a.value = a.defaultValue; a.blur(); BF_DROP = false; }   // 這一格打到一半 → 放棄
+      else a.blur();                                                                         // 別格打到一半 → 照常送出（同步重算），再清這一格
+    }
+    const ps = P && P.bf && P.bf.pos;
+    if (k === 'edgeB' || k === 'edgeL') { if (ps && Math.abs(k === 'edgeB' ? ps.dx : ps.dz) > 1e-9) bfPosEdit({ [k]: null }); else { BF_MSG = ''; renderBf(); } }
+    else if (P && P.bf && P.bf.opts && P.bf.opts[k] != null) bfEdit({ [k]: undefined }); else renderBf();
+  }
 });
 
 /* ── 疊板與排列（使用者回報「看不出來要如何設定誰在上誰在下」）：
