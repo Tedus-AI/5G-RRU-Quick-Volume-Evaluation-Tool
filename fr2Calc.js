@@ -45,11 +45,15 @@
   //   'single-stack'／'single-flat'＝單面散熱：三片板子的熱全部往後殼（下方 heatsink），前蓋不散熱（不長鰭片、沒有凸台）；
   //     前蓋是整片塑膠天線罩（fr2_front_mat 'plastic'，預設）或金屬蓋＋天線前方塑膠窗（'metal'）。
   //   單面只有後殼：天線面（前）要給天線用，熱不能從前面出去。沒有這個 key（舊資料）＝'dual-stack'
-  var ARCHS = ['dual-stack', 'dual-flat', 'single-stack', 'single-flat'];
+  //   疊板再分誰在上（使用者定義 2026-12）：'…-stack'＝RF 在上（Digital 在 RF 板底下，原本的）；'…-stack-dg'＝Digital 在上
+  //   （Digital／PWR 在 RF 天線面前面的前腔裡，離天線面「連接器高度」；不可以蓋到天線陣列）
+  var ARCHS = ['dual-stack', 'dual-stack-dg', 'dual-flat', 'single-stack', 'single-stack-dg', 'single-flat'];
   var STACKS = ['stack', 'flat'], FACES = ['rear', 'front'], FACE_LABEL = { rear: '後殼那一面（RF 背面）', front: '天線面' };
   function archOf(p) { return ARCHS.indexOf(p && p.fr2_arch) >= 0 ? p.fr2_arch : 'dual-stack'; }
   function stackOf(p) { return /flat$/.test(archOf(p)) ? 'flat' : 'stack'; }
   function coolOf(p) { return /^single/.test(archOf(p)) ? 'single' : 'dual'; }
+  /* 疊板時誰在上（靠前蓋）：'rf'（預設）／'dg'；平對接沒有上下 → 'rf' */
+  function stackTop(p) { return /-stack-dg$/.test(archOf(p)) ? 'dg' : 'rf'; }
   /* 前蓋材質：雙面一律金屬（前蓋要散熱）；單面預設整片塑膠天線罩，fr2_front_mat＝'metal' 才是金屬蓋＋塑膠窗 */
   function frontMat(p) { return coolOf(p) === 'single' && !(p && p.fr2_front_mat === 'metal') ? 'plastic' : 'metal'; }
   function flatFace(p) { return FACES.indexOf(p && p.fr2_flat_face) >= 0 ? p.fr2_flat_face : 'rear'; }
@@ -259,12 +263,12 @@
     var top = g('Top') || 0, btm = g('Btm') || 0, left = g('Left') || 0, right = g('Right') || 0;
     var tRf = num(t && t.rf), tDg = num(t && t.dg), tPw = num(t && t.pw);
     if (!(tDg > 0)) tDg = tRf; if (!(tPw > 0)) tPw = tRf;
-    var stack = stackOf(p), face = flatFace(p), flat = stack === 'flat', pm = pwMode(p), merged = pm === 'merged';
+    var stack = stackOf(p), face = flatFace(p), flat = stack === 'flat', pm = pwMode(p), merged = pm === 'merged', upper = flat ? 'rf' : stackTop(p);
     var cool = coolOf(p), plasticFront = frontMat(p) === 'plastic';
     // 整片塑膠罩（單面散熱）：沒有金屬前蓋 → 前面的空間＝天線面到天線罩內面（rad_gap），前蓋厚＝罩厚
     if (plasticFront) { cavF = radGap; fcT = radT; }
     var sinks = { rf: boardSink(p, 'rf'), dg: boardSink(p, 'dg'), pw: merged ? boardSink(p, 'dg') : boardSink(p, 'pw') };
-    var out = { err: err, warn: warn, sinks: sinks, arch: archOf(p), cool: cool, frontMat: plasticFront ? 'plastic' : 'metal', stack: stack, face: face, pwMode: pm, merged: merged };
+    var out = { err: err, warn: warn, sinks: sinks, arch: archOf(p), cool: cool, frontMat: plasticFront ? 'plastic' : 'metal', stack: stack, top: upper, face: face, pwMode: pm, merged: merged };
     var dims = [Lrf, Wrf, Ldg, Wdg, antL, antW].concat(merged ? [] : [Lpw, Wpw]);
     if (dims.some(function (v) { return !(v > 0); })) return out;   // 尺寸本身的檢查（> 0）由呼叫端做
 
@@ -309,9 +313,11 @@
         : '天線陣列（含偏移）沿寬度超出 RF 板' + (oR >= oLf ? '右緣' : '左緣') + ' ' + round(Math.max(oLf, oR), 1) + ' mm' });
     out.raw = { rf: rf, dg: dg, pw: pw, arr: arr };   // 相對 RF 板的座標（有錯誤也照樣給：參數控制台的小圖要畫得出哪裡重疊）
 
-    // 厚度方向（y）：RF 板天線面 y=0。疊板：Digital、PWR 板正面同一水平，在 RF 板背面往下「連接器高度」；
+    // 厚度方向（y）：RF 板天線面 y=0。疊板・RF 在上：Digital、PWR 板正面同一水平，在 RF 板背面往下「連接器高度」；
+    // 疊板・Digital 在上：Digital、PWR 板背面同一水平，在 RF 天線面往上「連接器高度」（前腔裡）；
     // 平對接：三片同一層，「同一面」的那一面對齊（前＝天線面 y=0、後＝RF 背面 y=−tRF），板厚不同時另一面不齊
     var ysLow = function (tb) {
+      if (!flat && upper === 'dg') return [b2b, b2b + tb];
       if (!flat) { var yl = -(tRf + b2b); return [yl - tb, yl]; }
       return face === 'front' ? [-tb, 0] : [-tRf, -tRf + tb];
     };
@@ -320,7 +326,17 @@
     if (!(b2b >= 0)) err.push({ key: 'fr2_b2b', why: '須 ≥ 0' });
     if (!(radGap >= 0)) err.push({ key: 'fr2_rad_gap', why: '須 ≥ 0' });
     var low = [['dg', 'Digital', tDg]].concat(merged ? [] : [['pw', 'PWR', tPw]]);
-    if (!flat) {
+    if (!flat && upper === 'dg') {
+      // 疊板・Digital 在上：Digital、PWR 板在前腔裡（RF 天線面往上 b2b）：前腔（整片塑膠罩＝離天線）要放得下「連接器高度＋板厚」
+      var tUp = Math.max.apply(null, low.map(function (b) { return b[2] > 0 ? b[2] : 0; }));
+      if (b2b >= 0 && cavF > 0 && tUp > 0 && cavF < b2b + tUp)
+        err.push({ key: plasticFront ? 'fr2_rad_gap' : 'fr2_cav_f', why: (plasticFront ? '天線罩離天線 ' : '前腔深度 ') + cavF + ' mm 放不下 Digital／PWR 板（Digital 在上）：連接器高度 ' + b2b + ' ＋ 板厚 ' + round(tUp, 2) + ' ＝ ' + round(b2b + tUp, 2) + ' mm' });
+      // Digital／PWR 在天線前面：不可以蓋到天線陣列（天線禁置區）
+      [['dg', 'Digital', dg, 'fr2_dg_x'], ['pw', 'PWR', pw, pwKey]].forEach(function (b) {
+        var o = b[2] && inter(b[2], arr);
+        if (o) err.push({ key: b[3], why: 'Digital 在上：' + b[1] + ' 板蓋到天線禁置區 ' + round(o.x1 - o.x0, 1) + ' × ' + round(o.z1 - o.z0, 1) + ' mm（板子在 RF 天線面前面，會擋住天線）' });
+      });
+    } else if (!flat) {
       // 疊板：Digital、PWR 板在後腔裡（RF 板背面往下 b2b＝板對板連接器配好之後的高度）：後腔要放得下「連接器高度＋板厚」
       var tLow = Math.max.apply(null, low.map(function (b) { return b[2] > 0 ? b[2] : 0; }));
       if (b2b >= 0 && cavR > 0 && tLow > 0 && cavR < b2b + tLow)
@@ -366,6 +382,7 @@
     out.conn = flat ? connectorFlat(out.rf, out.dg) : connector(out.rf, out.dg);
     if (out.conn) {
       if (flat) { var cy = face === 'front' ? 0 : -tRf; out.conn.y0 = face === 'front' ? cy : cy - b2b; out.conn.y1 = face === 'front' ? cy + b2b : cy; }
+      else if (upper === 'dg') { out.conn.y0 = 0; out.conn.y1 = b2b; }   // Digital 在上：RF 天線面 → Digital 背面
       else { out.conn.y0 = -tRf - b2b; out.conn.y1 = -tRf; }
     }
     if (!flat) {
@@ -375,13 +392,18 @@
       if (!out.conn) warn.push('平對接：RF 板跟 Digital 板沒有相對的板邊（斜對角錯開）→ 連接器接不起來');
       else if (out.conn.gap > CONN_GAP_WARN) warn.push('平對接：RF 板跟 Digital 板之間隔 ' + round(out.conn.gap, 1) + ' mm：連接器（或軟排線）要跨過這一段');
     }
-    // 疊板時 PWR 板有一部分在 RF 板底下：那一段的元件凸台要穿過另一片板子（逐顆的檢查在 3D）
+    // 疊板時 PWR 板有一部分跟 RF 板重疊：那一段的元件凸台要穿過另一片板子（逐顆的檢查在 3D）
     var pr = !flat && out.pw && inter(out.pw, out.rf);
     if (pr) {
       var who = [];
-      if (sinks.pw === 'front') who.push('PWR 的元件（熱往前蓋）要穿過 RF 板');
-      if (sinks.rf === 'rear') who.push('RF 板背面的元件（熱往後殼）要穿過 PWR 板');
-      if (who.length) warn.push('PWR 板有 ' + round(pr.x1 - pr.x0, 1) + ' × ' + round(pr.z1 - pr.z0, 1) + ' mm 在 RF 板底下：落在那一段的' + who.join('、'));
+      if (upper === 'dg') {
+        if (sinks.pw === 'rear') who.push('PWR 的元件（熱往後殼）要穿過 RF 板');
+        if (sinks.rf === 'front') who.push('RF 板天線面的元件（熱往前蓋）要穿過 PWR 板');
+      } else {
+        if (sinks.pw === 'front') who.push('PWR 的元件（熱往前蓋）要穿過 RF 板');
+        if (sinks.rf === 'rear') who.push('RF 板背面的元件（熱往後殼）要穿過 PWR 板');
+      }
+      if (who.length) warn.push('PWR 板有 ' + round(pr.x1 - pr.x0, 1) + ' × ' + round(pr.z1 - pr.z0, 1) + ' mm 在 RF 板' + (upper === 'dg' ? '前面' : '底下') + '：落在那一段的' + who.join('、'));
     }
     // 塑膠窗（使用者的步驟 1–3）：天線禁置區（天線陣列的方框，直直往上）＋掃描範圍（從掃描軸心往兩側 ±(掃描角＋餘裕)），
     // 取前蓋外表面那一層（y＝h0）；超出外殼的部分裁掉。可能是十字形 → wins＝幾塊矩形、win＝外框、A_win＝合起來的面積
@@ -390,6 +412,18 @@
     out.wins = tidyRects(winRaw.map(function (r) { return inter(r, out.housing); }).filter(Boolean));
     out.win = bbox(out.wins);
     out.A_win = unionArea(out.wins);
+    // 塑膠天線罩（使用者定義 2026-12）：罩要蓋到前蓋上固定 → 比塑膠窗大：塑膠窗外框再往上下（Y）、左右（X）各延伸 ext；
+    // 罩蓋住的前蓋不長鰭片、不算散熱面積（capAt → -1）。沒有延伸＝罩就是塑膠窗（結果跟原本一樣）。
+    // 罩頂在「離天線＋罩厚」，四面裙邊往下落到前蓋外表面（h0）。整片塑膠罩（單面）：整個前面都是罩
+    var extX = g('fr2_rad_ext_x') || 0, extY = g('fr2_rad_ext_y') || 0;
+    out.radExt = { x: Math.max(0, extX), y: Math.max(0, extY) };
+    out.radome = !plasticFront && out.win && (extX > 0 || extY > 0) ? inter(expand(out.win, extY, extX), out.housing) : null;
+    out.A_rad = out.radome ? area(out.radome) : out.A_win;
+    var skH = !plasticFront ? radGap + radT - h0 : 0, rr = out.radome || out.win;
+    out.radSkirtH = skH > 0 ? skH : 0;
+    out.radSkirtA = skH > 0 && rr ? 2 * ((rr.x1 - rr.x0) + (rr.z1 - rr.z0)) * skH : 0;
+    out.radLow = !plasticFront && !!out.radome && radGap < h0;   // 罩延伸出去會碰到前蓋（離天線比前蓋外表面低）
+    if (out.radLow) warn.push('天線罩離天線 ' + round(radGap, 1) + ' mm 比前蓋外表面（' + round(h0, 1) + ' mm）低：罩往外延伸會碰到前蓋，請加大「離天線」');
     if (!plasticFront && winRaw.some(function (r) { return !inside(r, out.housing, 0.01); }))
       warn.push('塑膠窗（天線禁置區＋掃描範圍，前蓋外表面那一層）超出外殼，已裁到外殼邊：該邊的金屬外殼也在掃描範圍內');
     // 天線掃描範圍在前腔裡的那一段（前腔頂最寬）：熱往前蓋的元件，凸台從前蓋往下長，不可以落在這裡
@@ -400,8 +434,9 @@
     if (sinks.rf === 'front')
       warn.push('RF 板的熱往前蓋：天線陣列四周（掃描範圍內）前蓋是塑膠窗、不能有凸台 → 陣列底下的元件（BF IC）接不到前蓋；請確認 RF 板的熱源朝向');
     [['dg', merged ? 'Digital（含 PWR）' : 'Digital'], ['pw', 'PWR']].forEach(function (b) {
-      if (out[b[0]] && sinks[b[0]] === 'front' && out.keeps.some(function (k) { return inter(out[b[0]], k); }))
-        warn.push(b[1] + ' 板的熱往前蓋，但有一部分在天線禁置區或前腔裡的掃描範圍裡：落在那一段的元件凸台會擋到天線');
+      if (!out[b[0]] || !out.keeps.some(function (k) { return inter(out[b[0]], k); })) return;
+      if (upper === 'dg') warn.push('Digital 在上：' + b[1] + ' 板有一部分在前腔裡的天線掃描範圍裡（板子本身會擋到掃描）');
+      else if (sinks[b[0]] === 'front') warn.push(b[1] + ' 板的熱往前蓋，但有一部分在天線禁置區或前腔裡的掃描範圍裡：落在那一段的元件凸台會擋到天線');
     });
     return out;
   }
@@ -508,6 +543,7 @@
        四個角外（兩個範圍都不在）掃描範圍管不到 → Infinity */
   function capAt(lay, x, z) {
     if (inRects(lay.wins || (lay.win ? [lay.win] : []), x, z)) return -1;
+    if (lay.radome && x >= lay.radome.x0 && x <= lay.radome.x1 && z >= lay.radome.z0 && z <= lay.radome.z1) return -1;   // 天線罩蓋住的前蓋（窗外的延伸）
     var a = lay.arr, inX = x >= a.x0 && x <= a.x1, inZ = z >= a.z0 && z <= a.z1;
     if (inX && inZ) return -1;
     var sX = lay.scanX || [(a.x0 + a.x1) / 2], sZ = lay.scanZ || [(a.z0 + a.z1) / 2], y = Infinity;
@@ -769,7 +805,7 @@
     SINKS: SINKS, BOARD_SINK_DEF: BOARD_SINK_DEF, BOARD_KEY: BOARD_KEY, boardSink: boardSink, boardOfCat: boardOfCat,
     rect: rect, area: area, inter: inter, expand: expand, inside: inside,
     placeBoard: placeBoard, pwrAlign: pwrAlign, ALIGNS: ALIGNS, presetPos: presetPos, relPlace: relPlace, relOf: relOf, relSide: relSide, relAlign: relAlign,
-    ARCHS: ARCHS, archOf: archOf, coolOf: coolOf, frontMat: frontMat, STACKS: STACKS, FACES: FACES, FACE_LABEL: FACE_LABEL, stackOf: stackOf, flatFace: flatFace, PW_MODES: PW_MODES, EDGES: EDGES, pwMode: pwMode, besideRect: besideRect,
+    ARCHS: ARCHS, archOf: archOf, coolOf: coolOf, stackTop: stackTop, frontMat: frontMat, STACKS: STACKS, FACES: FACES, FACE_LABEL: FACE_LABEL, stackOf: stackOf, flatFace: flatFace, PW_MODES: PW_MODES, EDGES: EDGES, pwMode: pwMode, besideRect: besideRect,
     CONN_LEN: CONN_LEN, CONN_WID: CONN_WID, CONN_BITE: CONN_BITE, CONN_GAP_WARN: CONN_GAP_WARN, connector: connector, connectorFlat: connectorFlat, layout: layout,
     finCenters: finCenters, capAt: capAt, scanRects: scanRects, scanOf: scanOf, frontCaps: frontCaps, capSum: capSum, cappedShare: cappedShare, invert: invert,
     bbox: bbox, inRects: inRects, tidyRects: tidyRects, unionArea: unionArea, unionLoop: unionLoop,

@@ -2,7 +2,7 @@
  * FR1／FR2 分路（AI-Thermal 的專案頻段 projects[id].band）—— headless 驗證
  * ---------------------------------------------------------------------------
  * FR2（毫米波）：RF 板與 Digital 板上下疊板、PWR 獨立一片；前蓋散 Digital＋PWR（天線前方是塑膠窗、窗旁鰭片照掃描角斜切），
- * 後殼散 RF（熱管把熱攤到整個後殼）。AI-Thermal 選 FR2 時本工具自動切成 FR2 專用的參數控制台與計算；FR1 一行不動。
+ * 後殼散 RF。AI-Thermal 選 FR2 時本工具自動切成 FR2 專用的參數控制台與計算；FR1 一行不動。
  *
  *   [A] FR1 不受影響：內建範例（沒有 band）→ FR1 介面、計算結果與切到 FR2 再切回來完全相同
  *   [B] 載入 band＝FR2 的專案 → 頻段標籤、FR2 參數區、FR1 專用欄位藏起來、計算走 FR2
@@ -18,7 +18,7 @@
  *   [L] 詳細分析：前三名先列兩面各自的瓶頸、分析表標前蓋／後殼、溫升組成用自己那一面的散熱器溫度
  *   [M] 熱往哪一面（使用者定義 2026-12）：參數控制台每片板子的熱往哪一面（預設 RF → 後殼、Digital＋PWR → 前蓋）、
  *       元件設定「走哪一面」覆寫（layout3d_fr2.sink[_cid]，不寫進元件規格）、熱跟著走、沒有熱的一面不長鰭片、存檔還原、FR1 沒有這一欄、Excel
- *   [N] 排列通吃（使用者定義 2026-12）：板子位置（存座標；畫面用「哪一邊＋重疊／間隔＋對齊哪一條邊＋再移」一組欄位、改了就生效）＋小圖拖曳；連接器在 RF 中線、重疊的那一條邊；
+ *   [N] 排列通吃（使用者定義 2026-12）：板子位置（存座標；畫面用「哪一邊＋重疊／間隔＋對齊哪一條邊＋再移」一組欄位、改了就生效；小圖不能拖）；連接器在 RF 中線、重疊的那一條邊；
  *       PWR 分板（貼著 Digital、一邊對齊＋偏移／相對 RF 板定位）／合板；平對接（同一層、不重疊、對齊一面、連接器跨在中間）；兩面各自的鰭片製程＋流阻比＋找最低流阻比；
  *       銅塊／錫片沒用到就藏起來；舊 FR2 專案轉換（結果不變）；敏感度分析兩面各一組 ①
  *   [P] 上下蓋各自的安全係數（fr2_rear_margin／fr2_front_margin）：只影響那一面、說明文字寫各自的係數、舊專案沿用原本的 Margin
@@ -27,6 +27,8 @@
  *   [Q] 天線陣列跟著 BF IC（使用者的設計圖 2026-12）：禁置區＝每顆的子陣列拼起來＋中間多空的排數＋dummy＋板邊（鎖定＋✂／↺）、改排法跟著變、存檔還原、
  *       舊專案（手填過）換成推算值＋寫出存檔時的值、✂ 改回那一組；沒有 BF IC＝手填；掃描軸心＝每組中心；單元間距清空擋計算
  *   [O] 整機架構下拉（雙面／單面散熱 × 疊板／平對接）：每一種只留要填的欄位；單面＝熱全部往後殼、前蓋整片塑膠罩或金屬蓋（不散熱）
+ *   [T] 側欄整理（使用者 2026-12）：疊板誰在上（Digital 在上不可以蓋到天線陣列）、塑膠天線罩延伸（罩蓋住的前蓋不長鰭片、四面裙邊、存檔還原）、
+ *       天線示意圖、分頁標題 tooltip；[B]／[E] 也驗了分頁、X／Y、h 卡、拿掉的熱管與資訊卡、FR2 一律用 AI-Thermal 的板厚
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -80,7 +82,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     const comps = JSON.parse(JSON.stringify({ rf: components.rf, digital: components.digital, pwr: components.pwr }));
     const gp = {}; PROJECT_GLOBAL_KEYS.forEach(k => gp[k] = G[k]); gp.fin_tech_selector_v2 = G.fin_tech_selector_v2;
     window.__db = { projects: {
-      F2: { project_name: '毫米波案', band: 'FR2', global_params: Object.assign({}, gp), pcb_thickness: { RF: 2.4, Digital: 1.6 },
+      F2: { project_name: '毫米波案', band: 'FR2', global_params: Object.assign({}, gp), pcb_thickness: { RF: 2.4, Digital: 1.6, PWR: 1.6 },
             rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr, thermal_specs: {}, param_temp: '55' },
       F1: { project_name: 'Sub-6 案', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
       U: { project_name: '怪頻段', band: 'FR3', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
@@ -102,6 +104,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     };
     dbAdapter.setDoc = async (c, id, d) => { window.__db[c] = window.__db[c] || {}; window.__db[c][id] = JSON.parse(JSON.stringify(d)); };
     _ensureLockBeforeWrite = async () => true;
+    // FR2 結果（原本側欄的結果卡已拿掉 → 讀視覺化報告的「兩面散熱怎麼決定的」）
+    window.__res = () => { if (!calcResults.fr2) return ''; const d = document.createElement('div'); d.innerHTML = fr2ResultHtml(calcResults, G, vrState(calcResults)); return d.textContent; };
+    // 側欄分頁：先切到欄位所在的那一頁再量可見（分頁本身藏起來不算）
+    window.__visT = id => { const el = document.getElementById(id); if (!el) return false; const pane = el.closest('.sb-tabpane'); if (pane) sbTabsShow(el);
+      return getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0; };
   });
 
   console.log('\n[B] 載入 FR2 專案');
@@ -115,17 +122,27 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
       rgap: vis('fr2_rear_gap'), fgap: vis('fr2_front_gap'), rtech: vis('fr2_rear_tech'), ftech: vis('fr2_front_tech'), tech1: vis('fin_tech_selector_v2'),
       tbIn: !!document.getElementById('t_base').closest('#fr2-section'), tbLab: document.getElementById('t_base_lab').textContent,
       fr2: !!calcResults.fr2, blocked: calcResults.blocked, banner: document.getElementById('band-banner').textContent,
-      res: document.getElementById('fr2-res').textContent, der: document.getElementById('fr2-derive').textContent };
+      gone: ['fr2-res', 'fr2-derive', 'fr2-order', 'fr2_hp_n', 'fr2_hp_qmax'].filter(id => document.getElementById(id)),
+      hcard: vis('fr2-h-rear') && vis('fr2-h-front'), hTxt: document.getElementById('fr2-h-rear-val').textContent, hSub: document.getElementById('fr2-h-rear-sub').textContent,
+      hBeforeAr: !!(document.getElementById('fr2-h-rear').compareDocumentPosition(document.getElementById('fr2-ar-rear')) & Node.DOCUMENT_POSITION_FOLLOWING),
+      labs: ['fr2_rf_L', 'fr2_rf_W', 'fr2_dg_L', 'fr2_pw_W'].map(id => document.getElementById(id).previousElementSibling.textContent),
+      note: document.getElementById('fr2-arch-note').textContent,
+      tabs: [...document.querySelectorAll('#fr2-section .sb-tabs')].map(t => t.dataset.tabs + ':' + [...t.querySelectorAll('[role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join('/')),
+      mgIn: !!document.getElementById('Top').closest('#fr2-margin-slot'), plan: !!document.getElementById('fr2-plan').querySelector('svg') };
   });
   ok('band-fr2、頻段標籤「FR2 疊板・雙面散熱」', B.cls && B.band === 'FR2' && !B.chipHidden && /FR2/.test(B.chipTxt), B);
   ok('FR2 參數區出現；PCB 長寬、屏蔽罩、濾波器、Filter／Shielding 密度、h／流阻比／整機長寬卡藏起來',
      B.sec && !B.lpcb && !B.wpcb && !B.hsh && !B.hfi && !B.fd && !B.sd && !B.hd && !B.ar && !B.dd, B);
-  ok('兩個頻段共用的參數照樣在（基板厚、鋁密度、PCB 板厚）', B.tb && B.al && B.tpcb, B);
+  ok('兩個頻段共用的參數照樣在（基板厚、鋁密度）；PCB 板厚（t_PCB）FR2 拿掉（一律用 AI-Thermal 的板厚）', B.tb && B.al && !B.tpcb, B);
   ok('鰭片：FR1 的單一組（Air Gap、製程）藏起來，後殼／前蓋各自一組製程＋Air Gap', !B.gap && !B.tech1 && B.rgap && B.fgap && B.rtech && B.ftech, B);
   ok('基板厚搬到「疊構」、改叫「後殼基板厚」', B.tbIn && /後殼基板厚/.test(B.tbLab), { tbIn: B.tbIn, lab: B.tbLab });
   ok('計算走 FR2、沒有被擋', B.fr2 && !B.blocked, B);
   ok('元件設定頂部說明 FR2、BF IC 與還不支援的頁面', /FR2 專案/.test(B.banner) && /BF IC/.test(B.banner) && /敏感度分析只有 ① air gap（兩面各自）；機構圖定位與 PDF 報告還不支援 FR2/.test(B.banner), B.banner);
-  ok('側欄：整機長寬與塑膠窗、兩面散熱的結果', /整機長 L/.test(B.der) && /塑膠窗/.test(B.der) && /後殼（RF）/.test(B.res) && /前蓋（Digital＋PWR）/.test(B.res), { der: B.der, res: B.res });
+  ok('側欄拿掉：熱管、整機長寬卡、兩面散熱的結果卡、疊的順序（說明併進整機架構底下一行）', !B.gone.length, B.gone);
+  ok('整機架構底下只寫誰疊誰：上 → 下：前蓋 → RF → Digital＋PWR → 後殼', B.note === '上 → 下：前蓋 → RF → Digital＋PWR → 後殼', B.note);
+  ok('板子長寬標出方向：長 Y、寬 X', /RF 板長 Y/.test(B.labs[0]) && /RF 板寬 X/.test(B.labs[1]) && /Digital 長 Y/.test(B.labs[2]) && /PWR 板寬 X/.test(B.labs[3]), B.labs);
+  ok('分頁：位置（Digital／PWR／熱方向／邊距）、天線（天線／天線罩）；防水邊距搬進「邊距」分頁', B.tabs.length === 2 && /^pos:Digital\*\/PWR\/熱方向\/邊距$/.test(B.tabs[0]) && /^ant:天線\*\/天線罩$/.test(B.tabs[1]) && B.mgIn, B.tabs);
+  ok('h 卡（後殼／前蓋）在各自的流阻比卡上方（同 FR1）、寫 h_conv＋h_rad 與 η', B.hcard && B.hBeforeAr && /^\d+(\.\d+)?$/.test(B.hTxt) && /h_conv/.test(B.hSub) && /η/.test(B.hSub), { t: B.hTxt, s: B.hSub });
   const Bt = await page.evaluate(() => ({ th: calcResults.fr2.th, rfT: calcResults.fr2.heights.rf }));
   ok('RF／Digital 板厚＝AI-Thermal 的分類板厚（2.4／1.6）', Bt.th.rf === 2.4 && Bt.th.dg === 1.6 && Bt.rfT === 2.4, Bt);
 
@@ -139,7 +156,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     const sumQ = k => R.rows.filter(r => r.Sink === k && r.Total_W > 0).reduce((s, r) => s + r.Total_W, 0);
     const minA = k => Math.min(...R.rows.filter(r => r.Sink === k && r.Total_W > 0).map(r => r.Allowed_dT));
     return { rear: sk('rear'), front: sk('front'), qr: sumQ('rear'), qf: sumQ('front'), ar: minA('rear'), af: minA('front'),
-      L: R.L_hsk, W: R.W_hsk, H: R.RRU_Height, V: R.Volume_L, Wt: R.total_weight_kg, wt: f.weights, hs: f.heights, lay: { A_win: f.lay.A_win, h0: f.lay.h0 },
+      L: R.L_hsk, W: R.W_hsk, H: R.RRU_Height, V: R.Volume_L, Wt: R.total_weight_kg, wt: f.weights, hs: f.heights, lay: { A_win: f.lay.A_win, A_rad: f.lay.A_rad, h0: f.lay.h0 },
       Margin: p.Margin, Tamb: p.T_amb, sinks: [...new Set(R.rows.map(r => r._src + '>' + r.Sink))],
       rowsSink: R.rows.every(r => r.T_sink === f[r.Sink].THB), tb: p.t_base, cr: p.fr2_cav_r, rg: p.fr2_rad_gap, rt: p.fr2_rad_t };
   });
@@ -149,8 +166,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('兩面都長鰭片', C.rear.FH > 0 && C.front.FH > 0, { r: C.rear.FH, f: C.front.FH });
   ok('後殼：A ＝ L×W ＋ 2 × 片數 × L × FH ＝ 熱負載 × 安全係數 ÷ (h × η × 允許溫升)',
      near(C.rear.area, C.L * C.W + 2 * C.rear.nf * C.L * C.rear.FH, 1e-9) && near(C.rear.area / 1e6, C.rear.Q * C.Margin / (C.rear.h * C.rear.eff * C.rear.MDA), 2e-3), C.rear);
-  ok('前蓋：A ＝ (L×W − 塑膠窗) ＋ 2 × 鰭片側面 ＝ 熱負載 × 安全係數 ÷ (h × η × 允許溫升)',
-     near(C.front.base, C.L * C.W - C.lay.A_win) && near(C.front.area, C.front.base + 2 * C.front.side, 1e-9) && near(C.front.area / 1e6, C.front.Q * C.Margin / (C.front.h * C.front.eff * C.front.MDA), 2e-3), C.front);
+  ok('前蓋：A ＝ (L×W − 天線罩（沒延伸＝塑膠窗）) ＋ 2 × 鰭片側面 ＝ 熱負載 × 安全係數 ÷ (h × η × 允許溫升)',
+     C.lay.A_rad === C.lay.A_win && near(C.front.base, C.L * C.W - C.lay.A_rad) && near(C.front.area, C.front.base + 2 * C.front.side, 1e-9) && near(C.front.area / 1e6, C.front.Q * C.Margin / (C.front.h * C.front.eff * C.front.MDA), 2e-3), C.front);
   ok('散熱器溫度＝環溫 ＋ 允許溫升 ÷ 安全係數；每列的 T_sink＝自己那一面', near(C.rear.THB, C.Tamb + C.rear.MDA / C.Margin) && near(C.front.THB, C.Tamb + C.front.MDA / C.Margin) && C.rowsSink);
   ok('安全係數 1：兩面的瓶頸裕度都是 0', Math.abs(C.rear.bnM) < 0.05 && Math.abs(C.front.bnM) < 0.05, { r: C.rear.bnM, f: C.front.bnM });
   const Hexp = C.rear.FH + C.tb + C.cr + 2.4 + Math.max(C.lay.h0 + C.front.FH, C.rg + C.rt);
@@ -192,18 +209,28 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     return { b: calcResults.blocked, bad: calcResults.badGlobals }; });
   ok('FR2 不檢查 FR1 專用的參數（PCB 長度、濾波器清空也照算）', !E4.b, E4);
   await page.evaluate(() => { document.getElementById('L_pcb').value = G.L_pcb || 320; document.getElementById('H_filter').value = 42; recalc(); });
-  // 點提示裡的參數名稱 → 跳到側欄那一格
-  await page.evaluate(() => { document.getElementById('fr2_hp_qmax').value = ''; recalc(); switchTab(0); });
-  await page.evaluate(() => { const a = [...document.querySelectorAll('#comp-missing-banner a')].find(x => /Qmax/.test(x.textContent)); if (a) a.click(); });
-  const E5 = await page.evaluate(() => document.activeElement && document.activeElement.id);
-  ok('點「每支 Qmax」→ 聚焦側欄那一格', E5 === 'fr2_hp_qmax', E5);
-  await page.evaluate(() => { document.getElementById('fr2_hp_qmax').value = 35; recalc(); });
+  // 點提示裡的參數名稱 → 跳到側欄那一格（在沒打開的分頁裡 → 切到那一頁）
+  await page.evaluate(() => { SB_TAB.ant = 'ant'; sbTabsApply(); document.getElementById('fr2_rad_ext_y').value = -2; recalc(); switchTab(0); });
+  const E5a = await page.evaluate(() => ({ dot: document.querySelector('#fr2-section .sb-tabs[data-tabs="ant"] [data-tab="rad"]').classList.contains('has-bad'), bad: calcResults.badGlobals.map(b => b.key) }));
+  ok('天線罩延伸填負的 → 擋計算；「天線罩」分頁標題亮紅點', E5a.bad.includes('fr2_rad_ext_y') && E5a.dot, E5a);
+  await page.evaluate(() => { const a = [...document.querySelectorAll('#comp-missing-banner a')].find(x => /上下延伸/.test(x.textContent)); if (a) a.click(); });
+  const E5 = await page.evaluate(() => ({ id: document.activeElement && document.activeElement.id, tab: SB_TAB.ant, hid: document.getElementById('fr2_rad_ext_y').closest('.sb-tabpane').hidden }));
+  ok('點「上下延伸」→ 切到「天線罩」分頁、聚焦那一格', E5.id === 'fr2_rad_ext_y' && E5.tab === 'rad' && !E5.hid, E5);
+  await page.evaluate(() => { document.getElementById('fr2_rad_ext_y').value = 0; recalc(); SB_TAB.ant = 'ant'; sbTabsApply(); });
+  // PCB 板厚：FR2 一律用 AI-Thermal 的分類板厚（使用者 2026-12：以後強制先在 AI-Thermal 填好板厚）
+  const E6 = await page.evaluate(() => { const keep = projPcbThickness; setProjPcbThickness({ RF: 2.4, Digital: 1.6 }); recalc();
+    const r = { b: calcResults.blocked, bad: calcResults.badGlobals.filter(x => x.key === 'pcb_thickness').map(x => x.why), gate: document.getElementById('comp-missing-banner').innerHTML };
+    G.fr2_pw_mode = 'merged'; document.getElementById('fr2_pw_mode').value = 'merged'; recalc(); r.merged = calcResults.blocked;
+    document.getElementById('fr2_pw_mode').value = 'beside'; recalc(); setProjPcbThickness(keep); recalc(); r.back = calcResults.blocked; return r; });
+  ok('AI-Thermal 沒設 PWR 板厚（PWR 是另一片板子）→ 擋計算、寫出要到 AI-Thermal 設定（不再用參數控制台的 t_PCB）', E6.b && E6.bad.length === 1 && /AI-Thermal/.test(E6.bad[0]) && /PWR/.test(E6.bad[0]), E6);
+  ok('那一項沒有欄位可跳 → 提示裡是粗體字、不是連結', /<b>PCB 板厚（AI-Thermal）<\/b>/.test(E6.gate), E6.gate);
+  ok('PWR 跟 Digital 合板 → 不需要 PWR 板厚；補回來 → 照常計算', !E6.merged && !E6.back, E6);
 
   console.log('\n[F] 存檔');
   await page.evaluate(async () => { window.__writes = []; await cloudSaveProject(); });
   const F = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2').pop(); return w && w.f; });
   ok('FR2 專案存檔：寫 fr2_* 參數（板子位置、擺法、兩面鰭片）', F && F.global_params && F.global_params.fr2_rf_L === 300 && F.global_params.fr2_dg_x === -40 && F.global_params.fr2_pw_mode === 'beside' &&
-     F.global_params.fr2_arch === 'dual-stack' && F.global_params.fr2_rear_gap === 11.6 && F.global_params.fr2_front_tech === 'Embedded Fin (0.95)' && F.global_params.fr2_hp_n === 4, F && F.global_params);
+     F.global_params.fr2_arch === 'dual-stack' && F.global_params.fr2_rear_gap === 11.6 && F.global_params.fr2_front_tech === 'Embedded Fin (0.95)' && !('fr2_hp_n' in F.global_params) && F.global_params.fr2_rad_ext_x === 0 && F.global_params.fr2_rad_ext_y === 0, F && F.global_params);
   ok('rru_result：兩面各自的鰭片規格（製程、air gap、厚度）＋板子位置、連接器', F && F.rru_result && F.rru_result.rear.fin_tech === 'Embedded' && F.rru_result.rear.gap === 11.6 && F.rru_result.front.fin_t === 1.2 &&
      F.rru_result.layout_mm && F.rru_result.layout_mm.dg.x === -40 && F.rru_result.connector && F.rru_result.connector.edge === 'left', F && F.rru_result);
   ok('不寫 band（AI-Thermal 的欄位）', F && !('band' in F), F && Object.keys(F));
@@ -223,6 +250,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(async () => { await cloudLoadOne('F2'); document.getElementById('copyProjectName').value = '毫米波案 v2'; await confirmCopyProject(); });
   const G1 = await page.evaluate(() => { const e = Object.entries(window.__db.projects).find(([id, d]) => d.project_name === '毫米波案 v2'); return e && { id: e[0], band: e[1].band, fr2: e[1].global_params.fr2_rf_L }; });
   ok('複製專案：複本帶 band FR2 與 fr2_* 參數', G1 && G1.band === 'FR2' && G1.fr2 === 300, G1);
+  const G1a = await page.evaluate(() => ({ last: window.__alerts[window.__alerts.length - 1] || '', blocked: calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.key) }));
+  ok('複本沒有 AI-Thermal 的板厚 → 擋計算；提示寫「FR2 一律用 AI-Thermal 的 PCB 板厚 → 請先到 AI-Thermal 替這個複本設定板厚」', G1a.blocked && G1a.bad.includes('pcb_thickness') && /FR2 一律用 AI-Thermal 的 PCB 板厚/.test(G1a.last), G1a);
   const G2 = await page.evaluate(async () => {
     let blobTxt = null; const oc = URL.createObjectURL; URL.createObjectURL = b => { window.__blob = b; return 'blob:x'; };
     const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {};
@@ -238,8 +267,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     handleFileLoad({ target: input });
     await new Promise(r => setTimeout(r, 300));
   }, G2);
-  const G3 = await page.evaluate(() => ({ band: projBandRaw, cls: document.body.classList.contains('band-fr2'), fr2: !!calcResults.fr2, az: G.fr2_scan_az }));
-  ok('匯入那份 JSON → 回到 FR2 介面與計算', G3.band === 'FR2' && G3.cls && G3.fr2 && G3.az === 60, G3);
+  const G3 = await page.evaluate(() => ({ band: projBandRaw, cls: document.body.classList.contains('band-fr2'), blocked: calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.key), az: G.fr2_scan_az }));
+  ok('匯入那份 JSON → 回到 FR2 介面；JSON 沒有 AI-Thermal 的板厚 → 擋計算、寫出要到 AI-Thermal 設定（FR2 不再用 t_PCB）', G3.band === 'FR2' && G3.cls && G3.blocked && G3.bad.includes('pcb_thickness') && G3.az === 60, G3);
 
   console.log('\n[H] 切回分頁：AI-Thermal 改了頻段');
   await page.evaluate(async () => { await cloudLoadOne('F1'); window.__db.projects.F1.band = 'FR2'; await checkProjectFreshness(true); });
@@ -329,14 +358,15 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   console.log('\n[M] 熱往哪一面：板子的設定＋元件覆寫');
   await page.evaluate(async () => { await cloudLoadOne('F2'); const c = components.digital.find(x => x.Component === 'CPU (FPGA)'); c['Power(W)'] = 120; recalc(); switchTab(0); });
   const M1 = await page.evaluate(() => ({ v: ['rf', 'dg', 'pw'].map(k => document.getElementById('fr2_' + k + '_sink').value), g: [G.fr2_rf_sink, G.fr2_dg_sink, G.fr2_pw_sink],
-    order: document.getElementById('fr2-order').textContent, banner: document.getElementById('band-banner').textContent }));
+    order: document.getElementById('fr2-arch-note').textContent, banner: document.getElementById('band-banner').textContent }));
   ok('預設：RF → 後殼、Digital＋PWR → 前蓋（參數控制台三個下拉、G）', M1.v.join() === 'rear,front,front' && M1.g.join() === 'rear,front,front', M1);
-  ok('疊的順序＝實際疊構：前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼（下方 heatsink）', /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼（下方 heatsink）/.test(M1.order), M1.order);
+  ok('疊的順序＝實際疊構：上 → 下：前蓋 → RF → Digital＋PWR → 後殼', /前蓋 → RF → Digital＋PWR → 後殼/.test(M1.order), M1.order);
   ok('FR2 說明橫幅寫出目前熱的去向', /RF → 後殼、Digital＋PWR → 前蓋/.test(M1.banner), M1.banner);
   const tot = () => page.evaluate(() => { const R = calcResults, q = k => R.fr2[k].Q, all = R.rows.filter(r => r.Total_W > 0).reduce((s, r) => s + r.Total_W, 0),
     w = src => R.rows.filter(r => r._src === src && r.Total_W > 0).reduce((s, r) => s + r.Total_W, 0);
     return { qr: q('rear'), qf: q('front'), all, rf: w('RF'), dg: w('DIGITAL'), pw: w('PWR'), FHf: R.fr2.front.FH, FHr: R.fr2.rear.FH, H: R.RRU_Height, hs: R.fr2.heights,
-      res: document.getElementById('fr2-res').textContent, dgS: [...new Set(R.rows.filter(r => r._src === 'DIGITAL').map(r => r.Sink))], blocked: R.blocked }; });
+      res: window.__res(), hF: document.getElementById('fr2-h-front-val').textContent + '｜' + document.getElementById('fr2-h-front-sub').textContent,
+      dgS: [...new Set(R.rows.filter(r => r._src === 'DIGITAL').map(r => r.Sink))], blocked: R.blocked }; });
   const M0 = await tot();
   await page.evaluate(() => { document.getElementById('fr2_dg_sink').value = 'rear'; recalc(); });
   const M2 = await tot();
@@ -346,7 +376,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('後殼鰭片變高、前蓋鰭片變矮', M2.FHr > M0.FHr && M2.FHf < M0.FHf, { M0: [M0.FHr, M0.FHf], M2: [M2.FHr, M2.FHf] });
   await page.evaluate(() => { document.getElementById('fr2_pw_sink').value = 'rear'; recalc(); });
   const M3 = await tot();
-  ok('三片都熱往後殼 → 前蓋沒有熱、不長鰭片（結果卡寫「沒有熱往這一面 → 不長鰭片」）', M3.qf === 0 && M3.FHf === 0 && /沒有熱往這一面/.test(M3.res) && !M3.blocked, M3);
+  ok('三片都熱往後殼 → 前蓋沒有熱、不長鰭片（體積推導寫「沒有熱往這一面 → 不長鰭片」、前蓋 h 卡寫「沒有熱往這一面」）', M3.qf === 0 && M3.FHf === 0 && /沒有熱往這一面 → 不長鰭片/.test(M3.res) && /沒有熱往這一面/.test(M3.hF) && !M3.blocked, M3);
   ok('整機高 ＝ 後鰭片 ＋ 基板 ＋ 後腔 ＋ RF 板 ＋ max(前腔＋前蓋, 天線罩)（前蓋沒有鰭片）',
      near(M3.H, M3.hs.finR + M3.hs.base + M3.hs.cavR + M3.hs.rf + Math.max(M3.hs.cavF + M3.hs.fc, M3.hs.rad)), M3.hs);
   const M3r = await page.evaluate(() => rruDesignResult(G, components));
@@ -409,7 +439,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     return { th: document.querySelectorAll('.comp-table th[data-col="Fr2Sink"]').length, xl: window.__xl.s[0].d[0].includes('走哪一面散熱器（FR2）') }; });
   ok('FR1 專案：元件表沒有「走哪一面」、Excel 也沒有那一欄', M10.th === 0 && !M10.xl, M10);
 
-  console.log('\n[N] 排列通吃（位置欄位＋拖曳）、PWR 分板／合板、平對接、兩面鰭片、舊專案轉換');
+  console.log('\n[N] 排列通吃（位置欄位）、PWR 分板／合板、平對接、兩面鰭片、舊專案轉換');
   await page.evaluate(async () => { await cloudLoadOne('F2'); document.getElementById('fr2_dg_sink').value = 'front'; recalc(); switchTab(0); });
   const setv = (id, v) => page.evaluate(([id, v]) => { const el = document.getElementById(id); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
   const lay = () => page.evaluate(() => { const L = fr2Layout(G); return { err: L.err, warn: L.warn, raw: L.raw, conn: L.conn && { edge: L.conn.edge, onMid: L.conn.onMid, gap: L.conn.gap, across: L.conn.across, y0: L.conn.y0, y1: L.conn.y1, cx: (L.conn.x0 + L.conn.x1) / 2 - (L.rf ? L.rf.x0 : 0), alongX: L.conn.alongX },
@@ -434,21 +464,18 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const N3 = await page.evaluate(() => ({ pos: [G.fr2_dg_x, G.fr2_dg_z], off: document.getElementById('fr2rel-dg-off').value, amt: document.getElementById('fr2rel-dg-amt').value }));
   ok('位置欄位：選「Digital 上緣＝RF 上緣」→ 馬上生效（再移歸 0）：Digital 下緣 −31、重疊 25 不變', N3.pos.join() === '-31,-179.5' && N3.off === '0' && N3.amt === '25', N3);
   await setv('fr2rel-dg-align', 'start'); await setv('fr2rel-dg-off', -40);
-  // 拖曳小圖上的 Digital 板：放開才重算、位置 0.5 mm 一格（或吸到別片板子的邊）
-  const box = await page.evaluate(() => { const el = document.querySelector('#fr2-plan rect[data-b="dg"]'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  // 小圖不能拖（使用者 2026-12：不需要拖曳 → 移除）：在 Digital 板上按住拖，位置不變
+  const box = await page.evaluate(() => { const el = document.querySelector('#fr2-plan rect[data-b="dg"]') || document.querySelector('#fr2-plan svg'); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   const z0 = await page.evaluate(() => G.fr2_dg_z);
-  await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 6, box.y, { steps: 3 });
-  const mid = await page.evaluate(() => ({ g: G.fr2_dg_z, tip: document.getElementById('fr2-plan-tip').textContent }));
-  await page.mouse.up();
-  const N4 = await page.evaluate(() => ({ z: G.fr2_dg_z, inp: +document.getElementById('fr2_dg_z').value, amt: +document.getElementById('fr2rel-dg-amt').value, rd: document.getElementById('fr2rel-dg-read').textContent }));
-  ok('拖 Digital 板：拖的途中不重算（只看得到位置提示）、放開才改位置；位置欄位跟著變（重疊＝新的左緣＋Digital 寬）', mid.g === z0 && /Digital 下緣 .*左緣/.test(mid.tip) && N4.z !== z0 && N4.z === N4.inp &&
-     Math.abs(N4.z * 2 - Math.round(N4.z * 2)) < 1e-9 && near(N4.amt, N4.z + 204.5) && N4.rd.includes('往右 ' + N4.z + ' mm'), { z0, mid, N4 });
+  await page.mouse.move(box.x, box.y); await page.mouse.down(); await page.mouse.move(box.x + 30, box.y, { steps: 3 }); await page.mouse.up();
+  const N4 = await page.evaluate(() => ({ z: G.fr2_dg_z, tip: !!document.getElementById('fr2-plan-tip'), fn: typeof window.fr2PlanDown, cur: getComputedStyle(document.querySelector('#fr2-plan svg')).cursor }));
+  ok('平面排列小圖不能拖：拖過去位置不變、沒有拖曳提示', N4.z === z0 && !N4.tip && N4.fn === 'undefined' && N4.cur !== 'grab' && N4.cur !== 'move', { z0, N4 });
   await page.evaluate(() => { document.getElementById('fr2_dg_z').value = -179.5; recalc(); });
   // PWR 跟 Digital 合板
   await setv('fr2_pw_mode', 'merged');
-  const N5 = await page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, R = calcResults;
+  const N5 = await page.evaluate(() => { const vis = window.__visT, R = calcResults;
     return { pwL: vis('fr2_pw_L'), pwSink: vis('fr2_pw_sink'), by: vis('fr2_pw_by'), lay: fr2Layout(G).pw, boards: [...new Set(R.rows.filter(r => r._src === 'PWR').map(r => r.Board))], sinks: [...new Set(R.rows.filter(r => r._src === 'PWR').map(r => r.Sink))],
-      blocked: R.blocked, rd: document.getElementById('fr2-plan-rd').textContent, res: document.getElementById('fr2-res').textContent, order: document.getElementById('fr2-order').textContent,
+      blocked: R.blocked, rd: document.getElementById('fr2-plan-rd').textContent, res: window.__res(), order: document.getElementById('fr2-arch-note').textContent,
       pcbW: R.fr2.weights.pcb, area: Fr2Calc.area(R.fr2.lay.rf) + Fr2Calc.area(R.fr2.lay.dg) }; });
   ok('合板：沒有 PWR 板（PWR 板大小、熱往哪一面、貼著 Digital 的設定都藏起來）、PWR 的元件在 Digital 板上、跟著 Digital 的熱', !N5.blocked && N5.lay === null && !N5.pwL && !N5.pwSink && !N5.by &&
      N5.boards.join() === 'dg' && N5.sinks.join() === 'front' && /PWR 跟 Digital 合板/.test(N5.rd) && /Digital（含 PWR）/.test(N5.order) && /前蓋（Digital）/.test(N5.res), N5);
@@ -476,13 +503,13 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(() => { document.getElementById('fr2_dg_x').value = -40; document.getElementById('fr2_dg_z').value = -179.5; recalc(); });
   // 位置欄位：對齊的選項寫出誰對誰、PWR 相對 RF 板定位、重疊時寫出怎麼分開（使用者定義 2026-12）
   await page.evaluate(() => { const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_dg_x', -40); S('fr2_dg_z', -175); fr2RelReset(); recalc(); });
-  const P1 = await page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, v = id => document.getElementById(id).value,
+  const P1 = await page.evaluate(() => { const vis = window.__visT, v = id => document.getElementById(id).value,
     opt = id => [...document.getElementById(id).options].map(o => o.value + ':' + o.textContent).join('|');
     return { side: v('fr2rel-dg-side'), amt: v('fr2rel-dg-amt'), al: v('fr2rel-dg-align'), off: v('fr2rel-dg-off'), offLab: document.getElementById('fr2rel-dg-off-lab').textContent,
       alOpt: opt('fr2rel-dg-align'), edgeOpt: opt('fr2_pw_edge'), rd: document.getElementById('fr2rel-dg-read').textContent, plan: document.getElementById('fr2-plan-rd').textContent,
       old: ['fr2-preset', 'fr2-preset-apply'].map(id => !!document.getElementById(id)), xVis: vis('fr2_dg_x') || vis('fr2_dg_z'), dirty: projectIsDirty() }; });
   ok('實際案子的位置用一組欄位說：Digital 在 RF 左邊、重疊 29.5、Digital 下緣＝RF 下緣、往上再移 −40；座標只是一行讀值', P1.side === 'left' && P1.amt === '29.5' && P1.al === 'start' && P1.off === '-40' &&
-     P1.offLab === '往上再移 (mm)' && /往上 -40、往右 -175 mm/.test(P1.rd), P1);
+     P1.offLab === '往上再移 Y (mm)' && /X -175、Y -40 mm/.test(P1.rd), P1);
   ok('沒有「快速擺法」框、沒有「套用」鈕、看不到座標輸入框', !P1.old.some(Boolean) && !P1.xVis, P1);
   ok('對齊的選項寫出誰對誰：Digital 下緣＝RF 下緣／上緣／中線；PWR 貼著 Digital：PWR 下緣＝Digital 下緣…', P1.alOpt === 'start:Digital 下緣＝RF 下緣|end:Digital 上緣＝RF 上緣|center:Digital 中線＝RF 中線' &&
      P1.edgeOpt === 'start:PWR 下緣＝Digital 下緣|end:PWR 上緣＝Digital 上緣|center:PWR 中線＝Digital 中線', P1);
@@ -490,7 +517,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await setv('fr2rel-dg-side', 'top');
   const P2 = await page.evaluate(() => ({ al: [...document.getElementById('fr2rel-dg-align').options].map(o => o.textContent).join('|'), lab: document.getElementById('fr2rel-dg-off-lab').textContent, off: document.getElementById('fr2rel-dg-off').value,
     pos: [G.fr2_dg_x, G.fr2_dg_z] }));
-  ok('換到上方：板子搬過去（重疊 29.5 照舊）；對齊選項變成左緣／右緣、那一格變「往右再移」、再移歸 0', P2.al === 'Digital 左緣＝RF 左緣|Digital 右緣＝RF 右緣|Digital 中線＝RF 中線' && P2.lab === '往右再移 (mm)' && P2.off === '0' &&
+  ok('換到上方：板子搬過去（重疊 29.5 照舊）；對齊選項變成左緣／右緣、那一格變「往右再移」、再移歸 0', P2.al === 'Digital 左緣＝RF 左緣|Digital 右緣＝RF 右緣|Digital 中線＝RF 中線' && P2.lab === '往右再移 X (mm)' && P2.off === '0' &&
      P2.pos.join() === '323.5,0', P2);
   await setv('fr2rel-dg-side', 'left'); await setv('fr2rel-dg-amt', 29.5); await setv('fr2rel-dg-align', 'end');
   const P3 = await page.evaluate(() => ({ pos: [G.fr2_dg_x, G.fr2_dg_z], plan: document.getElementById('fr2-plan-rd').textContent }));
@@ -582,18 +609,20 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
 
   console.log('\n[O] 整機架構下拉（使用者定義 2026-12）：雙面／單面散熱 × 疊板／平對接，選了之後只留要填的欄位');
   await page.evaluate(async () => { await cloudLoadOne('F2'); switchTab(0); });
-  const vis = ids => page.evaluate(ids => { const o = {}; ids.forEach(id => { const el = document.getElementById(id); o[id] = !!el && el.getClientRects().length > 0; }); return o; }, ids);
+  const vis = ids => page.evaluate(ids => { const o = {}; ids.forEach(id => { o[id] = window.__visT(id); }); return o; }, ids);
   const IDS = ['fr2_arch', 'fr2_flat_face', 'fr2_front_mat', 'fr2_rf_sink', 'fr2_dg_sink', 'fr2_cav_f', 'fr2_fc_t', 'fr2_scan_az', 'fr2_front_gap', 'fr2_front_tech', 'fr2-ar-front', 'fr2_rear_gap', 'fr2_rad_gap'];
   const O0 = await vis(IDS);
   const n0 = await page.evaluate(() => ({ note: document.getElementById('fr2-arch-note').textContent, opts: [...document.getElementById('fr2_arch').options].map(o => o.value + ':' + o.textContent) }));
-  ok('整機架構下拉：四種（雙面・疊板／雙面・平對接／單面・疊板／單面・平對接），底下一行寫要填什麼', n0.opts.join('|') === 'dual-stack:雙面散熱・疊板|dual-flat:雙面散熱・平對接|single-stack:單面散熱・疊板|single-flat:單面散熱・平對接' && /要填/.test(n0.note), n0);
+  ok('整機架構下拉：六種（雙面／單面 × 疊板 RF 在上／疊板 Digital 在上／平對接），底下一行寫誰疊誰', n0.opts.join('|') ===
+     'dual-stack:雙面散熱・疊板（RF 在上）|dual-stack-dg:雙面散熱・疊板（Digital 在上）|dual-flat:雙面散熱・平對接|single-stack:單面散熱・疊板（RF 在上）|single-stack-dg:單面散熱・疊板（Digital 在上）|single-flat:單面散熱・平對接' &&
+     n0.note === '上 → 下：前蓋 → RF → Digital＋PWR → 後殼', n0);
   ok('雙面・疊板：熱往哪一面、前腔、前蓋厚、掃描角、前蓋鰭片都在；對齊的面、前蓋材質藏起來', O0.fr2_rf_sink && O0.fr2_cav_f && O0.fr2_fc_t && O0.fr2_scan_az && O0.fr2_front_gap && O0['fr2-ar-front'] && !O0.fr2_flat_face && !O0.fr2_front_mat, O0);
   await setv('fr2_arch', 'single-stack');
   const O1 = await vis(IDS);
   const R1 = await page.evaluate(() => { const R = calcResults, th = [...document.querySelectorAll('#subtab0 .comp-table thead th')].map(t => t.dataset.col || '');
     return { blocked: R.blocked, sinks: [...new Set(R.rows.map(r => r.Sink))], fQ: R.fr2.front.Q, fFH: R.fr2.front.FH, rQ: R.fr2.rear.Q, all: R.rows.filter(r => r.Total_W > 0).reduce((s, r) => s + r.Total_W, 0),
       plastic: R.fr2.plastic, wFront: R.fr2.weights.front, wRad: R.fr2.weights.radome, A: R.L_hsk * R.W_hsk, rad: _num(G.fr2_rad_t) * _num(G.fr2_rad_density) / 1e6, H: R.RRU_Height, hs: R.fr2.heights,
-      col: th.includes('Fr2Sink'), res: document.getElementById('fr2-res').textContent, note: document.getElementById('fr2-arch-note').textContent, rr: rruDesignResult(G, components) }; });
+      col: th.includes('Fr2Sink'), res: window.__res(), note: document.getElementById('fr2-arch-note').textContent, rr: rruDesignResult(G, components) }; });
   ok('單面・疊板（整片塑膠罩）：藏起熱往哪一面、前腔、前蓋厚、掃描角、前蓋鰭片；出現前蓋材質；後殼鰭片照樣在',
      !O1.fr2_rf_sink && !O1.fr2_cav_f && !O1.fr2_fc_t && !O1.fr2_scan_az && !O1.fr2_front_gap && !O1['fr2-ar-front'] && O1.fr2_front_mat && O1.fr2_rear_gap && O1.fr2_rad_gap, O1);
   ok('單面：熱全部往後殼（含原本改走前蓋的元件）、前蓋不長鰭片；元件表沒有「走哪一面」', !R1.blocked && R1.sinks.join() === 'rear' && R1.fQ === 0 && R1.fFH === 0 && near(R1.rQ, R1.all) && !R1.col && /單面散熱：前蓋不散熱/.test(R1.res), R1);
@@ -678,7 +707,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   });
   const mil = 0.0254, dd = 146 * mil;
   await setv('fr2_ant_pitch', +dd.toFixed(4)); await setv('fr2_ant_edge', +((379 - 292) * mil).toFixed(4));
-  const antSt = () => page.evaluate(() => { const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; }, R = calcResults, l = R.fr2 && R.fr2.lay;
+  const antSt = () => page.evaluate(() => { const vis = window.__visT, R = calcResults, l = R.fr2 && R.fr2.lay;
     return { L: G.fr2_ant_L, W: G.fr2_ant_W, man: G.fr2_ant_manual, a: fr2AntNow && { r: fr2AntNow.r, c: fr2AntNow.c, sx: fr2AntNow.sx, sz: fr2AntNow.sz, rows: fr2AntNow.rows, cols: fr2AntNow.cols },
       vis: { card: vis('fr2-ant-auto'), L: vis('fr2_ant_L'), pitch: vis('fr2_ant_pitch'), dummy: vis('fr2_ant_dummy'), relock: vis('fr2-ant-relock') },
       card: document.getElementById('fr2-ant-auto').innerText, relock: document.getElementById('fr2-ant-relock').innerText,
@@ -724,7 +753,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     await cloudLoadOne('ANT2'); const before = [G.fr2_ant_L, G.fr2_ant_W]; fr2AntCut(); return { before, after: [G.fr2_ant_L, G.fr2_ant_W], man: G.fr2_ant_manual }; });
   ok('舊專案（手填過 150 × 70）打開＝推算值；按 ✂ → 改回存檔時手填的 150 × 70', near(Q8.before[0], 204.67, 0.01) && Q8.after.join() === '150,70' && Q8.man === true, Q8);
   // 沒有 BF IC → 手填（跟原本一樣）、單元間距藏起來、不擋
-  const Q9 = await page.evaluate(async () => { await cloudLoadOne('F2'); const vis = id => { const el = document.getElementById(id); return !!el && el.getClientRects().length > 0; };
+  const Q9 = await page.evaluate(async () => { await cloudLoadOne('F2'); const vis = window.__visT;
     return { L: vis('fr2_ant_L'), pitch: vis('fr2_ant_pitch'), card: vis('fr2-ant-auto'), blocked: calcResults.blocked, sx: calcResults.fr2.lay.scanX.length,
       banner: document.getElementById('globals-default-banner').innerText }; });
   ok('沒有 BF IC 的 FR2 專案：陣列手填、單元間距／卡片藏起來、掃描軸心＝陣列中心一條；出廠預設提示不列單元間距', Q9.L && !Q9.pitch && !Q9.card && !Q9.blocked && Q9.sx === 1 && !/單元間距/.test(Q9.banner), Q9);
@@ -829,6 +858,54 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(t => { const el = document.getElementById('fr2_ant_dz'); el.value = t; el.dispatchEvent(new Event('change')); }, t5);
   const S6 = await SS();
   ok('照提示把偏移・寬改成 ' + t5 + ' → 沒有錯誤、寬度方向不再固定（偏移變成來源）', !S6.bad.length && !/"edgeL"/.test(S6.bf) && /"edgeB":100/.test(S6.bf), S6);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+
+  console.log('\n[T] 疊板誰在上、塑膠天線罩延伸、側欄分頁（使用者要求 2026-12）');
+  // 出廠預設的擺法（Digital 在 RF 左邊重疊 25、PWR 在 RF 板下方）
+  await page.evaluate(async () => { const p = JSON.parse(JSON.stringify(window.__db.projects.F2)); Object.keys(p.global_params).filter(k => /^fr2_/.test(k)).forEach(k => delete p.global_params[k]);
+    p.layout3d_fr2 = null; p.project_name = '毫米波 Digital 在上'; window.__db.projects.TDG = p; await cloudLoadOne('TDG'); switchTab(0); SB_TAB.pos = 'dg'; SB_TAB.ant = 'ant'; sbTabsApply(); });
+  // Digital 在上：Digital／PWR 在 RF 天線面前面（前腔裡）→ 不可以蓋到天線禁置區
+  await setv('fr2_arch', 'dual-stack-dg');
+  await setv('fr2rel-dg-amt', 120);
+  const TT0 = await page.evaluate(() => ({ blocked: calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.why) }));
+  ok('Digital 在上、Digital 跟 RF 重疊 120（蓋到天線陣列）→ 擋計算「Digital 板蓋到天線禁置區」', TT0.blocked && TT0.bad.some(w => /Digital 在上：Digital 板蓋到天線禁置區/.test(w)), TT0);
+  await setv('fr2rel-dg-amt', 25);
+  const TT1 = await page.evaluate(() => { const R = calcResults, l = R.fr2 && R.fr2.lay; return { blocked: R.blocked, bad: (R.badGlobals || []).map(b => b.key + '｜' + b.why), top: l && l.top, ys: l && l.ys, conn: l && l.conn && [l.conn.y0, l.conn.y1], b2b: _num(G.fr2_b2b),
+    note: document.getElementById('fr2-arch-note').textContent, banner: document.getElementById('band-banner').textContent, rr: rruDesignResult(G, components), res: window.__res() }; });
+  ok('重疊改回 25 → 算得出來；架構說明「上 → 下：前蓋 → Digital＋PWR → RF → 後殼」、說明橫幅寫 Digital 板疊在 RF 板上面', !TT1.blocked && TT1.note === '上 → 下：前蓋 → Digital＋PWR → RF → 後殼' && /Digital 板疊在 RF 板上面/.test(TT1.banner), TT1);
+  ok('Digital 在上：Digital 板背面在 RF 天線面往上連接器高度（前腔裡）、連接器從天線面到 Digital 背面', TT1.top === 'dg' && TT1.ys && TT1.ys.dg[0] === TT1.b2b && TT1.conn && TT1.conn[0] === 0 && TT1.conn[1] === TT1.b2b, TT1);
+  ok('Digital 在上：rru_result.stack_top＝dg、視覺化報告副標寫「疊板（Digital 在上）」', TT1.rr.stack_top === 'dg' && /疊板（Digital 在上）/.test(TT1.res), { st: TT1.rr.stack_top });
+  await setv('fr2_arch', 'dual-stack');
+  await page.evaluate(async () => { await cloudLoadOne('F2'); switchTab(0); });
+  // 塑膠天線罩延伸（X 左右、Y 上下）
+  const radSt = () => page.evaluate(() => { const R = calcResults, l = R.fr2.lay; return { A_win: l.A_win, A_rad: l.A_rad, radome: l.radome, win: l.win, ext: l.radExt, base: R.fr2.front.base_mm2, L: R.L_hsk, W: R.W_hsk, fFH: R.fr2.front.FH,
+    wRad: R.fr2.weights.radome, skA: l.radSkirtA, skH: l.radSkirtH, read: document.getElementById('fr2-rad-read').textContent, warn: R.fr2.warn, rr: rruDesignResult(G, components), dens: _num(G.fr2_rad_density), t: _num(G.fr2_rad_t) }; });
+  const RT0 = await radSt();
+  await page.evaluate(() => { SB_TAB.ant = 'rad'; sbTabsApply(); });
+  const tabVis = await page.evaluate(() => ({ ext: window.__visT('fr2_rad_ext_y') && window.__visT('fr2_rad_ext_x'), pitchHidden: document.getElementById('fr2_scan_az').closest('.sb-tabpane').hidden,
+    labs: ['fr2_rad_ext_y', 'fr2_rad_ext_x'].map(id => document.getElementById(id).previousElementSibling.textContent) }));
+  ok('「天線罩」分頁：上下延伸 Y、左右延伸 X 兩格；天線那一頁藏起來', tabVis.ext && tabVis.pitchHidden && tabVis.labs.join() === '上下延伸 Y (mm),左右延伸 X (mm)', tabVis);
+  ok('沒有延伸：罩＝塑膠窗、讀值寫「（＝塑膠窗）」', RT0.radome === null && RT0.A_rad === RT0.A_win && /＝塑膠窗/.test(RT0.read), RT0.read);
+  await setv('fr2_rad_ext_y', 12); await setv('fr2_rad_ext_x', 10);
+  const RT1 = await radSt();
+  ok('延伸 Y 12、X 10：罩＝塑膠窗外框上下各 +12、左右各 +10；前蓋散熱底面＝L×W − 罩；前蓋鰭片變高', RT1.radome && near(RT1.radome.x1 - RT1.radome.x0, Math.min(RT1.L, RT1.win.x1 - RT1.win.x0 + 24), 1e-6) &&
+     near(RT1.radome.z1 - RT1.radome.z0, Math.min(RT1.W, RT1.win.z1 - RT1.win.z0 + 20), 1e-6) && near(RT1.base, RT1.L * RT1.W - RT1.A_rad) && RT1.A_rad > RT0.A_rad && RT1.fFH > RT0.fFH, RT1);
+  ok('讀值寫罩的大小（X × Y）＝塑膠窗＋延伸、離天線比前蓋外表面低 → 提醒會碰到前蓋', /\(X\) × .* \(Y\) mm＝塑膠窗 .*＋延伸/.test(RT1.read) && /會碰到前蓋/.test(RT1.read) && RT1.warn.some(w => /天線罩離天線/.test(w)), RT1.read);
+  await setv('fr2_rad_gap', 24);
+  const RT2 = await radSt();
+  ok('離天線 24：四面裙邊落到前蓋外表面（裙邊高 ＝ 24 ＋ 罩厚 − 前蓋外表面）、天線罩重量算進裙邊；不再提醒', RT2.skH > 0 && RT2.skA > 0 && near(RT2.wRad, (RT2.A_rad + RT2.skA) * RT2.t * RT2.dens / 1e6, 1e-6) && !RT2.warn.some(w => /天線罩離天線/.test(w)), RT2);
+  ok('rru_result.radome_mm：罩的長寬、面積、延伸', RT2.rr.radome_mm && RT2.rr.radome_mm.ext_x === 10 && RT2.rr.radome_mm.ext_y === 12 && near(RT2.rr.radome_mm.area, RT2.A_rad, 1e-3), RT2.rr.radome_mm);
+  const RT3 = await page.evaluate(async () => { window.__writes = []; await cloudSaveProject(); const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2').pop();
+    await cloudLoadOne('F1'); await cloudLoadOne('F2'); return { gp: w && [w.f.global_params.fr2_rad_ext_x, w.f.global_params.fr2_rad_ext_y], now: [G.fr2_rad_ext_x, G.fr2_rad_ext_y], A: calcResults.fr2.lay.A_rad, dirty: projectIsDirty() }; });
+  ok('存檔寫 fr2_rad_ext_x／y；重開照樣、不是未存修改', RT3.gp.join() === '10,12' && RT3.now.join() === '10,12' && near(RT3.A, RT2.A_rad) && !RT3.dirty, RT3);
+  await setv('fr2_rad_ext_y', 0); await setv('fr2_rad_ext_x', 0); await setv('fr2_rad_gap', 6);
+  // 天線欄位的示意圖（陣列跟著 BF IC 時才有）、分頁標題 tooltip、窄側欄也不截斷
+  await page.evaluate(async () => { await cloudLoadOne('ANT'); SB_TAB.ant = 'ant'; sbTabsApply(); });
+  const TT2 = await page.evaluate(() => { const fig = document.getElementById('fr2-ant-fig');
+    return { svg: !!(fig && fig.querySelector('svg')) && fig.getClientRects().length > 0, txt: fig && fig.querySelector('svg') ? fig.querySelector('svg').textContent : 'x', lg: fig ? fig.textContent : '',
+      tips: [...document.querySelectorAll('#fr2-section .sb-tabs [role=tab]')].map(b => b.title), cut: [...document.querySelectorAll('#fr2-section .sb-tabs [role=tab]')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent) }; });
+  ok('天線分頁：單元間距／dummy／板邊有一張示意圖（SVG 不放文字，圖例是 HTML）', TT2.svg && !TT2.txt.trim() && /單元間距/.test(TT2.lg) && /dummy/.test(TT2.lg) && /板邊/.test(TT2.lg), TT2);
+  ok('分頁標題都有 tooltip（完整名稱）、預設寬度下不截斷', TT2.tips.every(t => t && t.length > 1) && !TT2.cut.length, TT2);
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有 JS 錯誤', !errors.length, errors);

@@ -484,7 +484,7 @@ const F3D_HTML = `
           <button class="tbtn" data-solo="dg" aria-pressed="false" title="顯示 Digital 板（含元件、板對板連接器）；可複選，再按一次取消">Digital</button>
           <button class="tbtn" data-solo="rf" aria-pressed="false" title="顯示 RF 板（含 BF IC、天線單元）；可複選，再按一次取消">RF</button>
           <button class="tbtn" data-solo="pw" aria-pressed="false" title="顯示 PWR 板（含元件）；可複選，再按一次取消">PWR</button>
-          <button class="tbtn" data-solo="rear" aria-pressed="false" title="顯示後殼（含鰭片、熱管、凸台、BF IC 分隔牆）；可複選，再按一次取消">後殼</button>
+          <button class="tbtn" data-solo="rear" aria-pressed="false" title="顯示後殼（含鰭片、凸台、BF IC 分隔牆）；可複選，再按一次取消">後殼</button>
           <button class="tbtn" id="f3d-t-pflip" aria-pressed="false" title="把畫面上顯示的部件沿長邊方向的中心軸翻轉 180°（組裝／爆炸：整組一起翻、相對位置不變；拆機攤開：各自原地翻面）；再按一次翻回">⇅ 翻轉</button>
         </div>
         <div class="tgrp" aria-label="顯示"><span class="cap">顯示</span>
@@ -539,7 +539,7 @@ const F3D_HTML = `
         </div>
       </div>
       <div class="legend" id="f3d-legend" hidden>
-        <h3 title="後殼、前蓋、鰭片、元件（Tc）＝工具的計算：兩面散熱器各自均溫（熱管、前蓋），基板溫度沿長度方向依 Slope 上升（與「元件相對高度」同一條公式），鰭片沿高度依 1D 鰭片方程式（cosh）遞減。RF／Digital／PWR 板＝估計（見「假設」）。">溫度 °C <span id="f3d-lg-scope" style="font-weight:500;color:var(--ink3)">· 整機</span><button type="button" class="hlp" data-hfor="f3d-lg-help" aria-label="說明：整機熱分佈怎麼來的" aria-expanded="false">i</button><button type="button" class="lg-fold" id="f3d-lg-fold" aria-expanded="true" aria-label="收合圖例（只留色條）" title="收合圖例（只留色條）">▾</button></h3>
+        <h3 title="後殼、前蓋、鰭片、元件（Tc）＝工具的計算：兩面散熱器各自均溫，基板溫度沿長度方向依 Slope 上升（與「元件相對高度」同一條公式），鰭片沿高度依 1D 鰭片方程式（cosh）遞減。RF／Digital／PWR 板＝估計（見「假設」）。">溫度 °C <span id="f3d-lg-scope" style="font-weight:500;color:var(--ink3)">· 整機</span><button type="button" class="hlp" data-hfor="f3d-lg-help" aria-label="說明：整機熱分佈怎麼來的" aria-expanded="false">i</button><button type="button" class="lg-fold" id="f3d-lg-fold" aria-expanded="true" aria-label="收合圖例（只留色條）" title="收合圖例（只留色條）">▾</button></h3>
         <div class="lg-ctl"><div class="seg lg-seg" role="group" aria-label="色階"><button type="button" data-cmap="spec" aria-pressed="true" title="色階：藍→青→綠→黃→紅，跟 FloTHERM 預設的色階一樣">Spectrum</button><button type="button" data-cmap="heat" aria-pressed="false" title="色階：暗→亮（亮度單調遞增），灰階列印、色盲也讀得出高低">熱影像</button></div><div class="seg lg-seg" role="group" aria-label="元件顏色"><button type="button" data-ccol="temp" aria-pressed="true" title="元件本體＝工具算的 Tc（外殼溫度），跟後殼、前蓋、板子同一個色階">元件 Tc</button><button type="button" data-ccol="lv" aria-pressed="false" title="元件本體＝裕度分級（超溫／偏緊／留意／充裕）">裕度分級</button></div></div>
         <div class="lg-grid"><span></span><div class="lg-bar" id="f3d-lg-bar"></div><span></span><span></span><div class="lg-ticks" id="f3d-lg-ticks"></div><span></span><div class="lg-rows" id="f3d-lg-kv"></div></div>
         <div class="lg-lv" id="f3d-lg-lv" hidden></div>
@@ -585,12 +585,12 @@ const F3D_HTML = `
       </section>
       <section class="card" id="f3d-pn-stk" role="tabpanel" aria-labelledby="f3d-tab-stk" hidden>
         <h2>疊板與排列<button type="button" class="hlp" data-hfor="f3d-stk-help" aria-label="說明：疊板與排列" aria-expanded="false">i</button></h2>
-        <div class="hlpc" id="f3d-stk-help"><p><b>疊的上下順序是固定的</b>（使用者的實際疊構）：塑膠天線罩 → 前蓋＝上蓋 → 前腔 → RF 板（天線面朝上）→ 板對板 → Digital 板＋PWR 板（同一水平）→ 後腔 → 後殼基板（熱管）→ 後殼鰭片＝下方 heatsink。</p><p><b>Digital 板在 RF 板底下</b>（離 RF 板背面「連接器高度」），兩片靠<b>板對板連接器</b>接起來：連接器在兩片<b>重疊的那一條 RF 板邊</b>、RF 板的中線上，夾在 RF 背面與 Digital 正面之間。<b>PWR 板</b>跟 Digital 同一水平。</p><p><b>每片板子的熱往哪一面</b>在參數控制台「熱往哪一面」設定（預設 RF → 後殼、Digital＋PWR → 前蓋）；個別元件在元件設定的「走哪一面」改。哪一面有熱進來，那一面才長鰭片。</p><p>平面上每片板子的<b>位置</b>＝它的左下角離 RF 板左下角往上、往右幾 mm（從天線面看、I/O 端朝下；負＝往下／往左），什麼擺法都填得出來；「快速擺法」（往哪一邊伸出＋重疊＋對齊）可以幫忙算出這幾個值。參數控制台那一段底下有即時的平面排列小圖，也可以直接拖。</p></div>
+        <div class="hlpc" id="f3d-stk-help"><p><b>疊的上下順序</b>照參數控制台的整機架構：疊板・RF 在上＝塑膠天線罩 → 前蓋＝上蓋 → 前腔 → RF 板（天線面朝上）→ 板對板 → Digital 板＋PWR 板（同一水平）→ 後腔 → 後殼；疊板・Digital 在上＝Digital＋PWR 在 RF 天線面前面的前腔裡（離天線面「連接器高度」，不可以蓋到天線）；平對接＝同一層並排。</p><p>兩片靠<b>板對板連接器</b>接起來：連接器在兩片<b>重疊的那一條 RF 板邊</b>、RF 板的中線上。<b>PWR 板</b>跟 Digital 同一水平。</p><p><b>每片板子的熱往哪一面</b>在參數控制台「熱往哪一面」設定（預設 RF → 後殼、Digital＋PWR → 前蓋）；個別元件在元件設定的「走哪一面」改。哪一面有熱進來，那一面才長鰭片。</p><p>平面上每片板子的<b>位置</b>＝它的左下角離 RF 板左下角往上、往右幾 mm（從天線面看、I/O 端朝下；負＝往下／往左），什麼擺法都填得出來（參數控制台「Digital」「PWR」分頁）；參數控制台有即時的平面排列小圖。</p></div>
         <div id="f3d-stk"></div>
       </section>
       <section class="card" id="f3d-pn-fin" role="tabpanel" aria-labelledby="f3d-tab-fin" hidden>
-        <h2>鰭片 · 熱管<button type="button" class="hlp" data-hfor="f3d-fin-help" aria-label="說明：Air gap、Fin pitch 與窗旁斜切" aria-expanded="false">i</button></h2>
-        <div class="hlpc" id="f3d-fin-help"><p><b>Air gap</b>＝相鄰兩片之間的空氣間隙（參數控制台的「鰭片 Air Gap」）；<b>Fin pitch</b>＝兩片的中心距＝鰭尖厚度＋air gap。兩面散熱器的片數、高度、厚度都是工具的計算（computeAllFr2）。</p><p><b>前蓋鰭片</b>在塑膠窗旁照天線的掃描角（＋餘裕）斜切：每一片沿長度每 1 mm 取樣，高度上限跟計算同一支（Fr2Calc.capAt）；塑膠窗裡沒有鰭片。Die-casting 的前蓋鰭片畫成平均厚度。</p><p><b>熱管</b>沿寬度橫跨、埋在後殼基板（位置是示意）：計算把後殼當均溫，熱管本身的熱阻沒算。</p></div>
+        <h2>鰭片 · 圓角<button type="button" class="hlp" data-hfor="f3d-fin-help" aria-label="說明：Air gap、Fin pitch 與窗旁斜切" aria-expanded="false">i</button></h2>
+        <div class="hlpc" id="f3d-fin-help"><p><b>Air gap</b>＝相鄰兩片之間的空氣間隙（參數控制台的「鰭片 Air Gap」）；<b>Fin pitch</b>＝兩片的中心距＝鰭尖厚度＋air gap。兩面散熱器的片數、高度、厚度都是工具的計算（computeAllFr2）。</p><p><b>前蓋鰭片</b>在塑膠窗旁照天線的掃描角（＋餘裕）斜切：每一片沿長度每 1 mm 取樣，高度上限跟計算同一支（Fr2Calc.capAt）；塑膠窗裡沒有鰭片。Die-casting 的前蓋鰭片畫成平均厚度。</p><p><b>圓角</b>（鰭片兩端、天線罩四角、外殼四角）只改 3D 的外形，<b>不算進散熱面積</b>（計算照沒有圓角的鰭片）；跟著專案存（按「儲存專案」）。</p></div>
         <div id="f3d-fin"></div>
       </section>
       <section class="card" id="f3d-pn-therm" role="tabpanel" aria-labelledby="f3d-tab-therm" hidden>
@@ -889,9 +889,11 @@ function sinkBoards(k) { return LAY ? ['rf', 'dg', 'pw'].filter(x => LAY.boards[
 /* 擺法（使用者定義 2026-12）：疊板／平對接、PWR 分板／跟 Digital 合板（合板＝沒有 PWR 板：LAY.boards.pw＝null、PWR 部件是空的） */
 const hasPw = () => !!(LAY && LAY.boards.pw);
 const isFlat = () => !!(P && P.lay && P.lay.stack === 'flat');
+const dgTop = () => !!(P && P.lay && P.lay.top === 'dg');           // 疊板・Digital 在上（Digital／PWR 在 RF 天線面前面的前腔裡）
+const orderTxt = () => isFlat() ? 'RF ↔ Digital 同一層' : dgTop() ? '前蓋 → Digital' + (hasPw() ? '＋PWR' : '') + ' → RF → 後殼' : '前蓋 → RF → Digital' + (hasPw() ? '＋PWR' : '') + ' → 後殼';
 const isSingle = () => !!(P && P.lay && P.lay.cool === 'single');            // 單面散熱：熱全部往後殼、前蓋不散熱
 const plasticFront = () => !!(P && P.lay && P.lay.frontMat === 'plastic');  // 單面散熱＋整片塑膠天線罩：沒有金屬前蓋
-const dgWhere = () => isFlat() ? '跟 RF 同一層（平對接）' : 'RF 板底下（板對板）';
+const dgWhere = () => isFlat() ? '跟 RF 同一層（平對接）' : dgTop() ? 'RF 天線面前面（板對板）' : 'RF 板底下（板對板）';
 function sinkWho(k) {
   const b = sinkBoards(k), n = LAY ? new Set(LAY.inst.filter(o => o.ovr && o.sink === k).map(o => o.row.key)).size : 0;
   return (b.length ? b.join('＋') + ' 板' + (hasPw() || !b.includes('Digital') ? '' : '（含 PWR）') : '沒有板子') + (n ? '＋改走這一面的 ' + n + ' 種元件' : '');
@@ -1165,7 +1167,7 @@ function tfMatOf(o, l) {
 /* 說明（圖例 i、假設 ⑥ 共用）：怎麼估、用了哪些值、哪裡偏保守 */
 function tfHelpHtml() {
   const F = TFLD, B = LAY ? LAY.boards : null;
-  return '<p><b>後殼、前蓋、鰭片、元件</b>＝工具的計算（1D 熱阻鏈；兩面散熱器各自均溫（後殼靠熱管），基板溫度沿長度依 Slope 上升，鰭片依 1D 鰭片方程式遞減；元件本體：工具算的 <b>Tc</b> 是貼著導熱路徑那一面（散熱面），另一面沒有熱流出去 → 接近 Tj（估，上限），中間線性內插；<b>TIM</b>：貼凸台那一面＝基板溫度、貼元件那一面＝＋單顆功耗 × R_TIM）。</p>' +
+  return '<p><b>後殼、前蓋、鰭片、元件</b>＝工具的計算（1D 熱阻鏈；兩面散熱器各自均溫（），基板溫度沿長度依 Slope 上升，鰭片依 1D 鰭片方程式遞減；元件本體：工具算的 <b>Tc</b> 是貼著導熱路徑那一面（散熱面），另一面沒有熱流出去 → 接近 Tj（估，上限），中間線性內插；<b>TIM</b>：貼凸台那一面＝基板溫度、貼元件那一面＝＋單顆功耗 × R_TIM）。</p>' +
     '<p><b>RF／Digital／PWR 板</b>不在那條熱阻鏈上 → 以工具算好的溫度當邊界，做平面熱傳導的估計（只用來上色，不改任何計算結果）：</p>' +
     '<p>• 發熱元件本體底下的板子＝工具算的 <b>Tc</b>（Thermal Via／Copper Coin）；朝散熱器散熱的元件（IC top 等）取 <b>(Tc＋Tj)/2</b>。</p>' +
     '<p>• 板子平面 k ' + TFP.kPcb + ' W/m·K × 板厚（RF ' + (B ? f2(B.rf.t) : '—') + '、Digital ' + (B ? f2(B.dg.t) : '—') + '、PWR ' + (B && B.pw ? f2(B.pw.t) : '（合板）') + ' mm）；' +
@@ -1350,12 +1352,7 @@ function layout() {
   // 板對板連接器（RF ↔ Digital）：Fr2Calc 算好的位置 —— 疊板＝重疊的那一條 RF 板邊、平對接＝跨在兩片之間；都在 RF 板的中線上（使用者定義 2026-12）
   const ov = lay.stack === 'flat' ? null : window.Fr2Calc.inter(lay.rf, lay.dg);   // 平對接：兩片不重疊、熱不互通
   const conn = lay.conn && lay.b2b > 0 && isFinite(lay.conn.y0) ? Object.assign({}, lay.conn) : null;   // y0／y1＝Fr2Calc 算好的（疊板：RF 背面 → Digital 正面；平對接：對齊的那一面往外凸）
-  // 熱管：埋在後殼基板中間、沿寬度橫跨；有 BF IC → 平均放在陣列的長度範圍裡（位置是示意）
-  const wall = Math.min(g.wall || 3, L / 2, W / 2), pipes = [], hp = d.hp || {}, n = Math.max(0, Math.floor(hp.n || 0));
-  if (n > 0) {
-    const xa = pl ? lay.arr.x0 : lay.rf.x0, xb = pl ? lay.arr.x1 : lay.rf.x1, dia = Math.min(6, st.tBase * 0.9), flat = Math.min(dia * 0.6, st.tBase * 0.7);
-    for (let i = 0; i < n; i++) pipes.push({ x: xa + (i + 0.5) * (xb - xa) / n, len: W - 2 * wall - 10, yc: (yBase0 + yCavR) / 2, dia, flat });
-  }
+  const wall = Math.min(g.wall || 3, L / 2, W / 2), pipes = [];   // 熱管不參與計算 → 不畫（使用者 2026-12）
   // BF IC 分隔牆：長在 BF IC 走的那一面（後殼才有：前蓋在陣列那裡是塑膠窗）
   const bfo = inst.find(o => o.bf), wallOn = !!(pl && pl.wallRect && (!bfo || bfo.sink === 'rear'));
   LAY = { yRF0, yCavR, yBase0, yFC, yFC1, sinkIn, boards, inst, pl, wall, b2bRect: ov, conn, pipes, clamped, overlaps, tall, cross, scan, src,
@@ -1410,8 +1407,45 @@ function ptsShape(pts, asPath) {
 /* 沿封閉曲線的一條帶子（膠條、FIP）：寬 2hw、厚 h，從 y0 往上 */
 let parts = {};                                   // 模型樹的顯示／隱藏：key → [物件]
 function reg(k, ...objs) { (parts[k] = parts[k] || []).push(...objs); }
-const EDGE_R = 6;                                 // 殼體外形的圓角
+const EDGE_R = 6;                                 // 殼體外形的圓角（預設；3D「鰭片」分頁可以改）
+/* 3D 的圓角（mm，layout3d_fr2.r＝{ fin, rad, base }；沒填＝預設）：fin＝鰭片兩端（鰭尖那兩個角）、rad＝天線罩四角、base＝外殼四角。
+   只改 3D 的外形，計算照沒有圓角的鰭片（使用者定義 2026-12：不納入面積減少的計算） */
+const R3D_DEF = { fin: 0, rad: 3, base: EDGE_R };
+function r3d(k) { const r = P && P.r, v = r && r[k]; return typeof v === 'number' && isFinite(v) && v >= 0 ? v : R3D_DEF[k]; }
+function baseR() { const L = P.lay.L, W = P.lay.W; return Math.max(0.5, Math.min(r3d('base'), L / 2 - 0.5, W / 2 - 0.5)); }
 /* 剖面輪廓（x、y 平面）→ Shape：外形一律整理成順時針（ExtrudeGeometry 的側面法線才朝外） */
+/* 鰭片側面輪廓（x＝長度、y＝高度，y 從 0 到 yTip）：兩端鰭尖那兩個角圓角 r（四分之一圓） */
+function finSideRound(a, b, yTip, r) {
+  const sg = yTip < 0 ? -1 : 1, pts = [[a, 0], [b, 0]], N = 8;
+  for (let i = 0; i <= N; i++) { const t = (i / N) * Math.PI / 2; pts.push([b - r + r * Math.cos(t), yTip - sg * r + sg * r * Math.sin(t)]); }
+  for (let i = 0; i <= N; i++) { const t = Math.PI / 2 + (i / N) * Math.PI / 2; pts.push([a + r + r * Math.cos(t), yTip - sg * r + sg * r * Math.sin(t)]); }
+  return pts;
+}
+/* 前蓋鰭片的一段取樣點 [[x, h]…]：兩端的鰭尖角圓角 r（照端點的高度削掉，不超過原本的高度） */
+function roundRun(run, r) {
+  if (!(r > 0.05) || run.length < 2) return run;
+  const x0 = run[0][0], x1 = run[run.length - 1][0], rr0 = Math.min(r, run[0][1], (x1 - x0) / 2), rr1 = Math.min(r, run[run.length - 1][1], (x1 - x0) / 2);
+  const cap = (x, h) => {
+    let y = h;
+    if (rr0 > 0.05 && x - x0 < rr0) { const h0 = run[0][1], u = rr0 - (x - x0); y = Math.min(y, h0 - rr0 + Math.sqrt(Math.max(0, rr0 * rr0 - u * u))); }
+    if (rr1 > 0.05 && x1 - x < rr1) { const h1 = run[run.length - 1][1], u = rr1 - (x1 - x); y = Math.min(y, h1 - rr1 + Math.sqrt(Math.max(0, rr1 * rr1 - u * u))); }
+    return y;
+  };
+  const xs = new Set(run.map(q => q[0])), N = 8;
+  for (let i = 1; i < N; i++) { if (rr0 > 0.05) xs.add(x0 + rr0 * (1 - Math.cos(i / N * Math.PI / 2))); if (rr1 > 0.05) xs.add(x1 - rr1 * (1 - Math.cos(i / N * Math.PI / 2))); }
+  const hAt = x => { for (let i = 1; i < run.length; i++) if (x <= run[i][0]) { const p = run[i - 1], q = run[i], t = q[0] > p[0] ? (x - p[0]) / (q[0] - p[0]) : 0; return p[1] + (q[1] - p[1]) * t; } return run[run.length - 1][1]; };
+  const out = [];   // 去掉太近的點（幾乎重疊的點會讓擠出件出現面積 0 的三角形 → 法線 NaN、畫出黑點）
+  [...xs].sort((a, b) => a - b).forEach(x => { if (out.length && x - out[out.length - 1][0] < 0.05) return; out.push([x, Math.max(0.01, cap(x, hAt(x)))]); });
+  if (out[out.length - 1][0] < x1) out[out.length - 1][0] = x1;
+  // 拿掉共線的點：三角化（earcut）遇到圓角旁一長串共線的點會切出面積幾乎 0 的細長三角形，鰭尖上看起來是一顆顆黑點
+  const keep = [out[0]];
+  for (let i = 1; i < out.length - 1; i++) {
+    const a = keep[keep.length - 1], b = out[i], c = out[i + 1], t = c[0] > a[0] ? (b[0] - a[0]) / (c[0] - a[0]) : 0;
+    if (Math.abs(a[1] + (c[1] - a[1]) * t - b[1]) > 0.005) keep.push(b);
+  }
+  if (out.length > 1) keep.push(out[out.length - 1]);
+  return keep;
+}
 function shapeXY(pts) { let a = 0; pts.forEach((p, i) => { const q = pts[(i + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; });
   if (a > 0) pts = pts.slice().reverse(); const s = new THREE.Shape(); pts.forEach(([x, y], i) => i ? s.lineTo(x, y) : s.moveTo(x, y)); return s; }
 /* 板面貼圖：每一片不同的防焊顏色＋元件外框＋名稱，並寫出「這一面是哪一面、朝哪裡」（使用者回報看不出誰在上誰在下）。
@@ -1558,10 +1592,11 @@ function paintFin(geo, k, sOf) { const pos = geo.attributes.position, tv = new F
 function buildRear() {
   const grp = new THREE.Group(); grp.name = 'rear';
   const L = P.lay.L, W = P.lay.W, w = LAY.wall, { yBase0, yCavR, yFC } = LAY;
-  const base = mesh(paintX(regroup(slab([0, 0, L, W, EDGE_R], [], yBase0, yCavR - yBase0, 0.8), (x, y, z, ny) => ny > 0.9 ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw], 'shell');
+  const bR = baseR();
+  const base = mesh(paintX(regroup(slab([0, 0, L, W, bR], [], yBase0, yCavR - yBase0, 0.8), (x, y, z, ny) => ny > 0.9 ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw], 'shell');
   base.userData.therm = 'x'; base.userData.sec = 'alR'; base.userData.what = 'rbase'; grp.add(base); reg('rear', base);
   const inIn = (x, z) => x > w - 0.3 && x < L - w + 0.3 && z > w - 0.3 && z < W - w + 0.3;
-  const fr = mesh(paintX(regroup(slab([0, 0, L, W, EDGE_R], [[w, w, L - w, W - w, Math.max(0.5, EDGE_R - w)]], yCavR, yFC - yCavR, 0.6),
+  const fr = mesh(paintX(regroup(slab([0, 0, L, W, bR], [[w, w, L - w, W - w, Math.max(0.5, bR - w)]], yCavR, yFC - yCavR, 0.6),
     (x, y, z, ny) => Math.abs(ny) > 0.9 ? 2 : inIn(x, z) ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw, MAT.alMach], 'shell');
   fr.userData.therm = 'x'; fr.userData.sec = 'alR'; fr.userData.what = 'frame'; grp.add(fr); reg('rear', fr);
   const R = P.rear, tTip = R.fin_t, gap = R.gap;
@@ -1571,8 +1606,14 @@ function buildRear() {
     // 禁長區域（I/O 處、手把、對鎖結構；計算也扣掉）：座標是從後殼鰭片那一面（背面）看 → 左右跟模型的 z 相反
     const koR = (R.ko && R.ko.length ? window.Fr2Calc.koRects(R.ko, L, W) : []).map(q => ({ x0: q.x0, x1: q.x1, z0: W - q.z1, z1: W - q.z0 }));
     const segs = zs.map(z => koR.length ? window.Fr2Calc.koKeep(koR, 0, L, z) : [[0, L]]);
-    const finGeo = (a, b) => { const g = new THREE.ExtrudeGeometry(shapeXY([[-tRoot / 2, 0], [tRoot / 2, 0], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: b - a, bevelEnabled: false });
-      g.rotateY(Math.PI / 2); if (a) g.translate(a, 0, 0); return paintFin(g, 'rear', y => -y); };
+    const fR = r3d('fin');
+    const finGeo = (a, b) => {
+      const r = Math.min(fR, R.FH - 0.01, (b - a) / 2 - 0.01);
+      if (!(r > 0.05)) { const g = new THREE.ExtrudeGeometry(shapeXY([[-tRoot / 2, 0], [tRoot / 2, 0], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: b - a, bevelEnabled: false });
+        g.rotateY(Math.PI / 2); if (a) g.translate(a, 0, 0); return paintFin(g, 'rear', y => -y); }
+      const tAvg = (tRoot + tTip) / 2, g = new THREE.ExtrudeGeometry(shapeXY(finSideRound(a, b, -R.FH, r)), { depth: tAvg, bevelEnabled: false, curveSegments: 8 });
+      g.translate(0, 0, -tAvg / 2); return paintFin(g, 'rear', y => -y);
+    };
     const whole = sg => sg.length === 1 && sg[0][0] <= 0 && sg[0][1] >= L;
     const plain = zs.filter((z, i) => whole(segs[i]));
     if (plain.length) {
@@ -1594,10 +1635,6 @@ function buildRear() {
     geo.translate((q.x0 + q.x1) / 2, (yCavR + LAY.yRF0 - 0.3) / 2, (q.z0 + q.z1) / 2);
     const m = mesh(paintX(geo, 'rear'), MAT.alRaw, 'ped'); m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = 'wallbf'; grp.add(m); reg('wallbf', m);
   }
-  LAY.pipes.forEach((q, i) => {
-    const g = new THREE.CylinderGeometry(q.dia / 2, q.dia / 2, q.len, 20, 1); g.rotateX(Math.PI / 2); g.scale(1, q.flat / q.dia, 1); g.translate(q.x, q.yc, W / 2);
-    const m = mesh(paintX(g, 'rear'), MAT.copper, 'hp'); m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = 'hp'; m.userData.hp = i; grp.add(m); reg('hp', m);
-  });
   LAY.inst.filter(o => o.sink === 'rear').forEach(o => { const p = pedMesh(o), t = timMesh(o); if (p) { grp.add(p); reg('ped', p); } if (t) { grp.add(t); reg('ped', t); } });
   return grp;
 }
@@ -1649,7 +1686,7 @@ function buildFront() {
   // 塑膠窗＝天線禁置區＋掃描範圍（使用者的步驟 1–3），可能是十字形 → 開口用合起來的輪廓（一塊＝圓角矩形）
   const wl = win && P.lay.wins && P.lay.wins.length > 1 ? window.Fr2Calc.unionLoop(P.lay.wins) : null, hole = win ? (wl || [win.x0, win.z0, win.x1, win.z1, 3]) : null;
   if (!plasticFront()) {                            // 整片塑膠罩（單面散熱）：沒有金屬前蓋，只有下面的天線罩
-    const plate = mesh(paintX(regroup(slab([0, 0, L, W, EDGE_R], hole ? [hole] : [], yFC, fcT, 0.8), (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
+    const plate = mesh(paintX(regroup(slab([0, 0, L, W, baseR()], hole ? [hole] : [], yFC, fcT, 0.8), (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
     plate.userData.therm = 'x'; plate.userData.sec = 'alF'; plate.userData.what = 'fplate'; grp.add(plate); reg('front', plate);
   }
   const Fq = P.front, tTip = Fq.fin_t, gap = Fq.gap, st = { fins: 0, cham: 0, inWin: 0, ko: 0, samples: 0 };
@@ -1663,6 +1700,7 @@ function buildFront() {
       let run = null;
       const flush = () => {
         if (run && run.length >= 2) {
+          run = roundRun(run, r3d('fin'));
           const g = new THREE.ExtrudeGeometry(shapeXY([[run[0][0], 0]].concat(run).concat([[run[run.length - 1][0], 0]])), { depth: tF, bevelEnabled: false });
           g.translate(0, yFC1, z - tF / 2); geos.push(g);
         }
@@ -1684,10 +1722,17 @@ function buildFront() {
   }
   LAY.front = st;
   LAY.inst.filter(o => o.sink === 'front').forEach(o => { const p = pedMesh(o), t = timMesh(o); if (p) { grp.add(p); reg('ped', p); } if (t) { grp.add(t); reg('ped', t); } });
-  if (win) {                                          // 塑膠天線罩：內面離天線面 rad_gap、厚 rad_t，蓋住整個塑膠窗；比前蓋外表面低 → 一圈裙邊接到前蓋
-    const yR0 = P.lay.radGap, yR1 = yR0 + P.lay.radT;
-    const rp = mesh(slab(wl || [win.x0, win.z0, win.x1, win.z1, plasticFront() ? EDGE_R : 3], [], yR0, P.lay.radT, 0.4), MAT.radome, 'radome'); rp.userData.sec = 'rad'; rp.userData.what = 'radome'; grp.add(rp); reg('radome', rp);
-    if (yR1 < yFC1 - 0.1 && !wl) {                   // 裙邊（十字形的窗不畫裙邊）
+  if (win) {
+    // 塑膠天線罩（使用者定義 2026-12）：罩頂內面離天線面 rad_gap、厚 rad_t；範圍＝塑膠窗外框＋延伸（上下／左右各，工具的 lay.radome；
+    // 沒有延伸＝塑膠窗）。罩頂比前蓋外表面高 → 四面裙邊往下落到前蓋外表面（跟天線有固定距離，靠裙邊撐在前蓋上）；四角圓角＝3D「鰭片」分頁的天線罩 R
+    const yR0 = P.lay.radGap, yR1 = yR0 + P.lay.radT, t = P.lay.radT;
+    const q = P.lay.radome || (wl ? null : win), cR = q ? Math.max(0.3, Math.min(r3d('rad'), (q.x1 - q.x0) / 2 - 0.3, (q.z1 - q.z0) / 2 - 0.3)) : 0;
+    const top = plasticFront() ? [win.x0, win.z0, win.x1, win.z1, baseR()] : q ? [q.x0, q.z0, q.x1, q.z1, cR] : wl;
+    const rp = mesh(slab(top, [], yR0, t, 0.4), MAT.radome, 'radome'); rp.userData.sec = 'rad'; rp.userData.what = 'radome'; grp.add(rp); reg('radome', rp);
+    if (!plasticFront() && q && yR0 > yFC1 + 0.1 && (q.x1 - q.x0) > 2 * t + 1 && (q.z1 - q.z0) > 2 * t + 1) {   // 四面裙邊：前蓋外表面 → 罩頂（十字形的窗、沒有延伸時不畫）
+      const m = mesh(slab([q.x0, q.z0, q.x1, q.z1, cR], [[q.x0 + t, q.z0 + t, q.x1 - t, q.z1 - t, Math.max(0.2, cR - t)]], yFC1, yR0 - yFC1, 0.2), MAT.radome, 'radome');
+      m.userData.sec = 'rad'; m.userData.what = 'radome'; grp.add(m); reg('radome', m);
+    } else if (!plasticFront() && !P.lay.radome && yR1 < yFC1 - 0.1 && !wl) {   // 罩比前蓋外表面低（嵌在窗裡）：一圈裙邊往上接到前蓋
       const sk = 1.5, m = mesh(slab([win.x0, win.z0, win.x1, win.z1, 3], [[win.x0 + sk, win.z0 + sk, win.x1 - sk, win.z1 - sk, 1.5]], yR1, yFC1 - yR1, 0.2), MAT.radome, 'radome');
       m.userData.sec = 'rad'; m.userData.what = 'radome'; grp.add(m); reg('radome', m);
     }
@@ -1739,7 +1784,7 @@ function finDimPlace(st, T0) {
 /* 攤開時：直接在部件上標出「這個尺寸是哪個參数」 */
 function dimsPart(k) {
   const g = new THREE.Group(), st = P.stack, lay = P.lay, L = lay.L, W = lay.W;
-  if (k === 'rear') { tagAt(g, V(L * 0.5, LAY.yCavR + 1, LAY.wall + 14), '後殼基板 ' + st.tBase + '<em>t_base · 熱管埋在裡面</em>'); tagAt(g, V(L * 0.25, LAY.yFC, W - LAY.wall - 8), '後腔 ' + st.cavR + '<em>fr2_cav_r · 外框牆 ' + f1(LAY.wall) + '</em>'); }
+  if (k === 'rear') { tagAt(g, V(L * 0.5, LAY.yCavR + 1, LAY.wall + 14), '後殼基板 ' + st.tBase + '<em>t_base</em>'); tagAt(g, V(L * 0.25, LAY.yFC, W - LAY.wall - 8), '後腔 ' + st.cavR + '<em>fr2_cav_r · 外框牆 ' + f1(LAY.wall) + '</em>'); }
   else if (k === 'front') tagAt(g, V(L * 0.5, LAY.yFC, LAY.wall + 14), plasticFront() ? '塑膠天線罩 ' + f1(lay.radT) + '<em>單面散熱 · 離天線 ' + f1(lay.radGap) + '</em>' : '前蓋 ' + st.fcT + '<em>fr2_fc_t · 前腔 ' + st.cavF + (isSingle() ? ' · 單面散熱：不散熱' : '') + '</em>');
   else { const b = LAY.boards[k]; if (!b) return g; const r = b.r; tagAt(g, V((r.x0 + r.x1) / 2, b.y1 + 1, (r.z0 + r.z1) / 2), PART_NAME[k] + ' ' + f0(r.x1 - r.x0) + '×' + f0(r.z1 - r.z0) + '×' + f2(b.t) + (k === 'dg' ? (isFlat() ? '<em>跟 RF 同一層（平對接）</em>' : '<em>離 RF 板 ' + f1(lay.b2b) + '（板對板）</em>') : k === 'rf' ? '<em>天線面 y＝0</em>' : '<em>跟 Digital 同一水平</em>')); }
   return g;
@@ -1771,9 +1816,9 @@ function titleTxt(k) {
 /* 爆炸、透視的板子標籤：疊在哪一層＋熱往哪一面 */
 function btagTxt(k) {
   if (k === 'front') return plasticFront() ? '塑膠天線罩（上蓋）<small>單面散熱：前面不散熱</small>' : isSingle() ? '前蓋（上蓋）<small>單面散熱：不散熱 · 塑膠窗</small>' : '前蓋（上蓋）<small>＋鰭片、天線罩</small>';
-  if (k === 'rear') return '後殼（下方 heatsink）<small>＋鰭片、熱管</small>';
+  if (k === 'rear') return '後殼（下方 heatsink）<small>＋鰭片</small>';
   if (!LAY.boards[k]) return '';
-  const where = { rf: (isFlat() ? '' : '最上層 · ') + '天線面朝前蓋', dg: dgWhere() + (hasPw() ? '' : ' · 含 PWR'), pw: '跟 Digital 同一水平' }[k];
+  const where = { rf: (isFlat() || dgTop() ? '' : '最上層 · ') + '天線面朝前蓋', dg: dgWhere() + (hasPw() ? '' : ' · 含 PWR'), pw: '跟 Digital 同一水平' }[k];
   return PART_NAME[k] + '<small>' + where + ' · 熱往' + SINK_NAME[LAY.boards[k].sink] + '</small>';
 }
 function rebuild(projKey, keepView) {
@@ -1862,6 +1907,7 @@ function targets0(st) {
   const q0 = new THREE.Quaternion(), qx = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI), L = P.lay.L, W = P.lay.W;
   if (st === 'exp') {
     const E = Math.max(60, 0.3 * Math.max(L, W));
+    if (dgTop()) return { rear: [V(0, -E * 1.1, 0), q0], pw: [V(0, E * 0.6, 0), q0], rf: [V(0, 0, 0), q0], dg: [V(0, E * 0.6, 0), q0], front: [V(0, E * 1.6, 0), q0] };   // Digital 在上：Digital＋PWR 往上
     return { rear: [V(0, -E * 1.5, 0), q0], pw: [V(0, -E * 0.6, 0), q0], rf: [V(0, 0, 0), q0], dg: [V(0, -E * 0.6, 0), q0], front: [V(0, E * 1.1, 0), q0] };
   }
   if (st === 'flat') {
@@ -2461,7 +2507,7 @@ function fillStackup() {
       ['', '連接器高度', f1(lay.b2b), 'fr2_b2b · RF 板背面到 Digital／PWR 板', 'param'],
       ['pcbdg', hasPw() ? 'Digital＋PWR 板（同一水平）' : 'Digital 板（含 PWR）', f2(LAY.boards.dg.t) + (hasPw() && Math.abs(LAY.boards.pw.t - LAY.boards.dg.t) > 0.01 ? '／' + f2(LAY.boards.pw.t) : ''), '板厚', 'param'],
       ['', '後腔（其餘）', f1(st.cavR - lay.b2b - Math.max(LAY.boards.dg.t, hasPw() ? LAY.boards.pw.t : 0)), 'fr2_cav_r ' + st.cavR + ' 扣掉連接器高度、板厚', 'param']]),
-    ['alR', '後殼基板（熱管）', st.tBase, 't_base', 'param'],
+    ['alR', '後殼基板', st.tBase, 't_base', 'param'],
     ['alR', '後殼鰭片', f1(R.FH), '計算結果', 'param']];
   if (state.pflip) rows.reverse();
   $('stackup').innerHTML = '<h3>疊層（上 → 下' + (state.pflip ? '，翻轉中' : '') + '）</h3>' + rows.map(([k, n, v, src, t]) =>
@@ -2953,7 +2999,8 @@ function renderStk() {
   const leg = ['rf', 'dg', 'pw'].filter(k => LAY.boards[k]).map(k => '<span><i style="background:' + BOARD_COL[k] + ';box-shadow:inset 0 0 0 1px ' + BOARD_CSS[k] + '"></i>' + PART_NAME[k] + '</span>').join('') + '<span><i style="background:#d2ad52"></i>天線陣列／塑膠窗</span>';
   const dgN = hasPw() ? 'Digital 板＋PWR 板' : 'Digital 板（含 PWR）';
   let h = (isFlat() ? '<p class="note"><b>平對接</b>：<b>RF 板</b>跟 <b>' + dgN + '</b> 在同一層並排、不重疊（' + (lay.face === 'front' ? '天線面' : '背面') + '對齊，板厚不同時另一面不齊），中間用連接器跨過去；上面是前蓋（上蓋）、下面是後殼（下方 heatsink）。</p>'
-      : '<p class="note"><b>疊板</b>（由上往下）：天線罩 → 前蓋（上蓋）→ <b>RF 板</b> → <b>' + dgN + '</b>' + (hasPw() ? '（同一水平）' : '') + ' → 後殼（下方 heatsink）。Digital 板在 RF 板<b>底下</b>，在重疊的那一條邊用板對板連接器接起來。</p>') +
+      : dgTop() ? '<p class="note"><b>疊板・Digital 在上</b>（由上往下）：天線罩 → 前蓋（上蓋）→ <b>' + dgN + '</b>' + (hasPw() ? '（同一水平）' : '') + ' → <b>RF 板</b> → 後殼（下方 heatsink）。Digital 板在 RF 天線面<b>前面</b>（前腔裡、不可以蓋到天線），在重疊的那一條邊用板對板連接器接起來。</p>'
+      : '<p class="note"><b>疊板・RF 在上</b>（由上往下）：天線罩 → 前蓋（上蓋）→ <b>RF 板</b> → <b>' + dgN + '</b>' + (hasPw() ? '（同一水平）' : '') + ' → 後殼（下方 heatsink）。Digital 板在 RF 板<b>底下</b>，在重疊的那一條邊用板對板連接器接起來。</p>') +
     '<p class="note"><b>熱往哪一面</b>：後殼 ← ' + esc(sinkWho('rear')) + '；前蓋 ← ' + esc(sinkWho('front')) + '（參數控制台「熱往哪一面」；個別元件在元件設定的「走哪一面」改）。</p>';
   if (isSingle()) h += '<p class="note"><b>單面散熱</b>：三片板子的熱全部往後殼（下方 heatsink）；前蓋' + (plasticFront() ? '是整片塑膠天線罩（沒有金屬蓋）' : '是金屬平板＋塑膠窗、不散熱（不長鰭片、沒有凸台）') + '。</p>';
   h += '<div class="stk-h">平面排列 · 從天線面看、I/O 端朝下</div>' + stkPlanSvg() + '<div class="stk-leg">' + leg + '</div>';
@@ -2961,13 +3008,13 @@ function renderStk() {
     (hasPw() ? '<dt title="跟 Digital 同一水平">PWR 板位置</dt><dd>' + esc(posTxt('pw')) + '</dd>' : '<dt>PWR</dt><dd>跟 Digital 合板</dd>') +
     '<dt title="疊板＝RF 板跟 Digital 板重疊的那一條邊；平對接＝跨在兩片之間；都在 RF 板的中線上；高＝連接器高度">板對板連接器</dt><dd>' + esc(connTxt()) + '</dd></dl>';
   h += '<div class="stk-h">疊層剖面 · 前蓋在上、後殼在下（照比例；板子至少畫成看得見的厚度）</div>' + stkSideSvg();
-  h += '<dl class="kv kvw"><dt>連接器高度' + (isFlat() ? '（對齊的那一面往外凸）' : '（RF 背面到 Digital／PWR）') + '</dt><dd>' + f1(lay.b2b) + ' mm</dd><dt>前腔／後腔</dt><dd>' + f1(st.cavF) + '／' + f1(st.cavR) + ' mm</dd>' +
+  h += '<dl class="kv kvw"><dt>連接器高度' + (isFlat() ? '（對齊的那一面往外凸）' : dgTop() ? '（RF 天線面到 Digital／PWR）' : '（RF 背面到 Digital／PWR）') + '</dt><dd>' + f1(lay.b2b) + ' mm</dd><dt>前腔／後腔</dt><dd>' + f1(st.cavF) + '／' + f1(st.cavR) + ' mm</dd>' +
     '<dt>板厚 RF／Digital' + (hasPw() ? '／PWR' : '') + '</dt><dd>' + f2(P.th.rf) + '／' + f2(LAY.boards.dg.t) + (hasPw() ? '／' + f2(LAY.boards.pw.t) : '') + '</dd></dl>';
-  h += '<p class="note">要改疊板／平對接、板子位置（或用「快速擺法」）、PWR 分板／合板、連接器高度、「熱往哪一面」：參數控制台「FR2 疊板・天線・熱管」。哪一面有熱進來，那一面才長鰭片（計算也照它）。</p>';
+  h += '<p class="note">要改整機架構（疊板誰在上／平對接）、板子位置、PWR 分板／合板、熱方向、連接器高度：參數控制台「FR2 疊板・天線」。哪一面有熱進來，那一面才長鰭片（計算也照它）。</p>';
   (P.warn || []).filter(w => /伸進|塑膠窗|重疊|掃描範圍|熱往前蓋|連接器|平對接|間隔/.test(w)).forEach(w => { h += '<div class="warn">⚠ ' + esc(w) + '</div>'; });
   $('stk').innerHTML = h;
 }
-/* ── 鰭片 · 熱管（兩面散熱器；工具的計算） ── */
+/* ── 鰭片 · 圓角（兩面散熱器；工具的計算）＋3D 的圓角 ── */
 function renderFin() {
   const g = P.g, one = k => {
     const s = P[k], name = SINK_NAME[k] + (k === 'rear' ? '（下方 heatsink）' : '（上蓋）');
@@ -2983,17 +3030,25 @@ function renderFin() {
     if (k === 'front' && s.capShare > 0) h += '<p class="note">塑膠窗旁 <b>' + Math.round(s.capShare * 100) + '%</b> 的鰭片照掃描角斜切（面積已計入計算）；3D 每片每 ' + f1(P.lay.L / Math.max(40, Math.min(600, Math.round(P.lay.L / 2)))) + ' mm 取一點。</p>';
     return h;
   };
-  const hp = P.hp || {}, n = Math.floor(hp.n || 0);
-  $('fin').innerHTML = one('rear') + one('front') + '<div class="sinkh">熱管 <small>埋在後殼基板</small></div>' + (n > 0
-    ? '<p class="note"><b>' + n + ' 支</b>，沿寬度橫跨後殼、平均放在' + (LAY.pl ? ' BF IC 陣列的長度範圍裡' : ' RF 板的長度範圍裡') + '（位置是示意）。' +
-      (isFinite(hp.perPipe) ? '每支要送 <b>' + f1(hp.perPipe) + ' W</b>（Qmax ' + f1(hp.qmax) + ' W）。' : '') + '計算把後殼當均溫（熱管的作用），熱管本身的熱阻沒算。</p>'
-    : '<div class="warn">沒有熱管：後殼不一定均溫，熱源（' + esc(sinkShort('rear')) + ' 板）範圍外的鰭片幫不太上忙 → 後殼的結果偏樂觀。熱管數量在參數控制台「FR2 疊板・天線・熱管」。</div>');
+  const rIn = (k, lab, tip) => '<div class="row"><span title="' + esc(tip) + '">' + lab + '</span><input type="number" id="f3d-r-' + k + '" min="0" step="0.5" value="' + (P.r && typeof P.r[k] === 'number' ? P.r[k] : '') + '" placeholder="' + R3D_DEF[k] + '" aria-label="' + esc(lab) + '（空白＝預設 ' + R3D_DEF[k] + ' mm）"><span class="x">mm</span></div>';
+  $('fin').innerHTML = one('rear') + one('front') + '<div class="sinkh">圓角 <small>只改 3D，不算進面積</small></div>' +
+    rIn('fin', '鰭片兩端 R', '每一片鰭片兩端（鰭尖那兩個角）的圓角；0＝直角。只改 3D 外形，散熱面積照沒有圓角算') +
+    rIn('rad', '天線罩四角 R', '塑膠天線罩的四個角（平面）') + rIn('base', '外殼四角 R', '後殼、前蓋的四個角（平面）') +
+    '<p class="note">空白＝預設（鰭片 0、天線罩 ' + R3D_DEF.rad + '、外殼 ' + R3D_DEF.base + ' mm）；按「儲存專案」跟著專案存。</p>';
 }
+$('fin').addEventListener('change', e => {
+  const t = e.target, m = t && t.id && /^f3d-r-(fin|rad|base)$/.exec(t.id); if (!m || !HOST.onEdit) return;
+  const raw = String(t.value).trim(), v = +raw;
+  if (raw !== '' && !(isFinite(v) && v >= 0)) { t.value = t.defaultValue; return; }   // 亂打／負的 → 放回原值
+  const r = Object.assign({}, P.r || {});
+  if (raw === '') delete r[m[1]]; else r[m[1]] = Math.round(v * 10) / 10;
+  HOST.onEdit({ r3d: r });
+});
 /* ── 構圖規則與假設（同 FR1 的格式：一行重點＋i 裡的完整說明） ── */
 function renderAsm() {
   const q = (k, t) => '<div class="q" id="f3d-a-' + k + '"><div>' + t + '<button type="button" class="hlp" data-hfor="f3d-a-' + k + '-t" aria-label="說明：' + t + '" aria-expanded="false">i</button></div>' +
     '<p id="f3d-a-' + k + '-s"></p><div class="hlpc" id="f3d-a-' + k + '-t"></div></div>';
-  $('asm').innerHTML = q('stk', '① 疊板順序') + q('ref', '② 元件相對高度') + q('body', '③ 元件本體高度') + q('ped', '④ 凸台與 TIM') + q('bf', '⑤ BF IC 與熱管') + q('therm', '⑥ 熱分佈：三片板子');
+  $('asm').innerHTML = q('stk', '① 疊板順序') + q('ref', '② 元件相對高度') + q('body', '③ 元件本體高度') + q('ped', '④ 凸台與 TIM') + q('bf', '⑤ BF IC') + q('therm', '⑥ 熱分佈：三片板子');
 }
 function asmSet(k, short, full, bad) {
   const sEl = $('a-' + k + '-s'); if (!sEl) return; sEl.innerHTML = short; sEl.classList.toggle('bad', !!bad);
@@ -3002,8 +3057,9 @@ function asmSet(k, short, full, bad) {
 function refreshAsm() {
   if (!$('a-stk-s')) renderAsm();
   const st = P.stack, lay = P.lay, L = LAY;
-  asmSet('stk', '前蓋 → RF → Digital＋PWR → 後殼 · 後殼 ← ' + esc(sinkShort('rear')) + ' · 前蓋 ← ' + esc(sinkShort('front')),
-    '由上往下：塑膠天線罩（離天線面 ' + f1(lay.radGap) + '、厚 ' + f1(lay.radT) + '）→ 前蓋＝上蓋（' + st.fcT + '）→ 前腔 ' + st.cavF + ' → RF 板（天線面 y＝0）→ 板對板 ' + f1(lay.b2b) + ' → Digital 板＋PWR 板（同一水平）→ 後腔其餘 → 後殼基板 ' + st.tBase + '（熱管）＝下方 heatsink。' +
+  asmSet('stk', orderTxt() + ' · 後殼 ← ' + esc(sinkShort('rear')) + ' · 前蓋 ← ' + esc(sinkShort('front')),
+    '由上往下：塑膠天線罩（離天線面 ' + f1(lay.radGap) + '、厚 ' + f1(lay.radT) + '）→ 前蓋＝上蓋（' + st.fcT + '）→ 前腔 ' + st.cavF +
+    (dgTop() ? '（Digital 板＋PWR 板在這裡：RF 天線面往上 ' + f1(lay.b2b) + '）→ RF 板（天線面 y＝0）→ 後腔 ' : ' → RF 板（天線面 y＝0）→ 板對板 ' + f1(lay.b2b) + ' → Digital 板＋PWR 板（同一水平）→ 後腔其餘') + ' → 後殼基板 ' + st.tBase + '＝下方 heatsink。' +
     '<br>熱往後殼：' + esc(sinkWho('rear')) + '；熱往前蓋：' + esc(sinkWho('front')) + '（參數控制台「熱往哪一面」、元件設定「走哪一面」）。元件放在朝它那一面的板面；導熱方式是 Thermal Via／Copper Coin 的放在板子另一面，熱穿過板子再經凸台到殼體（同 FR1）。');
   const cl = [...new Set(L.clamped.map(o => o.row.name))];
   asmSet('ref', cl.length ? '⚠ 超出那一片板子、擺在板邊：<b>' + esc(cl.join('、')) + '</b>' : '距三片板子最下緣（I/O 端）· 量到元件中心',
@@ -3018,10 +3074,9 @@ function refreshAsm() {
     (tl.length ? '<br><b>元件（含 TIM）比腔體還深、凸台長不出來</b>：' + esc(tl.join('、')) + ' → 前腔／後腔深度不夠。' : '') +
     (crs.length ? '<br><b>凸台或本體要穿過另一片板子</b>：' + esc(crs.join('、')) + '（例：RF 板背面的元件落在跟 Digital 重疊的那一段、Digital 的元件往前蓋走卻在 RF 板底下）→ 移開，或在元件設定改走另一面。' : '') +
     (scs.length ? '<br><b>熱往前蓋的凸台落在天線掃描範圍</b>（前腔裡離天線陣列太近；塑膠窗範圍內前蓋根本沒有金屬）：' + esc(scs.join('、')) + '。' : ''), pb);
-  const hp = P.hp || {}, n = Math.floor(hp.n || 0);
-  asmSet('bf', (L.pl ? 'BF IC ' + L.pl.r + ' × ' + L.pl.c + (L.pl.split ? ' · ' + (L.pl.axis === 'tb' ? '上下' : '左右') + '各半（H／V）＋分隔牆' : '') : '沒有 BF IC 排法') + ' · 熱管 ' + n + ' 支',
+  asmSet('bf', (L.pl ? 'BF IC ' + L.pl.r + ' × ' + L.pl.c + (L.pl.split ? ' · ' + (L.pl.axis === 'tb' ? '上下' : '左右') + '各半（H／V）＋分隔牆' : '') : '沒有 BF IC 排法'),
     'BF IC 由工具照天線陣列排（每顆在它負責的子陣列正後方），3D 照畫；H／V 極化各一半（左右或上下各半，「BF IC」分頁選），兩組之間是後殼的分隔牆（從後殼內面長到 RF 板背面前 0.3 mm）' +
-    (L.wallOff ? '——BF IC 改走前蓋，前蓋在陣列那裡是塑膠窗 → 不畫分隔牆' : '') + '。熱管沿寬度橫跨、埋在後殼基板中間，位置是示意。');
+    (L.wallOff ? '——BF IC 改走前蓋，前蓋在陣列那裡是塑膠窗 → 不畫分隔牆' : '') + '。');
   asmTherm();
   $('asm-cnt').textContent = cl.length || pb || L.overlaps.length ? '⚠' : '';
 }
@@ -3040,16 +3095,15 @@ function treeItems() {
     { key: 'ffin', tag: 'param', name: '前蓋鰭片 × ' + (F.FH > 0 ? F.nf : 0), short: f1(F.FH) + ' 高 · 窗旁斜切', spec: f1(F.FH) + ' 高 · ' + finSpecTxt('front') + ' · 塑膠窗旁照掃描角斜切' },
     { key: 'radome', tag: 'param', name: '塑膠天線罩', short: '離天線面 ' + f1(lay.radGap) + ' · 厚 ' + f1(lay.radT), spec: '離天線面 ' + f1(lay.radGap) + ' · 厚 ' + f1(lay.radT) + ' · 蓋住整個塑膠窗' },
     { key: 'dgb', tag: 'param', name: 'Digital 板' + (hasPw() ? '' : '（含 PWR）'), short: f0(lay.dg.x1 - lay.dg.x0) + '×' + f0(lay.dg.z1 - lay.dg.z0) + (isFlat() ? ' · 跟 RF 同一層' : ' · 離 RF ' + f1(lay.b2b)),
-      spec: f0(lay.dg.x1 - lay.dg.x0) + ' × ' + f0(lay.dg.z1 - lay.dg.z0) + ' × ' + f2(L.boards.dg.t) + (isFlat() ? ' · 跟 RF 板同一層（平對接）' : ' · RF 板底下、離 RF 板背面 ' + f1(lay.b2b) + ' mm') + ' · 熱往' + SINK_NAME[L.boards.dg.sink] },
-    { key: 'b2b', tag: 'deco', name: '板對板連接器', short: isFlat() ? '跨在 RF ↔ Digital 之間' : 'RF 背面 ↔ Digital 正面', spec: (isFlat() ? '平對接：跨在 RF 板跟 Digital 板之間（對齊的那一面往外凸）' : 'RF 板跟 Digital 板重疊的那一條邊') + '、RF 板的中線上；高＝連接器高度（大小示意）' },
-    { key: 'rfb', tag: 'param', name: 'RF 板', short: f0(lay.rf.x1 - lay.rf.x0) + '×' + f0(lay.rf.z1 - lay.rf.z0) + '×' + f2(P.th.rf), spec: f0(lay.rf.x1 - lay.rf.x0) + ' × ' + f0(lay.rf.z1 - lay.rf.z0) + ' × ' + f2(P.th.rf) + ' · 最上層、天線面朝前蓋（y＝0）· 熱往' + SINK_NAME[L.boards.rf.sink] },
+      spec: f0(lay.dg.x1 - lay.dg.x0) + ' × ' + f0(lay.dg.z1 - lay.dg.z0) + ' × ' + f2(L.boards.dg.t) + (isFlat() ? ' · 跟 RF 板同一層（平對接）' : dgTop() ? ' · RF 天線面前面、離天線面 ' + f1(lay.b2b) + ' mm' : ' · RF 板底下、離 RF 板背面 ' + f1(lay.b2b) + ' mm') + ' · 熱往' + SINK_NAME[L.boards.dg.sink] },
+    { key: 'b2b', tag: 'deco', name: '板對板連接器', short: isFlat() ? '跨在 RF ↔ Digital 之間' : dgTop() ? 'RF 天線面 ↔ Digital 背面' : 'RF 背面 ↔ Digital 正面', spec: (isFlat() ? '平對接：跨在 RF 板跟 Digital 板之間（對齊的那一面往外凸）' : 'RF 板跟 Digital 板重疊的那一條邊') + '、RF 板的中線上；高＝連接器高度（大小示意）' },
+    { key: 'rfb', tag: 'param', name: 'RF 板', short: f0(lay.rf.x1 - lay.rf.x0) + '×' + f0(lay.rf.z1 - lay.rf.z0) + '×' + f2(P.th.rf), spec: f0(lay.rf.x1 - lay.rf.x0) + ' × ' + f0(lay.rf.z1 - lay.rf.z0) + ' × ' + f2(P.th.rf) + ' · ' + (dgTop() ? '' : '最上層、') + '天線面朝前蓋（y＝0）· 熱往' + SINK_NAME[L.boards.rf.sink] },
     { key: 'ant', tag: 'data', name: '天線單元' + (L.pl ? ' × ' + L.pl.elemRows * L.pl.elemCols : ''), short: L.pl ? L.pl.elemRows + ' × ' + L.pl.elemCols : '陣列外框', spec: L.pl ? L.pl.elemRows + ' × ' + L.pl.elemCols + '（間距 ' + f2(L.pl.px) + ' × ' + f2(L.pl.pz) + '）' : '只畫陣列外框' },
     { key: 'bf', tag: 'data', name: 'BF IC × ' + nbf + hidTxt('bf'), short: L.pl ? L.pl.r + ' 列 × ' + L.pl.c + ' 行' : '—', spec: L.pl ? L.pl.r + ' 列 × ' + L.pl.c + ' 行 · 每顆 ' + L.pl.sx + ' × ' + L.pl.sz + ' 單元' + (L.pl.split ? ' · ' + bfGrpTxt(L.pl) : '') : '沒有排法' },
     ...(lay.pw ? [{ key: 'pwb', tag: 'param', name: 'PWR 板', short: f0(lay.pw.x1 - lay.pw.x0) + '×' + f0(lay.pw.z1 - lay.pw.z0), spec: f0(lay.pw.x1 - lay.pw.x0) + ' × ' + f0(lay.pw.z1 - lay.pw.z0) + ' × ' + f2(L.boards.pw.t) + ' · 跟 Digital 同一水平 · 熱往' + SINK_NAME[L.boards.pw.sink] }] : []),
     { key: 'comp', tag: 'data', name: '元件 × ' + nc + hidTxt('c'), short: 'AI-Thermal ' + (L.src.ait || 0) + ' · 元件表 ' + (L.src.data || 0) + ' · 暫定 ' + (L.src.prov || 0), spec: '本體大小／高度：AI-Thermal 規格 ' + (L.src.ait || 0) + ' · 元件表 ' + (L.src.data || 0) + ' · 暫定 ' + (L.src.prov || 0) },
     { key: 'ped', tag: 'data', name: '凸台＋TIM × ' + ped, short: '殼體 → TIM → 元件', spec: '每顆元件一個凸台（它走的那一面的內面 → TIM）；TIM 厚＝計算用的填縫厚度' },
     { key: 'wallbf', tag: 'data', name: 'BF IC 分隔牆', short: L.wallRect ? '厚 ' + f1(bfWallTh(L.wallRect)) : '不分組', spec: L.wallRect ? bfWallWhere() + '，厚 ' + f1(bfWallTh(L.wallRect)) + ' mm' : '不分組（沒有分隔牆）' },
-    { key: 'hp', tag: 'deco', name: '熱管 × ' + L.pipes.length, short: '埋在後殼基板（示意）', spec: '沿寬度橫跨、平均放在' + (L.pl ? ' BF IC 陣列的長度範圍裡' : ' RF 板的長度範圍裡') },
     { key: 'rear', tag: 'param', name: '後殼（基板＋外框牆）', short: '基板 ' + st.tBase + ' · 牆 ' + f1(L.wall), spec: '基板 ' + st.tBase + ' · 後腔 ' + st.cavR + ' · 外框牆 ' + f1(L.wall) + '（從後殼長到前蓋）' },
     { key: 'rfin', tag: 'param', name: '後殼鰭片 × ' + (R.FH > 0 ? R.nf : 0), short: f1(R.FH) + ' 高', spec: f1(R.FH) + ' 高 · ' + finSpecTxt('rear') },
   ];
@@ -3101,7 +3155,7 @@ function fillPanels() {
     ['整機長 L', f1(lay.L), '板子 ' + f0(lay.Lb) + ' + 上 ' + g.Top + ' + 下 ' + g.Btm],
     ['整機寬 W', f1(lay.W), '板子 ' + f0(lay.Wb) + ' + 左 ' + g.Left + ' + 右 ' + g.Right],
     ['整機高 H', f1(H), '後殼鰭片 ' + f1(P.rear.FH) + ' + 基板 ' + st.tBase + ' + 後腔 ' + st.cavR + ' + RF ' + f2(P.th.rf) + ' + max(前腔 ' + st.cavF + ' + 前蓋 ' + st.fcT + ' + 前蓋鰭片 ' + f1(P.front.FH) + ', 天線罩)'],
-    [isFlat() ? '平對接' : '疊板', isFlat() ? 'RF ↔ Digital 同一層' : '前蓋 → RF → Digital' + (hasPw() ? '＋PWR' : '') + ' → 後殼', (isFlat() ? 'Digital 跟 RF 同一層（' + (P.lay.face === 'front' ? '天線面' : '背面') + '對齊；' : 'Digital 在 RF 板底下（') + '左下角離 RF 板左下角 ' + posTxt('dg') + '）；' + (hasPw() ? 'PWR 跟 Digital 同一水平（' + posTxt('pw') + '）' : 'PWR 跟 Digital 合板') + '；板對板連接器：' + connTxt() +
+    [isFlat() ? '平對接' : '疊板', orderTxt(), (isFlat() ? 'Digital 跟 RF 同一層（' + (P.lay.face === 'front' ? '天線面' : '背面') + '對齊；' : dgTop() ? 'Digital 在 RF 天線面前面（' : 'Digital 在 RF 板底下（') + '左下角離 RF 板左下角 ' + posTxt('dg') + '）；' + (hasPw() ? 'PWR 跟 Digital 同一水平（' + posTxt('pw') + '）' : 'PWR 跟 Digital 合板') + '；板對板連接器：' + connTxt() +
       '；熱往後殼：' + sinkWho('rear') + '，熱往前蓋：' + sinkWho('front')],
     ['塑膠窗', lay.win ? f0(lay.win.x1 - lay.win.x0) + '×' + f0(lay.win.z1 - lay.win.z0) + (lay.wins && lay.wins.length > 1 ? '（十字形）' : '') : '—', '天線禁置區＋掃描範圍（水平、垂直都以每組 H／V 極化的中心為軸心，各 ±(掃描角＋餘裕)），取前蓋外表面那一層'],
     ['元件位置', '高度＋橫向', '長度＝Bottom＋元件相對高度（寫回元件設定）；橫向＝距板子左緣；BF IC 照排法'],
@@ -3267,7 +3321,6 @@ function hoverUpdate() {
     if (x && x !== rru && x.userData.inst) { html = tipHtml(x.userData.inst, h.object.userData.what || 'comp', h); editable = !!x.userData.selKey && !x.userData.inst.bf; break; }
     const u = h.object.userData;
     if (u.ped) { html = pedTipHtml(u.ped); break; }
-    if (u.what === 'hp') { const q = LAY.pipes[u.hp]; html = '<b>熱管 ' + (u.hp + 1) + ' / ' + LAY.pipes.length + '</b> <span style="color:var(--ink3)">埋在後殼基板（示意）</span>' + trow('尺寸', 'Ø' + f1(q.dia) + ' 壓扁到 ' + f1(q.flat) + ' · 長 ' + f0(q.len) + ' mm') + (isFinite((P.hp || {}).perPipe) ? trow('每支要送', f1(P.hp.perPipe) + ' W（Qmax ' + f1(P.hp.qmax) + '）') : '') + (state.mode === 'therm' ? trow('溫度', f1(rootT('rear', q.x)) + ' °C（後殼基板）') : ''); break; }
     if (u.what === 'wallbf') { html = '<b>HSK 分隔牆</b> <span style="color:var(--ink3)">BF IC ' + bfWallWhere() + '（H／V 極化）</span>' + trow('厚', f1(bfWallTh(LAY.wallRect)) + ' mm') + trow('高', '後殼內面 → RF 板背面前 0.3 mm'); break; }
     if (u.what === 'ant') { const pl = LAY.pl; html = '<b>天線單元</b>' + (pl ? trow('陣列', pl.elemRows + ' × ' + pl.elemCols) + trow('間距（長 × 寬）', f2(pl.px) + ' × ' + f2(pl.pz) + ' mm') : '') + (tfTip(h) ? '<hr>' + tfTip(h) : ''); break; }
     if (u.what === 'b2b') { const q = LAY.conn; html = '<b>板對板連接器</b> <span style="color:var(--ink3)">RF 背面 ↔ Digital 正面</span>' + trow('高', f1(P.lay.b2b) + ' mm（連接器高度）') +
@@ -3289,7 +3342,7 @@ const trow = (k, v) => '<div class="row"><span>' + k + '</span><span>' + v + '</
 function partTip(h) {
   const part = partOf(h.object); if (!part || part === rru) return null;
   const u = h.object.userData, k = part.name;
-  if (k === 'rear') return '<b>' + (u.kind === 'fin' ? '後殼鰭片' : '後殼') + '</b> <span style="color:var(--ink3)">下方 heatsink · 散 ' + esc(sinkWho('rear')) + ' 的熱 · 熱管讓它均溫</span>' + (u.kind === 'fin' ? trow('鰭片', P.rear.nf + ' 片 × ' + f1(P.rear.FH) + ' mm') : trow('基板', P.stack.tBase + ' mm · 後腔 ' + P.stack.cavR + ' mm'));
+  if (k === 'rear') return '<b>' + (u.kind === 'fin' ? '後殼鰭片' : '後殼') + '</b> <span style="color:var(--ink3)">下方 heatsink · 散 ' + esc(sinkWho('rear')) + ' 的熱</span>' + (u.kind === 'fin' ? trow('鰭片', P.rear.nf + ' 片 × ' + f1(P.rear.FH) + ' mm') : trow('基板', P.stack.tBase + ' mm · 後腔 ' + P.stack.cavR + ' mm'));
   if (k === 'front') return '<b>' + (u.kind === 'fin' ? '前蓋鰭片' : '前蓋') + '</b> <span style="color:var(--ink3)">上蓋 · 散 ' + esc(sinkWho('front')) + ' 的熱 · 塑膠窗旁鰭片照掃描角斜切</span>' + (u.kind === 'fin' ? trow('鰭片', P.front.nf + ' 片 × ' + f1(P.front.FH) + ' mm（名目）') : trow('厚', P.stack.fcT + ' mm · 前腔 ' + P.stack.cavF + ' mm'));
   if (LAYERS.includes(k) && LAY.boards[k]) { const b = LAY.boards[k], r = b.r; return '<b>' + PART_NAME[k] + '</b> <span style="color:var(--ink3)">' + (k === 'dg' ? dgWhere() : BOARD_WHERE[k]) + ' · 熱往' + SINK_NAME[b.sink] + '</span>' + trow('大小', f0(r.x1 - r.x0) + ' × ' + f0(r.z1 - r.z0) + ' × ' + f2(b.t) + ' mm'); }
   return null;
@@ -3746,7 +3799,7 @@ const PDF_LAYERS = () => {
   const st = P.stack, th = P.th;
   return [
     { n: '後殼鰭片', t: P.rear.FH, col: '#e2e7ec', txt: PC.ink, note: P.rear.FH > 0 ? P.rear.nf + ' 片 · ' + finSpecTxt('rear') : '不需要' },
-    { n: '後殼基板', t: st.tBase, col: '#9aa8b5', txt: PC.ink, note: '熱管 ' + LAY.pipes.length + ' 支' },
+    { n: '後殼基板', t: st.tBase, col: '#9aa8b5', txt: PC.ink, note: 't_base' },
     { n: '後腔', t: st.cavR, col: '#f3f5f7', txt: PC.ink2, note: 'BF IC、凸台' },
     { n: 'RF 板', t: th.rf, col: '#4f8a5b', txt: '#fff', note: '天線面朝前' },
     { n: '前腔', t: st.cavF, col: '#f3f5f7', txt: PC.ink2, note: isFlat() ? '平對接' : 'Digital 板離 RF ' + f1(P.lay.b2b) },
@@ -3818,7 +3871,7 @@ function pdfPage1(sh, F, when) {
   pT(c, '左視（I/O 端）', xL, yF - 3, { s: 6.5, w: 600, c: PC.ink2 });
   const bx = PG, bw = Math.min(xF - 16 - PG, 230), by = yT, rowsTB = [
     ['專案', P.name], ['日期', when.day], ['單位', 'mm'], ['比例', '1:' + S + '（A4）'], ['投影', '第三角法'],
-    ['外殼', f0(lay.L) + ' × ' + f0(lay.W) + ' × ' + f1(P.H)], ['頻段', 'FR2（雙面散熱＋熱管）'], ['工具', '5G RRU 快速體積評估 · 3D 頁']];
+    ['外殼', f0(lay.L) + ' × ' + f0(lay.W) + ' × ' + f1(P.H)], ['頻段', 'FR2（' + (isSingle() ? '單面' : '雙面') + '散熱）'], ['工具', '5G RRU 快速體積評估 · 3D 頁']];
   const rh = Math.min(15, (hT - 4) / rowsTB.length);
   c.strokeStyle = PC.ink; c.lineWidth = 0.7; c.strokeRect(bx, by, bw, rh * rowsTB.length);
   rowsTB.forEach(([k2, v], i) => {
@@ -3827,7 +3880,7 @@ function pdfPage1(sh, F, when) {
   });
   pL(c, bx + 32, by, bx + 32, by + rh * rowsTB.length, PC.rule, 0.4);
   pdfHeightBar(c, PG, Math.max(yF + hF + 30, 640), A4W - 2 * PG);
-  pFoot(c, '初步評估用：尺寸由參數控制台（FR2 疊板・天線・熱管）、元件設定與 3D 頁的調整產生；正式尺寸以機構圖為準。');
+  pFoot(c, '初步評估用：尺寸由參數控制台（FR2 疊板・天線）、元件設定與 3D 頁的調整產生；正式尺寸以機構圖為準。');
   return cv;
 }
 /* ── 第 2 頁：內部結構與佈局 ── */
@@ -3864,7 +3917,7 @@ function pdfBom(c, x, y, w, F) {
 function pdfPage2(sh, F, when) {
   const { cv, c } = pPage();
   pHead(c, 'RRU 3D 模型（FR2）· 內部結構與佈局', 2, when.full);
-  pSec(c, PG, 86, A4W - 2 * PG, '爆炸圖', '由上到下：前蓋（＋天線罩）→ Digital 板 → RF 板（＋PWR 板）→ 後殼（＋熱管）');
+  pSec(c, PG, 86, A4W - 2 * PG, '爆炸圖', '由上到下：' + orderTxt().replace('前蓋', '前蓋（＋天線罩）'));
   c.drawImage(sh.exp, PG, 94, A4W - 2 * PG, 236);
   const names = { front: '① 前蓋', dg: '② Digital 板', rf: '③ RF 板', pw: '④ PWR 板', rear: '⑤ 後殼' };
   sh.expParts.forEach(q => { const x = Math.min(PG + q.xr + 8, A4W - PG - 60), y = 94 + q.c.y; pL(c, PG + q.c.x, y, x, y, PC.ink3, 0.4); pT(c, names[q.key], x + 2, y + 2.5, { s: 7, w: 700 }); });
@@ -4014,7 +4067,7 @@ function update(data, hooks) {
   DB_SPECS = data.specs || {}; ROLE_REF_CACHE.clear();
   const newProj = !P || P.key !== data.key;
   HOST.E = normEdit(data.edit);
-  P = Object.assign({}, data); delete P.specs; delete P.edit;
+  P = Object.assign({}, data); P.r = Object.assign({}, (data.edit && data.edit.r) || {}); delete P.specs; delete P.edit;   // P.r＝3D 的圓角（layout3d_fr2.r）
   if (newProj) { SELK = null; CEXP.clear(); THV.probes = []; PRB_N = 0; if (THV.placing) probePlacing(false); if (!onScreen()) REFRAME = true; }
   $('loading').hidden = true; gate(null);
   // 合板（沒有 PWR 板）：工具列「部件」的 PWR 鈕藏起來、複選裡拿掉它
