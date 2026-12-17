@@ -1412,6 +1412,8 @@ const EDGE_R = 6;                                 // 殼體外形的圓角（預
    只改 3D 的外形，計算照沒有圓角的鰭片（使用者定義 2026-12：不納入面積減少的計算） */
 const R3D_DEF = { fin: 0, rad: 3, base: EDGE_R };
 function r3d(k) { const r = P && P.r, v = r && r[k]; return typeof v === 'number' && isFinite(v) && v >= 0 ? v : R3D_DEF[k]; }
+/* 鰭片片數：全寬排得下 nf 片、實際長得出來 nfReal 片（整片落在禁長區域／塑膠窗裡的不畫，跟工具的計算同一個數） */
+function finN(q) { return q && q.nfReal != null && q.nfReal !== q.nf ? q.nfReal + ' 片（全寬 ' + q.nf + '）' : (q ? q.nf : 0) + ' 片'; }
 function baseR() { const L = P.lay.L, W = P.lay.W; return Math.max(0.5, Math.min(r3d('base'), L / 2 - 0.5, W / 2 - 0.5)); }
 /* 剖面輪廓（x、y 平面）→ Shape：外形一律整理成順時針（ExtrudeGeometry 的側面法線才朝外） */
 /* 鰭片側面輪廓（x＝長度、y＝高度，y 從 0 到 yTip）：兩端鰭尖那兩個角圓角 r（四分之一圓） */
@@ -1696,10 +1698,12 @@ function buildFront() {
     const tF = Fq.isDC && Fq.T_root > tTip ? (tTip + Fq.T_root) / 2 : tTip;
     const zs = window.Fr2Calc.finCenters(W, Fq.nf, tF, Fq.isDC ? (tTip + gap - tF) : gap);
     const n = Math.max(40, Math.min(600, Math.round(L / 2))), dx = L / n, geos = [];
+    st.real = 0;
     zs.forEach(z => {
-      let run = null;
+      let run = null, any = false;
       const flush = () => {
         if (run && run.length >= 2) {
+          if (!any) { any = true; st.real++; }   // 實際畫出來的片數（整片落在塑膠窗／禁長區域裡的沒有）
           run = roundRun(run, r3d('fin'));
           const g = new THREE.ExtrudeGeometry(shapeXY([[run[0][0], 0]].concat(run).concat([[run[run.length - 1][0], 0]])), { depth: tF, bevelEnabled: false });
           g.translate(0, yFC1, z - tF / 2); geos.push(g);
@@ -3021,7 +3025,7 @@ function renderFin() {
     let h = '<div class="sinkh">' + name + ' <small>散 ' + esc(sinkWho(k)) + ' 的熱</small></div>';
     if (!(s.Q > 0)) return h + '<p class="note">沒有熱往這一面 → 不長鰭片。</p>';
     if (s.drc) return h + '<div class="warn">' + esc(String(s.drc).replace(/^⛔\s*/, '')) + '</div>';
-    h += '<dl class="kv"><dt>鰭片</dt><dd>' + (s.FH > 0 ? s.nf + ' 片 × ' + f1(s.FH) + ' mm' : '不需要（基板就夠）') + '</dd>' +
+    h += '<dl class="kv"><dt>鰭片</dt><dd>' + (s.FH > 0 ? finN(s) + ' × ' + f1(s.FH) + ' mm' : '不需要（基板就夠）') + '</dd>' +
       '<dt title="air gap＝相鄰兩片之間的空氣間隙；pitch＝中心距">厚 · air gap · pitch</dt><dd>' + esc(finSpecTxt(k)) + '</dd>' +
       '<dt>h · η_fin</dt><dd>' + f2(s.h) + ' W/m²K · ' + (isFinite(s.eta) ? s.eta.toFixed(3) : '—') + '</dd>' +
       '<dt>熱負載（實際）</dt><dd>' + f1(s.Q) + ' W</dd>' +
@@ -3160,7 +3164,7 @@ function fillPanels() {
     ['塑膠窗', lay.win ? f0(lay.win.x1 - lay.win.x0) + '×' + f0(lay.win.z1 - lay.win.z0) + (lay.wins && lay.wins.length > 1 ? '（十字形）' : '') : '—', '天線禁置區＋掃描範圍（水平、垂直都以每組 H／V 極化的中心為軸心，各 ±(掃描角＋餘裕)），取前蓋外表面那一層'],
     ['元件位置', '高度＋橫向', '長度＝Bottom＋元件相對高度（寫回元件設定）；橫向＝距板子左緣；BF IC 照排法'],
   ].map(([k, v, s], i) => i < 3 ? '<dt>' + k + '</dt><dd><b>' + esc(v) + '</b><span>' + esc(s) + '</span></dd>' : '<dt title="' + esc(s) + '">' + k + '</dt><dd title="' + esc(s) + '"><b>' + esc(v) + '</b></dd>').join('');
-  const fins = q => !(q.Q > 0) ? '不長（沒有熱往這一面）' : q.drc ? '做不出來' : q.FH > 0 ? q.nf + ' 片 × ' + f1(q.FH) + ' mm' : '不需要（基板就夠）';
+  const fins = q => !(q.Q > 0) ? '不長（沒有熱往這一面）' : q.drc ? '做不出來' : q.FH > 0 ? finN(q) + ' × ' + f1(q.FH) + ' mm' : '不需要（基板就夠）';
   $('sum').innerHTML = [['外形 L × W × H', f0(lay.L) + ' × ' + f0(lay.W) + ' × ' + f1(P.H) + ' mm'], ['整機體積', f2(P.V) + ' L'], ['整機重量', isFinite(P.kg) ? P.kg.toFixed(1) + ' kg' : '—'],
     ['後殼鰭片（' + sinkShort('rear') + '）', fins(P.rear)], ['前蓋鰭片（' + sinkShort('front') + '）', fins(P.front)], ['熱負載（實際）', f1(P.rear.Q + P.front.Q) + ' W'], ['瓶頸元件', P.bn || '—'], ['鰭片製程', P.rear.tech === P.front.tech ? P.rear.tech : '後殼 ' + P.rear.tech + '／前蓋 ' + P.front.tech]]
     .map(([k, v]) => '<dt>' + k + '</dt><dd>' + esc(v) + '</dd>').join('');
@@ -3798,13 +3802,13 @@ const pWhen = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
 const PDF_LAYERS = () => {
   const st = P.stack, th = P.th;
   return [
-    { n: '後殼鰭片', t: P.rear.FH, col: '#e2e7ec', txt: PC.ink, note: P.rear.FH > 0 ? P.rear.nf + ' 片 · ' + finSpecTxt('rear') : '不需要' },
+    { n: '後殼鰭片', t: P.rear.FH, col: '#e2e7ec', txt: PC.ink, note: P.rear.FH > 0 ? finN(P.rear) + ' · ' + finSpecTxt('rear') : '不需要' },
     { n: '後殼基板', t: st.tBase, col: '#9aa8b5', txt: PC.ink, note: 't_base' },
     { n: '後腔', t: st.cavR, col: '#f3f5f7', txt: PC.ink2, note: 'BF IC、凸台' },
     { n: 'RF 板', t: th.rf, col: '#4f8a5b', txt: '#fff', note: '天線面朝前' },
     { n: '前腔', t: st.cavF, col: '#f3f5f7', txt: PC.ink2, note: isFlat() ? '平對接' : 'Digital 板離 RF ' + f1(P.lay.b2b) },
     { n: '前蓋', t: st.fcT, col: '#9aa8b5', txt: PC.ink, note: '塑膠窗' },
-    { n: '前蓋鰭片', t: Math.max(P.front.FH, 0), col: '#e2e7ec', txt: PC.ink, note: P.front.FH > 0 ? P.front.nf + ' 片 · 窗旁斜切' : '不需要' },
+    { n: '前蓋鰭片', t: Math.max(P.front.FH, 0), col: '#e2e7ec', txt: PC.ink, note: P.front.FH > 0 ? finN(P.front) + ' · 窗旁斜切' : '不需要' },
   ].filter(q => q.t > 0);
 };
 /* 高度組成（依比例的橫條）：由左（後殼鰭尖）到右（前蓋鰭尖） */
@@ -3834,7 +3838,7 @@ function pdfPage1(sh, F, when) {
   pHead(c, 'RRU 3D 模型（FR2）· 外觀與尺寸', 1, when.full);
   c.drawImage(sh.iso, PG, 78, 340, 250);
   const kx = 386, kw = A4W - PG - kx, bnr = F.bn;
-  const fins = q => !(q.Q > 0) ? '不需要' : q.drc ? '做不出來' : q.FH > 0 ? q.nf + ' 片 × ' + f1(q.FH) : '不需要';
+  const fins = q => !(q.Q > 0) ? '不需要' : q.drc ? '做不出來' : q.FH > 0 ? finN(q) + ' × ' + f1(q.FH) : '不需要';
   const kp = [
     ['外觀尺寸 L × W × H', f0(lay.L) + ' × ' + f0(lay.W) + ' × ' + f1(P.H), 'mm', '長＝鰭片方向（吊掛後上下）'],
     ['體積', f2(P.V), 'L', ''],
@@ -4103,7 +4107,7 @@ function built() {
   if (!LAY) return null;
   const lay = P.lay, fr = LAY.front || {};
   return { L: lay.L, W: lay.W, yBase0: LAY.yBase0, yCavR: LAY.yCavR, yFC: LAY.yFC, yFC1: LAY.yFC1,
-    rearFins: (LAY.rearZs || []).length, frontFins: fr.fins || 0, frontChamfer: fr.cham || 0, frontInWin: fr.inWin || 0, frontSamples: fr.samples || 0,
+    rearFins: (LAY.rearZs || []).length, frontFins: fr.fins || 0, frontFinsReal: fr.real == null ? null : fr.real, frontChamfer: fr.cham || 0, frontInWin: fr.inWin || 0, frontSamples: fr.samples || 0,
     pipes: LAY.pipes.map(q => ({ x: q.x, len: q.len, yc: q.yc })), bf: LAY.inst.filter(o => o.bf).length,
     wall: LAY.wallRect ? { x0: LAY.wallRect.x0, x1: LAY.wallRect.x1, z0: LAY.wallRect.z0, z1: LAY.wallRect.z1, y0: LAY.yCavR, y1: LAY.yRF0 - 0.3 } : null,
     ant: LAY.pl && LAY.pl.elemRows * LAY.pl.elemCols <= 16384 ? LAY.pl.elemRows * LAY.pl.elemCols : 0, comps: LAY.inst.length,

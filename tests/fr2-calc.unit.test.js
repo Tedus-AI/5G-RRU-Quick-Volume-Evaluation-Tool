@@ -25,6 +25,7 @@
  *       其他損失 %、沒有區域＝片數 × L（結果跟原本一樣）、不合理的區域不算、前蓋取樣跳過區域、3D 的分段
  *   [S] 疊板誰在上（使用者 2026-12）：Digital 在上＝Digital／PWR 在 RF 天線面前面、前腔放不下／蓋到天線禁置區 → err；
  *       塑膠天線罩延伸（X 左右、Y 上下）：罩蓋住的前蓋不長鰭片（capAt −1）、A_rad、四面裙邊高與面積、離天線太低 → 提醒
+ *   [T] 實際長得出來的片數：koFinLen.real（整片落在禁長區域裡的不算）、frontCaps.nFin（前蓋另外扣整片在塑膠窗裡的）
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -511,6 +512,23 @@ console.log('\n[S] 疊板誰在上（RF 在上／Digital 在上）＋塑膠天�
   ok('沒有延伸、離天線 24：裙邊照塑膠窗外框（重量要算）', W3.radome === null && near(W3.radSkirtH, 7.5) && W3.radSkirtA > 0);
   const Wp = F.layout(P({ fr2_arch: 'single-stack', fr2_rad_ext_x: 10, fr2_rad_ext_y: 12 }), T);
   ok('整片塑膠罩（單面）：沒有延伸可言（整個前面就是罩）', Wp.radome === null && near(Wp.A_rad, Wp.L * Wp.W) && Wp.radSkirtA === 0);
+}
+
+console.log('\n[T] 實際長得出來的片數（整片落在禁長區域／塑膠窗裡的不算；使用者 2026-12：3D 的片數跟計算對不上）');
+{
+  const zs = F.finCenters(400, 20, 1.2, 18);
+  const k0 = F.koFinLen([], 300, 400, zs, 0);
+  ok('沒有禁長區域 → 實際片數＝片數', k0.real === 20 && k0.per === null, k0.real);
+  const k1 = F.koFinLen([{ at: 'right', d: 150 }], 300, 400, zs, 0);
+  const inZone = zs.filter(z => z > 400 - 150).length;
+  ok('右邊 150 mm 全長擋掉 → 實際片數＝20 − 落在裡面的片數（' + inZone + '）、有效長度＝實際片數 × L', k1.real === 20 - inZone && inZone > 0 && near(k1.sum, k1.real * 300, 1e-9), { real: k1.real, inZone, sum: k1.sum });
+  const k2 = F.koFinLen([{ at: 'bottom', d: 40 }], 300, 400, zs, 0);
+  ok('底部 40 mm（只擋一段長度）→ 每片都還在，實際片數不變', k2.real === 20 && near(k2.sum, 20 * 260, 1e-9), k2.real);
+  const L = F.layout(P({ fr2_ant_W: 60 }), T), zf = F.finCenters(L.W, 30, 1.2, 12);
+  const c0 = F.frontCaps(L, zf), c1 = F.frontCaps(L, zf, (x, z) => z > L.W / 2);
+  const winOnly = zf.filter(z => { for (let x = 1; x < L.L; x += 2) if (F.capAt(L, x, z) > 0.05) return false; return true; }).length;
+  ok('前蓋：整片都在塑膠窗裡的那幾片不算（' + winOnly + ' 片）', c0.nFin === zf.length - winOnly, { nFin: c0.nFin, n: zf.length, winOnly });
+  ok('前蓋：右半邊全部是禁長區域 → 實際片數只剩左半邊的', c1.nFin === zf.filter(z => z <= L.W / 2).filter(z => { for (let x = 1; x < L.L; x += 2) if (F.capAt(L, x, z) > 0.05) return true; return false; }).length && c1.nFin < c0.nFin, { c0: c0.nFin, c1: c1.nFin });
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

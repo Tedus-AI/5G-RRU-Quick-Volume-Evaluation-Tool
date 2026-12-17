@@ -599,7 +599,19 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - **3D 圓角**（`layout3d_fr2.r＝{ fin, rad, base }`，3D「鰭片」分頁「圓角」三格，空白＝預設 `R3D_DEF`：鰭片 0、天線罩 3、外殼 6 mm）：鰭片兩端鰭尖的角（後殼 `finSideRound`、前蓋 `roundRun`）、
   天線罩四角、外殼（後殼基板、外框牆、前蓋板）四角。**只改 3D，不納入面積計算**（使用者定義）。`r3fOnEdit({ r3d })` → `layout3d_fr2.r`，按「儲存專案」跟著存（`L3F_KEYS` 含 `r`）。
   ⚠ 前蓋鰭片圓角後要拿掉共線的點（`roundRun` 結尾）：earcut 遇到圓角旁一長串共線點會切出面積幾乎 0 的細長三角形，鰭尖上看起來是一顆顆黑點（使用者截圖前驗證到的；拿掉之後三角形也少了 3/4）。
-- 契約測試：`tests/fr2.test.js` [B]／[E]／[T]、`tests/fr2-calc.unit.test.js` [S]、`tests/fr2-3d.test.js`（沒有熱管、疊的順序）。
+- **第二輪（使用者 2026-12，4 點）**：
+  - **天線陣列跟著 BF IC 時，偏移 Y／X 藏起來**（`.fr2-ant-off`）：偏移＝3D「BF IC」分頁的 BF IC 位置推算出來的，卡片寫「BF IC 位置：下緣…、左緣… mm（在 3D「BF IC」分頁調）」。
+    ⚠ 陣列超出 RF 板會擋計算 → 3D 打不開 → 這時偏移那一格要出現（`markBadGlobals` 看到 `fr2_ant_dx／dz` 的錯誤就加 `body.fr2-ant-off-on`），錯誤訊息指路的「偏移・寬」才找得到。
+    單元間距／dummy／板邊保留（推算陣列大小要用）。陣列手填時偏移照舊出現。
+  - **FR2 的第 2 節標題＝「2. 鰭片設計」**（那一節在 FR2 只剩兩面鰭片；FR1 照舊「2. PCB 與機構尺寸」，標題裡兩個 span `fr1-only`／`fr2-only`）。
+  - **片數寫實際長得出來的**（使用者回報：前蓋做了禁長區域，3D 的鰭片比結果卡寫的少）：片數 `nf` 是「整個寬度排得下幾片」，面積本來就照每片實際的長度算（沒錯）；
+    整片落在禁長區域（前蓋另外有塑膠窗／天線罩）裡的那幾片實際上沒有。`Fr2Calc.koFinLen` 回 `real`、`frontCaps` 回 `nFin` → FR1 `R.Fin_Count_Real`、FR2 `sk.nfReal`、
+    `rru_result.fin_count_real`（`fin_count` 照舊是全寬片數）；畫面一律 `finNTxt(n, nReal)`：「22 片（全寬可排 38 片，16 片整片落在禁長區域／塑膠窗裡）」、卡片短版「22 片（全寬 38）」。
+    3D 的片數同一個數（`viewer3dFr2.js` 的 `finN`；`dbg.built().frontFinsReal`＝實際畫出來的片數）。
+  - **流阻比低於建議（< 4.5）＝提示、不告警**（使用者問「這種流阻比需要告警嗎」：前蓋熱少、鰭片本來就矮）：鰭片矮、間距寬，空氣好進出，散熱沒有問題，
+    只是鰭片面積用得不經濟（想再縮體積可以縮小 air gap）。共用分級 `arState(ar)`（FR1、FR2 都用）：> 12 ⛔ 過高、建議範圍內 ✅ 良好、> 6.5 ⚠️ 偏高（鰭片太密太深，自然對流進不去）、
+    < 4.5 ℹ 偏低（`is-low`，側欄標題色、不是告警色；tooltip 寫建議）。
+- 契約測試：`tests/fr2.test.js` [B]／[E]／[T]、`tests/fr2-calc.unit.test.js` [S]、`tests/fr2-3d.test.js`（沒有熱管、疊的順序）；第二輪見 `tests/fr2.test.js` [T] 後半、`tests/fr2-calc.unit.test.js` [T]。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 

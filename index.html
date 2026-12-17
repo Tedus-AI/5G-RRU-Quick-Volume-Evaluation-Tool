@@ -845,6 +845,7 @@ input,select,button,textarea{font-family:inherit;}
 .sidebar .ar-display.is-ok .rd-val,.sidebar .ar-display.is-ok .rd-msg{color:var(--sb-ok);}
 .sidebar .ar-display.is-poor .rd-val,.sidebar .ar-display.is-poor .rd-msg{color:var(--sb-warn);}
 .sidebar .ar-display.is-bad .rd-val,.sidebar .ar-display.is-bad .rd-msg{color:var(--sb-bad);}
+.sidebar .ar-display.is-low .rd-val,.sidebar .ar-display.is-low .rd-msg{color:var(--sb-title);}   /* 低於建議＝提示（不是告警色） */
 /* 流阻比卡片：找最低流阻比的 air gap（arFindLowest）；結果在卡片裡、套用＝寫回 Air Gap */
 .sidebar .ar-display .ar-find-btn{display:block;width:100%;margin-top:8px;padding:6px 10px;border:none;border-radius:999px;background:#fff;color:#0d2a45;font-weight:700;font-size:.76rem;cursor:pointer;}
 /* 鰭片禁長區域（I/O 處、手把、對鎖結構讓鰭片長不滿）：每一面一個卡片 —— 摘要、俯視小圖（從鰭片那一面看）、區域清單、新增鈕 */
@@ -1062,6 +1063,8 @@ body.band-fr2:not(.fr2-pw-free) .sidebar .fr2-pwf-only{display:none!important;}
 body.band-fr2:not(.fr2-pw-merged) .sidebar .fr2-pwm-only,body.band-fr2.fr2-pw-merged .sidebar .fr2-pw-sep{display:none!important;}
 /* 整機架構：單面散熱（前蓋不散熱）藏起熱往哪一面、前蓋鰭片；整片塑膠罩藏起前腔、前蓋厚、掃描角 */
 body.band-fr2.fr2-ant-follow .sidebar .fr2-ant-man,body.band-fr2:not(.fr2-ant-follow) .sidebar .fr2-ant-fol{display:none!important;}
+/* 天線陣列跟著 BF IC 時：陣列偏移＝3D「BF IC」分頁的 BF IC 位置推算出來的 → 藏起來（使用者 2026-12）；陣列超出 RF 板（擋計算、3D 打不開）時才出現，讓這裡改得到 */
+body.band-fr2.fr2-ant-follow:not(.fr2-ant-off-on) .sidebar .fr2-ant-off{display:none!important;}
 .sidebar .fr2-ant-auto{grid-column:1/-1;margin:2px 0 4px;padding:7px 9px;border:1px solid var(--sb-line);border-radius:10px;background:var(--sb-card);}
 .sidebar .fr2-ant-auto:empty,.sidebar .fr2-ant-relock:empty{display:none;}
 .sidebar .fr2-ant-auto .fa-head{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.74rem;color:var(--sb-label);line-height:1.5;}
@@ -1317,7 +1320,7 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <label class="fr2-ant-fol" title="fr2_ant_edge：最外圈 dummy 單元的格子邊到天線禁置區外框（設計圖：379 − 2 × 146 ＝ 87 mil ≈ 2.21 mm）">板邊 (mm)</label><input type="number" id="fr2_ant_edge" class="fr2-ant-fol" step="0.01" min="0" onchange="recalc()">
     <div class="row2 fr2-ant-man"><div><label title="fr2_ant_L：天線陣列（天線禁置區）沿 Y（上下）的尺寸。有 BF IC 時跟著 BF IC 推算（鎖定），按 ✂ 才手填">陣列長 Y (mm)</label><input type="number" id="fr2_ant_L" step="1" onchange="recalc()"></div><div><label title="fr2_ant_W：天線陣列（天線禁置區）沿 X（左右）的尺寸">陣列寬 X (mm)</label><input type="number" id="fr2_ant_W" step="1" onchange="recalc()"></div></div>
     <div class="fr2-ant-relock" id="fr2-ant-relock"></div>
-    <div class="row2"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿 Y（＋＝往上，遠離 I/O 端）。陣列跟著 BF IC 時＝3D「BF IC」分頁的 BF IC 位置推算出來的（改這一格＝BF IC 整組跟著移）">偏移 Y (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="fr2AntOffEdit('edgeB')"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿 X（＋＝往右）。陣列跟著 BF IC 時＝3D「BF IC」分頁的 BF IC 位置推算出來的（改這一格＝BF IC 整組跟著移）">偏移 X (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="fr2AntOffEdit('edgeL')"></div></div>
+    <div class="row2 fr2-ant-off"><div><label title="fr2_ant_dx：陣列中心離 RF 板中心，沿 Y（＋＝往上，遠離 I/O 端）。陣列跟著 BF IC 時＝3D「BF IC」分頁的 BF IC 位置推算出來的（改這一格＝BF IC 整組跟著移）">偏移 Y (mm)</label><input type="number" id="fr2_ant_dx" step="1" onchange="fr2AntOffEdit('edgeB')"></div><div><label title="fr2_ant_dz：陣列中心離 RF 板中心，沿 X（＋＝往右）。陣列跟著 BF IC 時＝3D「BF IC」分頁的 BF IC 位置推算出來的（改這一格＝BF IC 整組跟著移）">偏移 X (mm)</label><input type="number" id="fr2_ant_dz" step="1" onchange="fr2AntOffEdit('edgeL')"></div></div>
     <div class="row2 fr2-fmetal-only"><div><label title="fr2_scan_az：水平（方位）掃描角 ±，沿 X（左右）">水平掃描 ± (°)</label><input type="number" id="fr2_scan_az" step="1" min="0" onchange="recalc()"></div><div><label title="fr2_scan_el：垂直（仰角）掃描角 ±，沿 Y（上下）">垂直掃描 ± (°)</label><input type="number" id="fr2_scan_el" step="1" min="0" onchange="recalc()"></div></div>
     <label class="fr2-fmetal-only" title="fr2_scan_mg：掃描角再加幾度當餘裕；塑膠窗大小與窗旁鰭片的斜切都用「掃描角＋餘裕」">角度餘裕 (°)</label><input type="number" id="fr2_scan_mg" class="fr2-fmetal-only" step="1" min="0" onchange="recalc()">
     </div>
@@ -1330,7 +1333,7 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     </div>
   </div>
 
-  <div class="section-title" onclick="toggleSection(this)">2. PCB 與機構尺寸</div>
+  <div class="section-title" onclick="toggleSection(this)">2. <span class="fr1-only">PCB 與機構尺寸</span><span class="fr2-only">鰭片設計</span></div>
   <div class="section-body">
     <label class="fr1-only" title="L_pcb">PCB 長度 (mm)</label><input class="fr1-only" type="number" id="L_pcb" step="1" onchange="recalc()">
     <label class="fr1-only" title="W_pcb">PCB 寬度 (mm)</label><input class="fr1-only" type="number" id="W_pcb" step="1" onchange="recalc()">
@@ -2481,6 +2484,15 @@ const MARGIN_LEVELS = [
    > 12 是 DRC 不通過（computeAll）；參數控制台 #ar-tip 的說明文字（「建議值內，無風 AR 往低趨勢設計，反之亦然」）是使用者訂的設計原則。 */
 const AR_GOOD = [4.5, 6.5];
 function arGood(ar){return ar>=AR_GOOD[0]&&ar<=AR_GOOD[1];}
+/* 流阻比卡片的分級（FR1、FR2 共用）：> 12 過高（擋計算，DRC）；建議範圍內 良好；高於建議 ⚠ 偏高（鰭片太密太深，自然對流進不去）；
+   低於建議＝提示、不告警（使用者 2026-12：前蓋熱少、鰭片本來就矮 → 流阻比很低。鰭片矮、間距寬，空氣好進出，散熱沒有問題，
+   只是鰭片面積用得不經濟 —— 想再縮體積可以縮小 air gap 多排幾片） */
+function arState(ar){
+  if(ar>12)return {st:'is-bad',msg:'⛔ 過高 (High)'};
+  if(arGood(ar))return {st:'is-ok',msg:'✅ 良好 (Good)'};
+  if(ar>AR_GOOD[1])return {st:'is-poor',msg:'⚠️ 偏高（鰭片太密太深）'};
+  return {st:'is-low',msg:'ℹ 偏低（鰭片很矮，不影響散熱）',tip:'流阻比低於建議 '+AR_GOOD[0]+'：鰭片很矮、間距寬，空氣好進出，散熱沒有問題；只是鰭片面積用得不經濟 —— 想再縮體積，可以縮小 air gap（多排幾片、鰭片就不用那麼高）。'};
+}
 function marginLevel(m){return (typeof m==='number'&&isFinite(m))?MARGIN_LEVELS.find(l=>m<l.lt):null;}
 function marginVars(lv){return lv?'--st-fg:'+lv.fg+';--st-bg:'+lv.bg+';--st-bd:'+lv.bd+';--st-mk:'+lv.mk+';':'';}
 function marginRange(i){const L=MARGIN_LEVELS;return i===0?'<'+L[0].lt:i===L.length-1?'≥'+L[i-1].lt:L[i-1].lt+'–'+L[i].lt;}   // '<0'、'0–10'、'10–20'、'≥20'
@@ -3173,6 +3185,11 @@ function renderDimDerive(){
   document.getElementById('dd-W').textContent=n(f.W)+' mm';
   document.getElementById('dd-W-sum').textContent='PCB '+n(G.W_pcb)+' ＋ Left '+n(G.Left)+' ＋ Right '+n(G.Right);
 }
+/* 鰭片片數的寫法：全寬排得下 n 片，實際長得出來 nReal 片（整片落在禁長區域／塑膠窗裡的不算）；一樣就只寫 n。short＝卡片用的短版 */
+function finNTxt(n,nReal,short){
+  if(!(nReal>=0)||nReal===n)return n+' 片';
+  return short?nReal+' 片（全寬 '+n+'）':nReal+' 片（全寬可排 '+n+' 片，'+(n-nReal)+' 片整片落在禁長區域'+(isFr2()?'／塑膠窗':'')+'裡）';
+}
 /* 有效鰭片總長（禁長區域＋其他損失；Fr2Calc.koFinLen）：p.fin_ko＝區域清單、p.fin_ko_pct＝其他損失 %（FR2 由 fr2SinkP 換成這兩個名稱）。
    鰭片中心照計算用的排法（finCenters：Die-casting 用根部厚與根部 air gap）。沒有區域、沒有損失 → sum＝片數 × L（原本的結果不變） */
 function finKoOf(p,W,L,nf,t,gap){const k=Fr2Calc.koFinLen(p.fin_ko,L,W,nf>0?Fr2Calc.finCenters(W,nf,t,gap):[],p.fin_ko_pct);k.zones=Fr2Calc.koList(p.fin_ko).length;return k;}
@@ -3625,7 +3642,7 @@ function computeAll(params,comps){
     else if(p.Gap<4){drc=true;dm="⛔ 鰭片 Air gap "+p.Gap+"mm < 4mm 物理極限";}
     else if(p.fin_tech_selector_v2.includes("Embedded")&&FH>100){drc=true;dm="⛔ Embedded Fin 製程限制："+FH.toFixed(1)+"mm > 100mm";}
   }
-  return{Total_Power:TP,Min_dT_Allowed:MDA,Bottleneck_Name:BN,Area_req:AR,Fin_Height:FH,Volume_L:VL,total_weight_kg:tw,h_value,h_conv,h_rad,Bottleneck_Tj_Margin:BTM,Fin_Count:nf,rows,L_hsk:LH,W_hsk:WH,RRU_Height:RH,aspect_ratio:ar,drc_failed:drc,drc_msg:dm,drc_warn:dw,hs_weight_kg:hw,shield_weight_kg:sw,filter_weight_kg:fw,shielding_weight_kg:shw,pcb_weight_kg:pw,eff,eta_fin,T_hsk_base:THB,T_root:T_root_calc,G_root:G_root_calc,fin_ko:koR};
+  return{Total_Power:TP,Min_dT_Allowed:MDA,Bottleneck_Name:BN,Area_req:AR,Fin_Height:FH,Volume_L:VL,total_weight_kg:tw,h_value,h_conv,h_rad,Bottleneck_Tj_Margin:BTM,Fin_Count:nf,Fin_Count_Real:nf>0?koR.real:0,rows,L_hsk:LH,W_hsk:WH,RRU_Height:RH,aspect_ratio:ar,drc_failed:drc,drc_msg:dm,drc_warn:dw,hs_weight_kg:hw,shield_weight_kg:sw,filter_weight_kg:fw,shielding_weight_kg:shw,pcb_weight_kg:pw,eff,eta_fin,T_hsk_base:THB,T_root:T_root_calc,G_root:G_root_calc,fin_ko:koR};
 }
 
 // FR2 疊板＋雙面散熱（band＝FR2 的專案）
@@ -3850,6 +3867,8 @@ function fr2SolveSink(kind,Q,MDA,p,lay){   // p＝fr2SinkP(…, kind)：這一�
   // 有效鰭片長的涵蓋率（禁長區域＋其他損失；前蓋另外有塑膠窗與斜切，涵蓋率只算禁長區域的部分）
   {const kq=koFor();out.ko={cover:kq.cover,sum:kq.sum,full:kq.full,pct:kq.pct,n:kq.rects.length,zones:Fr2Calc.koList(p.fin_ko).length};}
   out.capShare=kind==='front'&&FHok>0?Fr2Calc.cappedShare(capsFor(),FHok):0;
+  // 實際長得出來的片數：片數 nf 是「整個寬度排得下幾片」（面積照每片實際的長度算，沒有錯）；整片落在禁長區域（前蓋另外有塑膠窗／天線罩）裡的那幾片實際上沒有 → 畫面寫實際的
+  out.nfReal=nf>0?(kind==='front'?capsFor().nFin:koFor().real):0;
   out.THB=Q>0?p.T_amb+MDA/p.Margin:p.T_amb;
   // DRC：跟 FR1 同一套規則，各自檢查
   let drc='',dw='';
@@ -4162,10 +4181,9 @@ function fr2FinUI(){
     else if(sk&&!(sk.Q>0))m='沒有熱往這一面 → 不長鰭片';
     else if(sk&&sk.drc){v='—';st='is-bad';m='⛔ '+String(sk.drc).replace(/^⛔\s*/,'');}
     else if(sk&&sk.aspect_ratio>0){const ar=sk.aspect_ratio;v=ar.toFixed(1);
-      if(ar>12){st='is-bad';m='⛔ 過高 (High)';}else if(arGood(ar)){st='is-ok';m='✅ 良好 (Good)';}else{st='is-poor';m='⚠️ 不佳 (Poor)';}
-      m+=' · '+sk.nf+' 片 × '+sk.FH.toFixed(1)+' mm';}
+      const as=arState(ar);st=as.st;m=as.msg+' · '+finNTxt(sk.nf,sk.nfReal,true)+' × '+sk.FH.toFixed(1)+' mm';box.title=as.tip||'';}
     else if(sk){v='0';m='不需要鰭片（基板就夠）';}
-    val.textContent=v;msg.textContent=m;['is-ok','is-poor','is-bad'].forEach(c=>box.classList.toggle(c,c===st));
+    val.textContent=v;msg.textContent=m;['is-ok','is-poor','is-bad','is-low'].forEach(c=>box.classList.toggle(c,c===st));if(st!=='is-low')box.title='';
     const res=document.getElementById('fr2-ar-'+k+'-res');
     if(res&&!res.hidden&&(fr2ArKey[k]===null||arFindStateKey()!==fr2ArKey[k])){res.hidden=true;res.innerHTML='';fr2ArKey[k]=null;}
   });
@@ -4386,7 +4404,7 @@ function fr2BfAtLine(){
   const pl=bfPlanNow&&bfPlanNow.plan;if(!pl||!pl.ok||!isFinite(pl.edgeB))return '';
   const at=fr2BfAt(),f1=v=>(+v).toFixed(1),fx=at.b!=null||at.l!=null;
   return '<div class="dd-sum" title="BF IC 的座標＝3D 模擬視圖「BF IC」分頁的「離 RF 板下緣／左緣」（最下面那一列／最左邊那一行的中心）。'+
-    (fx?'填過的方向固定在那裡，天線陣列照 BF IC 的位置推算（中心＝BF IC 整組的中心）；改列距、行距、每顆的單元時那一列／那一行不動':'沒填＝陣列照參數控制台的偏移擺、BF IC 置中在陣列')+'">BF IC 位置：下緣 '+f1(pl.edgeB)+(at.b!=null?'（固定）':'')+'、左緣 '+f1(pl.edgeL)+(at.l!=null?'（固定）':'')+' mm</div>';
+    (fx?'填過的方向固定在那裡，天線陣列照 BF IC 的位置推算（中心＝BF IC 整組的中心）；改列距、行距、每顆的單元時那一列／那一行不動':'沒填＝陣列照參數控制台的偏移擺、BF IC 置中在陣列')+'">BF IC 位置：下緣 '+f1(pl.edgeB)+(at.b!=null?'（固定）':'')+'、左緣 '+f1(pl.edgeL)+(at.l!=null?'（固定）':'')+' mm（在 3D「BF IC」分頁調）</div>';
 }
 /* 掃描軸心：BF IC 每一組的中心（離天線陣列中心多少）→ G._scan（Fr2Calc.layout 讀；底線開頭＝不存檔） */
 function fr2ScanSet(){
@@ -4443,11 +4461,9 @@ function updateHDisplay(){
   // 狀態用 class（is-ok／is-poor／is-bad），顏色在 CSS 指定 —— 不寫行內色，換底色時才不會漏改、文字看不清
   let arBox=document.getElementById('ar-display'),arSt='';
   if(ar>0){arEl.textContent=ar.toFixed(1);
-    if(ar>12){arSt='is-bad';arMsg.textContent='⛔ 過高 (High)';}
-    else if(arGood(ar)){arSt='is-ok';arMsg.textContent='✅ 良好 (Good)';}
-    else{arSt='is-poor';arMsg.textContent='⚠️ 不佳 (Poor)';}
+    const as=arState(ar);arSt=as.st;arMsg.textContent=as.msg;arBox.title=as.tip||'';
   } else {arEl.textContent='--';arMsg.textContent='等待計算...';}
-  ['is-ok','is-poor','is-bad'].forEach(c=>arBox.classList.toggle(c,c===arSt));
+  ['is-ok','is-poor','is-bad','is-low'].forEach(c=>arBox.classList.toggle(c,c===arSt));if(arSt!=='is-low')arBox.title='';
   arFindStale();
   let isDC=G.fin_tech_selector_v2.includes("Die-casting");
   document.getElementById('diecast-params').style.display=isDC?'':'none';
@@ -4623,6 +4639,7 @@ function badGlobalsHtml(bad){
 }
 function markBadGlobals(bad){
   const set=new Set((bad||[]).map(b=>gViewId(b.key)));
+  document.body.classList.toggle('fr2-ant-off-on',set.has('fr2_ant_dx')||set.has('fr2_ant_dz'));
   document.querySelectorAll('#sidebar input[type=number],#sidebar select').forEach(el=>{const on=set.has(el.id);el.classList.toggle('sb-bad',on);if(on)el.setAttribute('aria-invalid','true');else el.removeAttribute('aria-invalid');});
   if(typeof sbTabsApply==='function')sbTabsApply();
 }
@@ -5516,7 +5533,7 @@ function vrSteps(R,g){
     {label:'所需散熱面積', v:(+R.Area_req).toFixed(3), u:'m²', note:'h '+hv.h_value.toFixed(2)+' W/m²K · η '+R.eff.toFixed(2),
      f:'＝ 熱負載'+(sfOn?' × '+fmtSF(sf):'')+' ÷ (h × η × 允許溫升)',
      tip:'h＝對流 '+hv.h_conv.toFixed(2)+' ＋ 輻射 '+hv.h_rad.toFixed(2)+' W/m²K；η＝鰭片效率 '+R.eta_fin.toFixed(3)+' × 製程係數 '+fe.eta_process+'（'+(fe.isDC?'Die-casting':'Embedded')+(fe.custom?'，自訂':'')+'）'},
-    {label:'鰭片高度', v:f1(R.Fin_Height), u:'mm', note:R.Fin_Count+' 片 · fin pitch '+vrN(pitch)+' mm'+(koOn(R.fin_ko)?' · '+koTxt(R.fin_ko):''),
+    {label:'鰭片高度', v:f1(R.Fin_Height), u:'mm', note:finNTxt(R.Fin_Count,R.Fin_Count_Real)+' · fin pitch '+vrN(pitch)+' mm'+(koOn(R.fin_ko)?' · '+koTxt(R.fin_ko):''),
      f:R.Fin_Height>0?(koOn(R.fin_ko)?'面積 ＝ 底面 L×W ＋ 2 × 有效鰭片總長 × 鰭片高':'面積 ＝ 底面 L×W ＋ 2 × 片數 × L × 鰭片高'):'底面積已足夠，不需要鰭片',
      tip:'片數＝寬 '+R.W_hsk.toFixed(0)+' mm 以 fin pitch（中心距＝air gap '+vrN(g.Gap)+' ＋ 厚度 '+vrN(g.Fin_t)+' mm）排得下的片數；鰭片高度由所需散熱面積反推。'+
        (koOn(R.fin_ko)?'有效鰭片總長＝每片鰭片扣掉禁長區域（I/O 處、手把、對鎖結構）後的長度加總'+(R.fin_ko.pct?'，再扣其他損失 '+(+R.fin_ko.pct.toFixed(1))+'%':'')+'＝ '+(R.fin_ko.sum/1000).toFixed(2)+' m（片數 × L ＝ '+(R.fin_ko.full/1000).toFixed(2)+' m）。':'')},
@@ -5637,7 +5654,7 @@ function fr2SinkStepsHtml(sk,R,g){
   }else{
     h+=step(3,'所需散熱面積',(+sk.Area_req).toFixed(3),'m²','h '+sk.h_value.toFixed(2)+' W/m²K · η '+sk.eff.toFixed(2),'＝ 熱負載'+(sfOn?' × '+fmtSF(sf):'')+' ÷ (h × η × 允許溫升)',
       'h＝對流 '+sk.h_conv.toFixed(2)+' ＋ 輻射 '+sk.h_rad.toFixed(2)+' W/m²K；η＝鰭片效率 '+sk.eta_fin.toFixed(3)+' × 製程係數 '+fe.eta_process);
-    h+=step(4,'鰭片高',f1(sk.FH),'mm',fn.tech+' · '+sk.nf+' 片 · air gap '+vrN(fn.gap)+' · fin pitch '+vrN(+pitch.toFixed(3))+' mm'+(sk.kind==='front'&&sk.capShare>0?' · '+(sk.capShare*100).toFixed(0)+'% 斜切':'')+(koOn(sk.ko)?' · '+koTxt(sk.ko):''),
+    h+=step(4,'鰭片高',f1(sk.FH),'mm',fn.tech+' · '+finNTxt(sk.nf,sk.nfReal)+' · air gap '+vrN(fn.gap)+' · fin pitch '+vrN(+pitch.toFixed(3))+' mm'+(sk.kind==='front'&&sk.capShare>0?' · '+(sk.capShare*100).toFixed(0)+'% 斜切':'')+(koOn(sk.ko)?' · '+koTxt(sk.ko):''),
       sk.FH>0?(sk.kind==='front'?'面積 ＝ (L×W − '+(lay.radome?'天線罩':'塑膠窗')+') ＋ 2 × 每片鰭片側面（窗旁照掃描角斜切'+(koOn(sk.ko)?'、扣掉禁長區域':'')+'）':(koOn(sk.ko)?'面積 ＝ 底面 L×W ＋ 2 × 有效鰭片總長 × 鰭片高':'面積 ＝ 底面 L×W ＋ 2 × 片數 × L × 鰭片高')):'底面積已足夠，不需要鰭片',
       sk.kind==='front'?'塑膠窗 '+(lay.win?(lay.win.x1-lay.win.x0).toFixed(0)+' × '+(lay.win.z1-lay.win.z0).toFixed(0)+' mm'+(lay.wins&&lay.wins.length>1?'（十字形）':''):'—')+'（天線禁置區＋掃描範圍：水平、垂直都以每組 H／V 極化的中心為軸心，取前蓋外表面高 '+vrN(lay.h0)+' mm）；窗旁的鰭片高度上限＝離掃描軸心的距離 ÷ tan(掃描角＋餘裕) − '+vrN(lay.h0)+' mm':'');
   }
@@ -5896,7 +5913,7 @@ function build3dDataFr2(){
       sink:x.Sink,sinkOvr:!!x.SinkOvr,bfic:Fr2Calc.isBfic(x),spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight,boss:s.bossSize,epad:s.epadSize,gap:s.icToHSK,dir:s.heatDirection}:null};
   });
   // 兩面散熱器：鰭片（各自的製程、air gap、厚度、拔模角）、基板溫度 THB（均溫）、h、η、K_FIN（3D 的鰭片溫度用 1D 鰭片方程式，跟計算同一組值）
-  const sk=k=>{const q=f[k],fn=(f.fin&&f.fin[k])||fr2FinOf(g,k);return {nf:q.nf,FH:fin(q.FH),T_root:q.T_root,isDC:q.isDC,Q:q.Q,THB:q.THB,drc:q.drc||'',capShare:q.capShare||0,
+  const sk=k=>{const q=f[k],fn=(f.fin&&f.fin[k])||fr2FinOf(g,k);return {nf:q.nf,nfReal:q.nfReal,FH:fin(q.FH),T_root:q.T_root,isDC:q.isDC,Q:q.Q,THB:q.THB,drc:q.drc||'',capShare:q.capShare||0,
     h:q.h_value,eta:q.eta_fin,k_fin:fn.fe.k_fin,MDA:q.MDA,bn:q.bn?String(q.bn.Component||''):'',
     gap:fn.gap,fin_t:fn.fin_t,tech:fn.tech,draft:fn.draft,ar:q.aspect_ratio,
     ko:Fr2Calc.koList(g[FR2_SINK_FIN[k].ko]),koInfo:q.ko||null};};   // 禁長區域（從這一面的鰭片看；3D 畫缺口）
@@ -7159,7 +7176,7 @@ function rruDesignResult(g,comps){
   Object.assign(out,{
     fin_tech:isDC?'Die-casting':'Embedded',
     L_hsk:r3(R.L_hsk),W_hsk:r3(R.W_hsk),H_rru:r3(R.RRU_Height),t_base:r3(g.t_base),
-    fin_height:r3(R.Fin_Height),fin_count:R.Fin_Count,fin_t:r3(g.Fin_t),gap:r3(g.Gap),
+    fin_height:r3(R.Fin_Height),fin_count:R.Fin_Count,fin_count_real:R.Fin_Count_Real,fin_t:r3(g.Fin_t),gap:r3(g.Gap),
     h:r3(R.h_value),h_conv:r3(R.h_conv),h_rad:r3(R.h_rad),eta_fin:r3(R.eta_fin),
     eta_process:fe.eta_process,k_fin:fe.k_fin,coef_custom:!!g['fin_custom_'+fe.key],
     heat_W:r3(vrHeatLoad(R)),margin:g.Margin,T_amb:g.T_amb,volume_L:r3(R.Volume_L),
@@ -7181,7 +7198,7 @@ function rruDesignResultFr2(g,comps){
   const sink=sk=>{const fn=fr2FinOf(g,sk.kind);return {heat_W:r3(sk.Q),margin:fr2SF(g,sk.kind),allowed_dT:isFinite(sk.minAllowed)?r3(sk.minAllowed):null,bottleneck:sk.bn?sk.bn.Component:null,
     fin_tech:fn.isDC?'Die-casting':'Embedded',fin_t:r3(fn.fin_t),gap:r3(fn.gap),eta_process:fn.fe.eta_process,k_fin:fn.fe.k_fin,coef_custom:!!g['fin_custom_'+fn.fe.key],
     draft_deg:fn.isDC?fn.draft:undefined,aspect_ratio:isFinite(sk.aspect_ratio)?r3(sk.aspect_ratio):undefined,
-    fin_height:isFinite(sk.FH)?r3(sk.FH):null,fin_count:sk.nf,h:r3(sk.h_value),h_conv:r3(sk.h_conv),h_rad:r3(sk.h_rad),eta_fin:r3(sk.eta_fin),T_sink:r3(sk.THB),
+    fin_height:isFinite(sk.FH)?r3(sk.FH):null,fin_count:sk.nf,fin_count_real:sk.nfReal,h:r3(sk.h_value),h_conv:r3(sk.h_conv),h_rad:r3(sk.h_rad),eta_fin:r3(sk.eta_fin),T_sink:r3(sk.THB),
     T_root:sk.isDC?r3(sk.T_root):undefined,G_root:sk.isDC?r3(sk.G_root):undefined,fin_cover:sk.ko?r3(sk.ko.cover):1};};
   const lay=R.fr2.lay;
   Object.assign(out,{

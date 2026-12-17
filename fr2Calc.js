@@ -529,7 +529,8 @@
       raw = per.reduce(function (s, v) { return s + v; }, 0);
     }
     var sum = pc ? raw * (1 - pc / 100) : raw;
-    return { sum: sum, full: full, cover: full > 0 ? sum / full : 1, raw: raw, per: per, rects: rects, pct: pc, n: n };
+    var real = per ? per.filter(function (v) { return v > 0.05; }).length : n;   // 實際長得出來的片數（整片落在禁長區域裡的不算）
+    return { sum: sum, full: full, cover: full > 0 ? sum / full : 1, raw: raw, per: per, rects: rects, pct: pc, n: n, real: real };
   }
 
   /* 前蓋每一片鰭片沿長度取樣，算每一點可以長多高（cap，從前蓋外表面算起）：
@@ -565,21 +566,24 @@
     return { xs: s && ok(s.xs) ? s.xs.slice() : [0], zs: s && ok(s.zs) ? s.zs.slice() : [0] };
   }
   function frontCaps(lay, zs, skip) {   // skip(x, z)＝這一點沒有鰭片（禁長區域，見 koRects）
-    var L = lay.L, n = Math.max(1, Math.ceil(L / STEP)), dx = L / n, caps = [], nInf = 0, nSamp = 0;
+    var L = lay.L, n = Math.max(1, Math.ceil(L / STEP)), dx = L / n, caps = [], nInf = 0, nSamp = 0, nFin = 0;
     for (var i = 0; i < zs.length; i++) {
+      var has = false;   // 這一片有沒有長得出來的地方（整片落在塑膠窗／天線罩／禁長區域裡 → 實際上沒有這一片）
       for (var k = 0; k < n; k++) {
         var x = (k + 0.5) * dx;
         if (skip && skip(x, zs[i])) continue;
         var c = capAt(lay, x, zs[i]);
         if (c < 0) continue;
         nSamp++;
+        if (c > 0.05) has = true;
         if (!isFinite(c)) nInf++; else caps.push(c);
       }
+      if (has) nFin++;
     }
     caps.sort(function (p, q) { return p - q; });
     var pre = new Array(caps.length + 1); pre[0] = 0;
     for (var j = 0; j < caps.length; j++) pre[j + 1] = pre[j] + caps[j];
-    return { caps: caps, pre: pre, nInf: nInf, dx: dx, nSamp: nSamp };
+    return { caps: caps, pre: pre, nInf: nInf, dx: dx, nSamp: nSamp, nFin: nFin };
   }
   /* 鰭片名目高度 FH 時，所有前蓋鰭片單面的側面積（mm²）＝ dx × Σ min(FH, cap) */
   function capSum(c, FH) {
