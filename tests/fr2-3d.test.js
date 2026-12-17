@@ -849,6 +849,17 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   await page.waitForTimeout(500);
   const S2 = await page.evaluate(() => ({ at: fr2BfAt(), eb: document.querySelector('#f3d-bf-eb-auto').getAttribute('aria-pressed') }));
   ok('下緣固定在置中的位置（偏移 0）→ 按「置中」清掉固定、鈕變亮', Math.abs(S2a.dx) < 0.01 && S2a.at.b != null && S2.at.b === null && S2.eb === 'true', { S2a, S2 });
+  // 沒固定、偏移是參數控制台填的（fr2AntOffEdit 清掉固定）→ 格子顯示數字、「置中」鈕是暗的，按了偏移歸 0
+  await page.evaluate(() => { const el = document.getElementById('fr2_ant_dx'); el.value = '-5'; el.dispatchEvent(new Event('change')); switchTab(3); });
+  await page.waitForTimeout(500);
+  const S3a = await page.evaluate(() => ({ dx: G.fr2_ant_dx, at: fr2BfAt(), eb: document.querySelector('#f3d-bf-eb-auto').getAttribute('aria-pressed'), v: document.querySelector('#f3d-bf-eb').value }));
+  await page.evaluate(() => document.querySelector('#f3d-bf-eb-auto').click());
+  await page.waitForTimeout(500);
+  const S3 = await page.evaluate(() => ({ dx: G.fr2_ant_dx, eb: document.querySelector('#f3d-bf-eb-auto').getAttribute('aria-pressed') }));
+  ok('沒固定、參數控制台填了偏移・長 −5 → 「置中」鈕是暗的、格子有數字；按了 → 偏移歸 0、鈕變亮', S3a.dx === -5 && S3a.at.b === null && S3a.eb === 'false' && S3a.v !== '' && S3.dx === 0 && S3.eb === 'true', { S3a, S3 });
+  const S4 = await page.evaluate(async () => { await cloudLoadOne('F2'); G.fr2_ant_manual = true; recalc(); switchTab(3); await new Promise(r => setTimeout(r, 600));
+    const t = document.querySelector('#f3d-bf-antman'); return t ? t.innerText : ''; });
+  ok('手填的提示寫清楚：排法與位置不動、間距改照天線單元（其他列、行可能挪一點）', /排法與位置不動/.test(S4) && /間距改照天線單元/.test(S4) && /可能挪一點/.test(S4), S4);
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);

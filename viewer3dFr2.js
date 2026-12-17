@@ -2768,7 +2768,8 @@ function renderBf() {
   if (b.antManual && !ant) {
     const A = P.lay.arr, outA = A && pl.chips.some(ch => ch.x < A.x0 - 1e-6 || ch.x > A.x1 + 1e-6 || ch.z < A.z0 - 1e-6 || ch.z > A.z1 + 1e-6);
     h += '<div class="antman" id="f3d-bf-antman"><b>天線陣列目前是手填的 ' + (A ? f1(A.x1 - A.x0) + ' × ' + f1(A.z1 - A.z0) + ' mm' : '') + '，不會跟著 BF IC 變</b>' +
-      '：BF IC 只是置中在這個陣列裡' + (outA ? '，有 BF IC 落在陣列外面' : '') + '。按下面的鈕 → BF IC 留在現在的排法與位置（' + pl.r + ' 列 × ' + pl.c + ' 行、最下面那一列離 RF 板下緣 ' + f1(pl.edgeB) + '、最左邊那一行離左緣 ' + f1(pl.edgeL) + ' mm），' +
+      '：BF IC 只是置中在這個陣列裡' + (outA ? '，有 BF IC 落在陣列外面' : '') + '。按下面的鈕 → 排法與位置不動（' + pl.r + ' 列 × ' + pl.c + ' 行、最下面那一列離 RF 板下緣 ' + f1(pl.edgeB) + '、最左邊那一行離左緣 ' + f1(pl.edgeL) + ' mm），' +
+      '間距改照天線單元（沒填的列距／行距＝每顆子陣列的大小' + (pl.split ? '、H／V 兩組中間＝多空 ' + (o.gapK != null ? o.gapK : 2) + ' 排天線單元' : '') + '），所以其他列、行可能挪一點；' +
       '天線陣列照 BF IC 推算（BF IC 的範圍＋每顆的子陣列＋dummy＋板邊），之後改列距、行距、位置，陣列與塑膠窗都跟著變。' +
       '<br><button type="button" class="mini" id="f3d-bf-follow" title="跟參數控制台「天線陣列與掃描角」的 ↺ 跟著 BF IC 同一件事">↺ 改成跟著 BF IC</button></div>';
   }
@@ -2795,7 +2796,8 @@ function renderBf() {
   if (BF_MSG) h += '<div class="warn">⚠ ' + esc(BF_MSG) + '</div>';
   const posTip = at ? '填了＝BF IC 固定在這個座標（中心到 RF 板邊），天線陣列＝BF IC 的範圍＋每顆子陣列＋dummy＋板邊，照這個位置推算（參數控制台的陣列偏移跟著換）；之後改列距、行距、每顆的天線單元，這一列／這一行不動。前蓋的塑膠窗（照掃描角）、窗旁的鰭片跟著移，溫度重算。空白＝置中（陣列在 RF 板中間）'
     : '整組＝BF IC＋天線陣列一起移（BF IC 照舊在它負責的天線單元正後方）；改的是參數控制台「天線陣列與掃描角」的偏移 → 前蓋的塑膠窗（照掃描角）、窗旁的鰭片跟著移，溫度重算。空白＝置中（陣列在 RF 板中間）';
-  const offB = at ? at.b != null : ps ? Math.abs(ps.dx) > 1e-9 : false, offL = at ? at.l != null : ps ? Math.abs(ps.dz) > 1e-9 : false;
+  // 自己填了＝固定了 BF IC 的座標，或陣列有偏移（沒固定、偏移是參數控制台填的也算）→ 格子顯示數字、「置中」鈕是暗的（按了清掉）
+  const offB = !!(at && at.b != null) || !!(ps && Math.abs(ps.dx) > 1e-9), offL = !!(at && at.l != null) || !!(ps && Math.abs(ps.dz) > 1e-9);
   h += bfNumRow('eb', 'edgeB', '離 RF 板下緣', '最下面那一列 BF IC 的中心離 RF 板下緣（I/O 端）的距離。' + posTip + '。可填 ' + rg(ps && ps.rangeB) + ' mm（陣列不可以超出 RF 板）',
     offB ? f1(pl.edgeB) : null, isFinite(pl.edgeB) ? f1(pl.edgeB) : '', !offB, '置中', '陣列在 RF 板中間');
   h += bfNumRow('el', 'edgeL', '離 RF 板左緣', '最左邊那一行 BF IC 的中心離 RF 板左緣的距離（從天線面看、I/O 端朝下的左邊；從 BF IC 那一面看是右邊）。' + posTip + '。可填 ' + rg(ps && ps.rangeL) + ' mm',
@@ -2876,8 +2878,8 @@ $('bf').addEventListener('click', e => {
       else a.blur();                                                                         // 別格打到一半 → 照常送出（同步重算），再清這一格
     }
     const ps = P && P.bf && P.bf.pos, at = P && P.bf && P.bf.at;
-    // 固定了 BF IC 的座標（陣列跟著 BF IC）→ 有固定就清掉（偏移剛好是 0 也一樣）；陣列手填 → 有偏移才清
-    const set = at ? (k === 'edgeB' ? at.b : at.l) != null : !!(ps && Math.abs(k === 'edgeB' ? ps.dx : ps.dz) > 1e-9);
+    // 固定了 BF IC 的座標（偏移剛好是 0 也一樣）或陣列有偏移（沒固定、偏移是參數控制台填的）→ 清掉、回到置中
+    const set = !!(at && (k === 'edgeB' ? at.b : at.l) != null) || !!(ps && Math.abs(k === 'edgeB' ? ps.dx : ps.dz) > 1e-9);
     if (k === 'edgeB' || k === 'edgeL') { if (set) bfPosEdit({ [k]: null }); else { BF_MSG = ''; renderBf(); } }
     else if (P && P.bf && P.bf.opts && P.bf.opts[k] != null) bfEdit({ [k]: undefined }); else renderBf();
   }
