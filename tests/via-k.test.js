@@ -185,10 +185,10 @@ function ok(name, cond, extra) {
   await page.evaluate(() => {
     const comps = JSON.parse(JSON.stringify({ rf: components.rf, digital: components.digital, pwr: components.pwr }));
     window.__db = { projects: {
-      X: { project_name: 'VIA 案', global_params: Object.assign({}, G),
+      X: { project_name: 'VIA 案', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, G),
            thermal_specs: { Driver_PA: { epadSize: '5×5', heatSourceSize: '6×6', via: { fill: 'copper', pitchMil: 30 } } },
            rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr, validation_data: { rf: [] } },
-      Y: { project_name: '沒有 via 的案子', global_params: Object.assign({}, G), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
+      Y: { project_name: '沒有 via 的案子', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, G), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
     } };
     window.__writes = [];
     fbOk = true;
@@ -233,9 +233,11 @@ function ok(name, cond, extra) {
      && /Thermal Via 元件 4 顆：1 顆用 AI-Thermal 的逐顆 K_eff、3 顆用通用值 K_Via/.test(e3.alerts[0] || ''), e3);
   // 複製專案：新文件沒有 AI-Thermal 的資料 → 改用通用值，提示
   await page.evaluate(async () => { window.__alerts = []; document.getElementById('copyProjectName').value = 'VIA 案 複本'; await confirmCopyProject(); });
-  const e4 = await page.evaluate(() => ({ src: calcResults.rows.find(x => x.Component === 'Driver PA').Via_Src, alerts: window.__alerts.slice(), id: currentProjectId,
-    copySpecs: (window.__db.projects[currentProjectId] || {}).thermal_specs, dirty: projectIsDirty() }));
-  ok('複製專案：複本沒有 thermal_specs → 畫面改用通用值、提示「不會跟著複製」、不算未存修改', e4.src === 'generic' && !e4.copySpecs
+  // 複本也沒有 AI-Thermal 的分類 PCB 板厚 → 先擋計算（板厚一律用 AI-Thermal 的）；補上板厚（模擬到 AI-Thermal 設定之後）再看 K
+  const e4 = await page.evaluate(() => { const r = { blocked: calcResults.blocked, alerts: window.__alerts.slice(), id: currentProjectId,
+    copySpecs: (window.__db.projects[currentProjectId] || {}).thermal_specs, dirty: projectIsDirty() };
+    setProjPcbThickness({ RF: 2, Digital: 2, PWR: 2 }); recalc(); r.src = calcResults.rows.find(x => x.Component === 'Driver PA').Via_Src; return r; });
+  ok('複製專案：複本沒有 thermal_specs（也沒有板厚 → 先擋計算）→ 補上板厚後用通用值、提示「不會跟著複製」、不算未存修改', e4.blocked && e4.src === 'generic' && !e4.copySpecs
      && /AI-Thermal 的資料（含 Thermal Via 設計與分類 PCB 板厚）不會跟著複製/.test(e4.alerts[0] || '') && !e4.dirty, e4);
 
   console.log('\n[F] PDF');

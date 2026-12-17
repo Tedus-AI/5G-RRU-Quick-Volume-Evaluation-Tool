@@ -2,12 +2,12 @@
  * 板厚連動（PCB 板厚度／銅塊厚度）＋ K(銅塊) 參數 ＋ 參數控制台調寬/收合 —— headless 驗證
  * ---------------------------------------------------------------------------
  * 驗證情境：
- *   [A] 板厚由參數控制台統一：Thermal Via 吃 t_PCB、Copper Coin 吃 Coin_T_Setting、
+ *   [A] 板厚統一帶入：Thermal Via 吃 AI-Thermal 的分類 PCB 板厚（沒有 t_PCB 退路，使用者 2026-12）、Copper Coin 吃 Coin_T_Setting、
  *       IC top/None 不適用（歸 0、顯示「—」、不參與計算）；欄位不再逐顆編輯。
  *   [B] K (銅塊)：預設 380 時與舊的寫死值逐列相同（回歸）；改值 R_int 跟著變；
  *       空值時 fallback 380（不可變成 0）。
- *   [C] 舊專案遷移：專案沒存過全域厚度 → 由元件回推「最常見非零值」並統一，
- *       橫幅逐顆列出被改的元件；專案已有全域值 → 照用不回推。
+ *   [C] 舊專案遷移（銅塊厚度）：專案沒存過 → 由元件回推「最常見非零值」並統一，
+ *       橫幅逐顆列出被改的元件；專案已有全域值 → 照用不回推。Thermal Via 不回推（一律用 AI-Thermal 的板厚）。
  *   [D] 參數控制台：拖曳調寬（含上下限）、點一下收合／展開、標題列按鈕、
  *       localStorage 記憶、寬度變動後 Plotly 重算、登入前分隔線不顯示。
  *   [E] 標題列（含收合鈕）捲動時固定在頂端；切到 3D 頁自動收合、離開還原（不寫 localStorage、
@@ -49,24 +49,22 @@ const near = (a, b, eps) => Math.abs(a - b) < (eps || 1e-9);
 
   await page.waitForFunction(() => typeof calcResults !== 'undefined' && calcResults && calcResults.rows.length > 0);
 
-  console.log('\n[A] 板厚由參數控制台統一');
+  console.log('\n[A] 板厚統一帶入');
   const a = await page.evaluate(() => {
-    const byName = n => calcResults.rows.find(r => r.Component === n);
-    const rows = ['rf','digital','pwr'].flatMap(c => components[c].map(x => ({bt:x.Board_Type, t:x['Thick(mm)'], n:x.Component})));
-    return { tPCB: G.t_PCB, coinT: G.Coin_T_Setting, kCoin: G.K_Coin, rows,
+    const rows = ['rf','digital','pwr'].flatMap(c => components[c].map(x => ({bt:x.Board_Type, t:x['Thick(mm)'], n:x.Component, cat:c})));
+    return { pcb: projPcbThickness, coinT: G.Coin_T_Setting, kCoin: G.K_Coin, rows, el: !!document.getElementById('t_PCB'),
              via: rows.filter(r => r.bt === 'Thermal Via').map(r => r.t),
              coin: rows.filter(r => r.bt === 'Copper Coin').map(r => r.t),
              none: rows.filter(r => r.bt === 'None').map(r => r.t) };
   });
-  ok('新全域欄位有預設值（t_PCB=2、銅塊厚=2.5、K(銅塊)=380）',
-     a.tPCB === 2 && a.coinT === 2.5 && a.kCoin === 380, a);
-  ok('Thermal Via 元件的板厚都等於 t_PCB', a.via.every(t => t === a.tPCB), a.via);
+  ok('全域欄位有預設值（銅塊厚=2.5、K(銅塊)=380）；參數控制台沒有 PCB 板厚（t_PCB）', a.coinT === 2.5 && a.kCoin === 380 && !a.el, a);
+  ok('Thermal Via 元件的板厚都等於 AI-Thermal 的分類板厚（內建範例 2）', a.via.length > 0 && a.via.every(t => t === 2) && a.pcb.RF === 2, a.via);
   ok('Copper Coin 元件的板厚都等於銅塊厚度', a.coin.every(t => t === a.coinT), a.coin);
   ok('IC top / None 元件的板厚為 0（不適用）', a.none.every(t => t === 0), a.none);
 
   const a2 = await page.evaluate(() => {
     const before = calcResults.rows.find(r => r.Component === 'Driver PA').R_int;
-    document.getElementById('t_PCB').value = '1.6'; recalc();
+    setProjPcbThickness(Object.assign({}, projPcbThickness, { RF: 1.6 })); recalc();
     const via = components.rf.filter(c => c.Board_Type === 'Thermal Via').map(c => c['Thick(mm)']);
     const after = calcResults.rows.find(r => r.Component === 'Driver PA').R_int;
     // 板厚欄不可逐顆編輯：該格是純文字，不是 input
@@ -74,25 +72,25 @@ const near = (a, b, eps) => Math.abs(a - b) < (eps || 1e-9);
     return { via, before, after, isText: !cell.querySelector('input'), cls: cell.firstElementChild.className,
              title: cell.firstElementChild.getAttribute('title') };
   });
-  ok('改 t_PCB → 所有 Thermal Via 元件板厚跟著變', a2.via.every(t => t === 1.6), a2.via);
+  ok('AI-Thermal 的 RF 板厚改 1.6 → RF 的 Thermal Via 元件板厚跟著變', a2.via.every(t => t === 1.6), a2.via);
   ok('板厚變了 R_int 跟著變', a2.after < a2.before && a2.after > 0, a2);
   ok('板厚欄是純參照文字、不是可編輯輸入框', a2.isText && /thick-ref/.test(a2.cls), a2);
-  ok('板厚欄 tooltip 指出來源是參數控制台', /PCB 板厚度/.test(a2.title || ''), a2.title);
+  ok('板厚欄 tooltip 指出來源是 AI-Thermal', /AI-Thermal RF PCB 板厚/.test(a2.title || ''), a2.title);
 
   const a3 = await page.evaluate(() => {
-    document.getElementById('t_PCB').value = '2'; recalc();
+    setProjPcbThickness(Object.assign({}, projPcbThickness, { RF: 2 })); recalc();
     updateComp('rf', 1, 'Board_Type', 'None');
     const naCell = document.querySelectorAll('#subtab0 table.comp-table tbody tr')[1].querySelectorAll('td')[6];
     const r = calcResults.rows.find(x => x.Component === components.rf[1].Component);
     const out = { thick: components.rf[1]['Thick(mm)'], text: naCell.textContent.trim(),
                   cls: naCell.firstElementChild.className, baseL: r.Base_L, rInt: r.R_int };
-    updateComp('rf', 1, 'Board_Type', 'Thermal Via');   // 切回去要拿得回 t_PCB
+    updateComp('rf', 1, 'Board_Type', 'Thermal Via');   // 切回去要拿得回 AI-Thermal 的板厚
     out.back = components.rf[1]['Thick(mm)'];
     return out;
   });
   ok('切成 None → 板厚歸 0 且顯示「—」', a3.thick === 0 && a3.text === '—' && /thick-na/.test(a3.cls), a3);
   ok('None 不參與計算（Base_L=0、R_int=0）', a3.baseL === 0 && a3.rInt === 0, a3);
-  ok('切回 Thermal Via → 板厚回到 t_PCB', a3.back === 2, a3.back);
+  ok('切回 Thermal Via → 板厚回到 AI-Thermal 的 2', a3.back === 2, a3.back);
 
   console.log('\n[B] K (銅塊) 參數');
   const b = await page.evaluate(() => {
@@ -116,38 +114,39 @@ const near = (a, b, eps) => Math.abs(a - b) < (eps || 1e-9);
 
   console.log('\n[C] 舊專案遷移');
   const c = await page.evaluate(() => {
-    // 模擬舊專案：Thermal Via 有 2 也有 0，Copper Coin 2.5，global_params 沒存過厚度
+    // 模擬舊專案：Copper Coin 有 2.5 也有 0，Thermal Via 有 2 也有 0，global_params 沒存過厚度
     components.rf = [
       {Component:'PA', Qty:1,'Power(W)':50,'Height(mm)':250,Pad_L:20,Pad_W:10,'Thick(mm)':2.5,Board_Type:'Copper Coin','Limit(C)':200,R_jc:1,TIM_Type:'Grease'},
-      {Component:'V1', Qty:1,'Power(W)':10,'Height(mm)':200,Pad_L:5,Pad_W:5,'Thick(mm)':2,Board_Type:'Thermal Via','Limit(C)':200,R_jc:1,TIM_Type:'Putty'},
-      {Component:'V2', Qty:1,'Power(W)':10,'Height(mm)':200,Pad_L:5,Pad_W:5,'Thick(mm)':2,Board_Type:'Thermal Via','Limit(C)':200,R_jc:1,TIM_Type:'Putty'},
-      {Component:'V3', Qty:1,'Power(W)':10,'Height(mm)':200,Pad_L:5,Pad_W:5,'Thick(mm)':0,Board_Type:'Thermal Via','Limit(C)':200,R_jc:1,TIM_Type:'Putty'},
-      {Component:'V4', Qty:1,'Power(W)':10,'Height(mm)':200,Pad_L:5,Pad_W:5,'Thick(mm)':0,Board_Type:'Thermal Via','Limit(C)':200,R_jc:1,TIM_Type:'Putty'},
+      {Component:'PA2', Qty:1,'Power(W)':50,'Height(mm)':250,Pad_L:20,Pad_W:10,'Thick(mm)':2.5,Board_Type:'Copper Coin','Limit(C)':200,R_jc:1,TIM_Type:'Grease'},
+      {Component:'PA3', Qty:1,'Power(W)':50,'Height(mm)':250,Pad_L:20,Pad_W:10,'Thick(mm)':0,Board_Type:'Copper Coin','Limit(C)':200,R_jc:1,TIM_Type:'Grease'},
+      {Component:'V1', Qty:1,'Power(W)':10,'Height(mm)':200,Pad_L:5,Pad_W:5,'Thick(mm)':0,Board_Type:'Thermal Via','Limit(C)':200,R_jc:1,TIM_Type:'Putty'},
     ];
     components.digital = []; components.pwr = [];
+    setProjPcbThickness({ RF: 1.8 });
     migrateThickGlobals({ T_amb: 45 });            // 舊專案的 global_params：沒有厚度
     recalc();
     const banner = document.getElementById('thick-migrate-banner').textContent;
-    return { tPCB: G.t_PCB, coinT: G.Coin_T_Setting,
+    return { coinT: G.Coin_T_Setting,
              thicks: components.rf.map(c => c['Thick(mm)']),
-             bannerHasInfer: /PCB 板厚度 = 2 mm/.test(banner),
-             bannerListsV3: /V3/.test(banner) && /V4/.test(banner),
+             bannerHasInfer: /銅塊厚度 = 2\.5 mm/.test(banner), noPcbInfer: !/PCB 板厚度/.test(banner),
+             bannerListsPA3: /PA3/.test(banner),
              bannerSaveHint: /儲存專案/.test(banner),
-             inputSynced: document.getElementById('t_PCB').value };
+             inputSynced: document.getElementById('Coin_T_Setting').value };
   });
-  ok('回推出 t_PCB=2（最常見非零值）、銅塊厚=2.5', c.tPCB === 2 && c.coinT === 2.5, c);
-  ok('原本填 0 的 Thermal Via 元件被統一為 2', c.thicks.join(',') === '2.5,2,2,2,2', c.thicks);
-  ok('參數控制台欄位同步顯示回推值', c.inputSynced === '2', c.inputSynced);
-  ok('橫幅寫出回推來源並逐顆列出被改的元件', c.bannerHasInfer && c.bannerListsV3, c);
+  ok('回推出銅塊厚=2.5（最常見非零值）', c.coinT === 2.5, c);
+  ok('原本填 0 的銅塊元件被統一為 2.5；Thermal Via 照 AI-Thermal 的 RF 1.8（不回推）', c.thicks.join(',') === '2.5,2.5,2.5,1.8', c.thicks);
+  ok('參數控制台欄位同步顯示回推值', c.inputSynced === '2.5', c.inputSynced);
+  ok('橫幅寫出回推來源並逐顆列出被改的元件；不再回推 PCB 板厚度', c.bannerHasInfer && c.bannerListsPA3 && c.noPcbInfer, c);
   ok('橫幅提醒要按「儲存專案」才寫回', c.bannerSaveHint);
 
   const c2 = await page.evaluate(() => {
-    components.rf.forEach(x => { if (x.Board_Type === 'Thermal Via') x['Thick(mm)'] = 3; });
-    migrateThickGlobals({ t_PCB: 1.2, Coin_T_Setting: 4 });   // 專案已有全域值 → 照用
-    return { tPCB: G.t_PCB, coinT: G.Coin_T_Setting, thicks: components.rf.map(c => c['Thick(mm)']) };
+    components.rf.forEach(x => { if (x.Board_Type === 'Copper Coin') x['Thick(mm)'] = 3; });
+    migrateThickGlobals({ t_PCB: 1.2, Coin_T_Setting: 4 });   // 專案已有全域值 → 照用（舊專案殘留的 t_PCB 不讀）
+    return { coinT: G.Coin_T_Setting, thicks: components.rf.map(c => c['Thick(mm)']) };
   });
-  ok('專案已有全域厚度 → 直接照用，不回推', c2.tPCB === 1.2 && c2.coinT === 4, c2);
-  ok('照用後元件板厚被統一到專案值', c2.thicks.join(',') === '4,1.2,1.2,1.2,1.2', c2.thicks);
+  ok('專案已有銅塊厚度 → 直接照用，不回推', c2.coinT === 4, c2);
+  ok('照用後銅塊元件板厚被統一到專案值；Thermal Via 照舊 AI-Thermal 的 1.8（舊的 t_PCB 1.2 不讀）', c2.thicks.join(',') === '4,4,4,1.8', c2.thicks);
+  await page.evaluate(() => setProjPcbThickness(DEFAULT_CONFIG.pcb_thickness));
 
   console.log('\n[D] 參數控制台調寬 / 收合');
   const w0 = await page.evaluate(() => document.getElementById('sidebar').getBoundingClientRect().width);

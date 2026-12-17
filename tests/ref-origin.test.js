@@ -38,7 +38,7 @@ const PROJECTS = () => ({
   // 來源專案：id 不變，名稱已經改過
   A: { project_name: 'FDD B1B3 4T4R 480W', rf_data: [FULL('BTS6201U-PreDriver'), FULL('Circulators'), FULL('WGC18630-Final-B3')],
        digital_data: [], pwr_data: [] },
-  X: { project_name: 'FDD B8B20B28 4T4R 480W', global_params: { T_amb: 50 },
+  X: { project_name: 'FDD B8B20B28 4T4R 480W', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: { T_amb: 50 },
        rf_data: [
          FULL('BTS6201U-PreDriver', REF({ 'Power(W)': 1.2, _pd_meas_from: OLD,
            SpecFile: { path: '/SPEC/' + OLD + '/RF/BTS__ds.pdf', name: 'BTS__ds.pdf', _from: OLD } })),

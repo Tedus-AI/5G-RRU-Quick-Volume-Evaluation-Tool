@@ -84,8 +84,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     window.__db = { projects: {
       F2: { project_name: '毫米波案', band: 'FR2', global_params: Object.assign({}, gp), pcb_thickness: { RF: 2.4, Digital: 1.6, PWR: 1.6 },
             rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr, thermal_specs: {}, param_temp: '55' },
-      F1: { project_name: 'Sub-6 案', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
-      U: { project_name: '怪頻段', band: 'FR3', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
+      F1: { project_name: 'Sub-6 案', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
+      U: { project_name: '怪頻段', band: 'FR3', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
     }, kcp_layouts: {} };
     window.__writes = [];
     fbOk = true;
@@ -251,7 +251,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const G1 = await page.evaluate(() => { const e = Object.entries(window.__db.projects).find(([id, d]) => d.project_name === '毫米波案 v2'); return e && { id: e[0], band: e[1].band, fr2: e[1].global_params.fr2_rf_L }; });
   ok('複製專案：複本帶 band FR2 與 fr2_* 參數', G1 && G1.band === 'FR2' && G1.fr2 === 300, G1);
   const G1a = await page.evaluate(() => ({ last: window.__alerts[window.__alerts.length - 1] || '', blocked: calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.key) }));
-  ok('複本沒有 AI-Thermal 的板厚 → 擋計算；提示寫「FR2 一律用 AI-Thermal 的 PCB 板厚 → 請先到 AI-Thermal 替這個複本設定板厚」', G1a.blocked && G1a.bad.includes('pcb_thickness') && /FR2 一律用 AI-Thermal 的 PCB 板厚/.test(G1a.last), G1a);
+  ok('複本沒有 AI-Thermal 的板厚 → 擋計算；提示寫「PCB 板厚一律用 AI-Thermal 的 → 請先到 AI-Thermal 替這個複本設定板厚」', G1a.blocked && G1a.bad.includes('pcb_thickness') && /PCB 板厚一律用 AI-Thermal 的/.test(G1a.last), G1a);
   const G2 = await page.evaluate(async () => {
     let blobTxt = null; const oc = URL.createObjectURL; URL.createObjectURL = b => { window.__blob = b; return 'blob:x'; };
     const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {};
@@ -906,6 +906,37 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
       tips: [...document.querySelectorAll('#fr2-section .sb-tabs [role=tab]')].map(b => b.title), cut: [...document.querySelectorAll('#fr2-section .sb-tabs [role=tab]')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent) }; });
   ok('天線分頁：單元間距／dummy／板邊有一張示意圖（SVG 不放文字，圖例是 HTML）', TT2.svg && !TT2.txt.trim() && /單元間距/.test(TT2.lg) && /dummy/.test(TT2.lg) && /板邊/.test(TT2.lg), TT2);
   ok('分頁標題都有 tooltip（完整名稱）、預設寬度下不截斷', TT2.tips.every(t => t && t.length > 1) && !TT2.cut.length, TT2);
+  // 天線陣列跟著 BF IC 時：偏移＝3D 的 BF IC 位置推算出來的 → 藏起來；陣列超出 RF 板（擋計算、3D 打不開）時才出現
+  const TT3 = await page.evaluate(() => { const vis = () => window.__visT('fr2_ant_dx') && window.__visT('fr2_ant_dz');
+    const r = { follow: document.body.classList.contains('fr2-ant-follow'), hid: !vis(), card: document.getElementById('fr2-ant-auto').innerText };
+    const el = document.getElementById('fr2_ant_dz'), keep = el.value; el.value = 400; recalc();
+    r.bad = (calcResults.badGlobals || []).map(b => b.key); r.show = vis(); el.value = keep; recalc(); r.back = !vis(); return r; });
+  ok('跟著 BF IC：參數控制台的偏移 Y／X 藏起來（BF IC 位置在 3D 的「BF IC」分頁調，卡片有寫）', TT3.follow && TT3.hid && /在 3D「BF IC」分頁調/.test(TT3.card), TT3);
+  ok('陣列超出 RF 板（擋計算、3D 打不開）→ 偏移那一格出現讓這裡改得到；改回來又藏起來', TT3.bad.includes('fr2_ant_dz') && TT3.show && TT3.back, TT3);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+  // 第 2 節標題：FR2＝鰭片設計（那一節只剩兩面鰭片）、FR1 照舊
+  const titleOf = () => page.evaluate(() => [...document.querySelectorAll('#sidebar .section-title')].map(t => t.innerText.trim()).find(t => /^2\./.test(t)));
+  const t2 = await titleOf();
+  ok('FR2：第 2 節標題＝「2. 鰭片設計」', t2 === '2. 鰭片設計', t2);
+  // 前蓋熱少 → 鰭片很矮、流阻比很低：提示、不告警（使用者 2026-12）；禁長區域整片擋掉的鰭片不算片數
+  await setv('fr2_dg_sink', 'rear'); await setv('fr2_front_gap', 13);
+  await page.evaluate(() => { koSet('front', [{ at: 'right', d: 220 }]); recalc(); });
+  const TT4 = await page.evaluate(() => { const f = calcResults.fr2.front, box = document.getElementById('fr2-ar-front');
+    return { ar: f.aspect_ratio, nf: f.nf, real: f.nfReal, cls: box.className, msg: document.getElementById('fr2-ar-front-msg').textContent, tip: box.title, res: window.__res(), rr: rruDesignResult(G, components).front }; });
+  ok('流阻比低於建議 4.5 → 「ℹ 偏低（鰭片很矮，不影響散熱）」、不是告警色（is-low）、tooltip 寫想縮體積可以縮小 air gap', TT4.ar > 0 && TT4.ar < 4.5 && /is-low/.test(TT4.cls) && !/is-poor/.test(TT4.cls) &&
+     /偏低（鰭片很矮，不影響散熱）/.test(TT4.msg) && /縮小 air gap/.test(TT4.tip), TT4);
+  ok('右邊 220 mm 全長是禁長區域 → 實際長得出來的片數比全寬少；卡片寫「N 片（全寬 M）」、體積推導寫「整片落在禁長區域／塑膠窗裡」、rru_result.fin_count_real',
+     TT4.real < TT4.nf && TT4.msg.includes(TT4.real + ' 片（全寬 ' + TT4.nf + '）') && new RegExp(TT4.real + ' 片（全寬可排 ' + TT4.nf + ' 片，' + (TT4.nf - TT4.real) + ' 片整片落在禁長區域／塑膠窗裡）').test(TT4.res) &&
+     TT4.rr.fin_count === TT4.nf && TT4.rr.fin_count_real === TT4.real, { nf: TT4.nf, real: TT4.real, msg: TT4.msg });
+  await page.evaluate(() => { koSet('front', []); recalc(); }); await setv('fr2_front_gap', 11.6); await setv('fr2_dg_sink', 'front');
+  // FR1：同一套（片數、流阻比的分級）
+  await page.evaluate(async () => { await cloudLoadOne('F1'); });
+  const TT5 = await page.evaluate(() => { koSet('fin', [{ at: 'right', d: 100 }]); recalc(); const R = calcResults, st = vrSteps(R, G);
+    const r = { n: R.Fin_Count, real: R.Fin_Count_Real, step: JSON.stringify(st), lv: [3, 5, 8, 13].map(a => arState(a).st) }; koSet('fin', []); recalc(); return r; });
+  ok('FR1：右邊 100 mm 全長是禁長區域 → Fin_Count_Real 比 Fin_Count 少、體積推導寫實際片數', TT5.real < TT5.n && TT5.step.includes(TT5.real + ' 片（全寬可排 ' + TT5.n + ' 片'), { n: TT5.n, real: TT5.real });
+  ok('流阻比分級（FR1、FR2 共用）：3 偏低（提示）／5 良好／8 偏高（告警）／13 過高', TT5.lv.join() === 'is-low,is-ok,is-poor,is-bad', TT5.lv);
+  const t1 = await titleOf();
+  ok('FR1：第 2 節標題照舊「2. PCB 與機構尺寸」', t1 === '2. PCB 與機構尺寸', t1);
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有 JS 錯誤', !errors.length, errors);

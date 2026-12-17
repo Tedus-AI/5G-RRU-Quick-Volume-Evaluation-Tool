@@ -246,17 +246,19 @@ const FULL = (name, extra) => Object.assign({ Component: name, Qty: 1, 'Power(W)
      h.part.T_amb === 50 && h.part.L_pcb === 450 && h.part.K_Coin === h.def.K_Coin && h.part.W_pcb === h.def.W_pcb, h.part);
   ok('橫幅列出採用出廠預設的參數（例：銅塊 K）', /沒有存過以下/.test(h.part.banner) && /銅塊 K/.test(h.part.banner), h.part.banner.slice(0, 400));
 
-  console.log('\n[I] 板厚推不出來 → 用出廠預設，不是 0');
+  console.log('\n[I] 板厚：Thermal Via 一律用 AI-Thermal 的（使用者 2026-12）→ 專案沒有 pcb_thickness 就擋計算，不再用出廠預設');
   const i2 = await page.evaluate(async (rf) => {
-    window.__db.projects.VIA = { project_name: 'Via 專案', rf_data: rf };  // 元件沒有 Thick(mm)
+    window.__db.projects.VIA = { project_name: 'Via 專案', rf_data: rf };  // 元件沒有 Thick(mm)、專案沒有 pcb_thickness
     await cloudLoadOne('VIA');
-    return { t_PCB: G.t_PCB, def: DEFAULT_CONFIG.global_params.t_PCB,
-             thick: components.rf.map(r => r['Thick(mm)']),
-             banner: document.getElementById('thick-migrate-banner').textContent };
+    const r = { blocked: !!calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.key), thick: components.rf.map(x => x['Thick(mm)']),
+      banner: document.getElementById('thick-migrate-banner').textContent };
+    window.__db.projects.VIA2 = { project_name: 'Via 專案（有板厚）', rf_data: rf, pcb_thickness: { RF: 1.6 } };
+    await cloudLoadOne('VIA2');
+    r.t2 = components.rf.map(x => x['Thick(mm)']); r.b2 = !!calcResults.blocked;
+    return r;
   }, [FULL('V1'), FULL('V2')]);
-  ok('t_PCB 用出廠預設（不是 0：0 會讓所有 Via 元件 R_int=0，偏樂觀）', i2.t_PCB === i2.def && i2.t_PCB > 0, i2);
-  ok('Via 元件的板厚跟著帶入出廠預設', i2.thick.every(t => t === i2.def), i2.thick);
-  ok('橫幅寫明「先用出廠預設」', /先用出廠預設/.test(i2.banner), i2.banner.slice(0, 120));
+  ok('沒有 pcb_thickness → 擋計算（pcb_thickness）、不偷用出廠預設的板厚；不跳「先用出廠預設」橫幅', i2.blocked && i2.bad.includes('pcb_thickness') && !/PCB 板厚度/.test(i2.banner), i2);
+  ok('有 AI-Thermal 的 RF 板厚 1.6 → Via 元件的板厚帶入 1.6、照算', i2.t2.every(t => t === 1.6) && !i2.b2, i2);
 
   console.log('\n[J] 載入的專案深拷貝；缺哪一類就是空的');
   const j = await page.evaluate(async ({ strComp, prevComp }) => {

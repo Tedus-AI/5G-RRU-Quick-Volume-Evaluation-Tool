@@ -37,10 +37,10 @@
       //                          posL:{<_cid>:[每顆在 3D 的長度位置 mm 或 null]}（一列多顆時逐顆擺；只改 3D、不改溫度計算）,
       //                          posW:{<_cid>:[每顆橫向 mm 或 null]}（元件中心距那一片板子的左緣）, turn:{<_cid>:[每顆 0／90]}（3D 頁拖曳、⟳）,
       //                          sink:{<_cid>:'front'|'rear'}（元件設定「走哪一面」：這顆改走另一面散熱器；不寫進 AI-Thermal 的元件規格）,
-      //                          r:{fin, rad, base}（3D 的圓角 mm：鰭片兩端／天線罩四角／外殼四角；只改 3D，見「FR2 側欄整理」）}；
+      //                          r:{fin, rad, base, edge}（3D 的圓角 mm：鰭片兩端／天線罩四角／外殼四角／殼邊（前蓋頂面、後殼底面的外緣稜邊）；只改 3D，見「FR2 側欄整理」）}；
       //                          跟 FR1 的 layout3d 分開，見「FR1／FR2 分路」的 BF IC 與 FR2 3D）,
       //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN、有效鰭片長涵蓋率 fin_cover；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
-      //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front, radome_mm, stack_top }，見「FR1／FR2 分路」）
+      //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front, radome_mm, stack_top }；fin_count＝全寬排得下的片數、fin_count_real＝實際長得出來的，見「FR1／FR2 分路」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
       //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize），永遠不寫
       //                     param_temp, param_temp_custom,
@@ -52,8 +52,8 @@
       //                           見「FR1／FR2 分路」）；一般存檔不寫、updateDoc 原樣保留；**「複製專案」與「匯出專案」原樣帶過去**
       //                           （使用者決定 2026-12：複本要保持同一個頻段）
       //                     pcb_thickness（PCB 板厚 mm：{ RF, Digital, PWR }，AI-Thermal EE/RF/PWR 頁三個分類標題列的下拉；
-      //                           沒有 key＝沒設定）—— ⚠ 本工具**唯讀**（Thermal Via 元件的板厚以它為主，那個分類沒設定才用
-      //                           參數控制台的 t_PCB，見「Thick(mm)」一節），永遠不寫、updateDoc 原樣保留；熱網路工具匯入專案時也讀
+      //                           沒有 key＝沒設定）—— ⚠ 本工具**唯讀**（Thermal Via 元件的板厚一律取它；那個分類沒設定 → 擋計算，
+      //                           沒有 t_PCB 退路，見「Thick(mm)」一節），永遠不寫、updateDoc 原樣保留；熱網路工具匯入專案時也讀
       // AI-Thermal Tab3 寫: validation_data, vd_hidden_components
       // global_params 兩邊都會碰（key set 幾乎重疊但不完全相同，例如 Draft_Angle 只有 RRU 有）
     }
@@ -187,19 +187,26 @@
 | `Board_Type` | 板厚來源 | 元件清單顯示 |
 |---|---|---|
 | `Copper Coin` | `Coin_T_Setting`（銅塊厚度）| 白底黑字純參照文字 |
-| `Thermal Via` | **AI-Thermal 該分類的 PCB 板厚**（`pcb_thickness[RF/Digital/PWR]`）→ 那個分類沒設定才用 `t_PCB`（PCB 板厚度）| 白底黑字純參照文字；取自 AI-Thermal 時加藍邊（來源標記，不另寫字樣）|
+| `Thermal Via` | **AI-Thermal 該分類的 PCB 板厚**（`pcb_thickness[RF/Digital/PWR]`）；**沒設定 → 擋計算**（沒有退路）| 白底黑字純參照文字；沒設定 → 紅框「未設定」|
 | `IC top` / `Metal Face` / `None` | 不穿板 → 不適用，`Thick(mm)` 歸 **0** | 反灰「—」|
 
-- **FR2 專案沒有 `t_PCB` 退路**（使用者 2026-12）：板厚一律要在 AI-Thermal 設定，沒設定就擋計算（見「FR1／FR2 分路」的 PCB 板厚）。下面講的是 FR1。
+- **PCB 板厚一律用 AI-Thermal 的，FR1、FR2 都沒有退路**（使用者 2026-12：「以後會強制一定要在 AI-Thermal 填好板厚度再來計算」，先 FR2、後來 FR1 也強制）：
+  參數控制台的 `t_PCB`（PCB 板厚度）**整格拿掉**（`readGlobals`／`saveProject`／`PROJECT_GLOBAL_KEYS`／`DEFAULT_CONFIG` 都沒有；舊專案存過的值留在資料庫、不讀不寫）。
+  `thickWant`：Thermal Via 的 `THICK_SOURCE` key＝`'pcb'`，那個分類沒設定 → `{ v: NaN, from: 'none' }`（元件的 `Thick(mm)` 不動，計算被擋下不會用到舊值）。
+  `listBadGlobals`（FR1，`pcbNeedFr1`）：有發熱、沒排除的 Thermal Via 元件、它的分類沒設定 → 擋計算，key `pcb_thickness`（「PCB 板厚（AI-Thermal）」，寫出缺哪個分類；
+  沒有欄位可跳 → 提示裡是粗體字）；元件表那一格紅框「未設定」（`thickCellHtml`）、tooltip 指路到 AI-Thermal EE/RF/PWR 頁。FR2 見「FR1／FR2 分路」的 PCB 板厚。
+  - **內建範例自帶板厚**（`DEFAULT_CONFIG.pcb_thickness`＝{ RF 2, Digital 2, PWR 2 }，`init` 套用；模擬一個已設定的專案，結果跟原本 t_PCB 2.0 一樣）。
+  - **「💾 匯出專案」的 JSON 帶 `pcb_thickness`**（唯讀快照）→ 匯入後算得出來；資料庫照舊不寫它。複製專案 → 複本沒有 → 擋計算，alert 寫要先到 AI-Thermal 替複本設定板厚。
+  - FR1 3D 的 PCB 板厚（只畫圖）＝AI-Thermal 的 RF → Digital → PWR 板厚，都沒設定 → 2 mm（`pcbT3d`，`build3dData` 的 `g.t_PCB`）。
+  - AI-Thermal 的 Thermal Via 頁（`ViaCalc.resolve`，兩個 repo 共用）照舊會退回 `global_params.t_PCB`（舊專案殘留的值；本工具不再寫）—— 那是 AI-Thermal 自己頁面的試算，不影響本工具的計算。
 - **PCB 板厚以 AI-Thermal 為主（使用者決定，2026-10）**：AI-Thermal EE/RF/PWR 頁三個分類標題列的板厚下拉寫
   `projects[id].pcb_thickness`（mm），本工具**唯讀**（`projPcbThickness`，換值一律走 `setProjPcbThickness`）。
   取值走 `ViaCalc.pcbOf(pcb_thickness, 分類)`（與 AI-Thermal 的 Thermal Via 頁同一個函式、同一個順序）。
-  - 參數控制台 `t_PCB` 底下 `#t_PCB_src`（`renderPcbTSrc`）寫出哪些分類用 AI-Thermal 的值、哪些用這一格；
-    元件表板厚格的 tooltip 寫出來源並指路回 AI-Thermal。要改板厚到 AI-Thermal 改（本工具不給第二個編輯入口）。
+  - 元件表板厚格的 tooltip 寫出來源並指路回 AI-Thermal。要改板厚到 AI-Thermal 改（本工具不給第二個編輯入口）。
   - 生命週期與 `thermal_specs` 同一套：載入／匯入 → 該 document 的（換專案不沿用）；**切回分頁**（`checkProjectFreshness`）
     變了 → `refreshPcbThickness` 換成最新的並重算（推導值，原本沒有未存修改就維持乾淨；有未存修改也照換、修改保留）；
     **存檔**時 `thickApplyToFields(fields, 寫入當下資料庫的 pcb_thickness)` 重新帶入、存完畫面也換成那一份（`curPcb`）；
-    **複製專案** → 複本沒有 AI-Thermal 的資料 → 改用 `t_PCB`，alert 提醒。
+    **複製專案** → 複本沒有 AI-Thermal 的資料 → 擋計算，alert 提醒。
   - 契約測試：`tests/pcb-thickness.test.js`。
 
 - 元件上仍保留 `Thick(mm)` 這個 key（Excel／PDF／共用 DB 都讀得到真實數字），只是它由全域值
@@ -208,7 +215,7 @@
   的接觸面積算成 `(Pad_L+Thick)×(Pad_W+Thick)`，欄位既然反灰就不能再偷偷影響數字。
   實際資料檢查：備份裡 `None` 元件的板厚全部是 0，所以此改動對既有專案是 no-op。
 - **舊專案遷移**（`migrateThickGlobals(loadedGlobals)`）：專案的 `global_params` 沒存過
-  `t_PCB`／`Coin_T_Setting` 時，由該導熱方式底下「**最常見的非零板厚**」回推（平手取小），
+  `Coin_T_Setting`（銅塊厚度）時，由 Copper Coin 元件「**最常見的非零板厚**」回推（平手取小；Thermal Via 不回推 —— 一律用 AI-Thermal 的板厚），
   再統一套到所有同類元件（推不出來 → 出廠預設，不是 0）；Tab0 跳藍色橫幅寫出回推依據並**逐顆列出被改動的元件**，
   提醒要按「儲存專案」才寫回 DB。⚠ 判斷「專案有沒有存過」一定要看傳進來的 `global_params`，
   不能看 `G` —— `G` 還留著上一個專案的值（`readGlobals` 只從畫面欄位刷新）。
@@ -235,7 +242,7 @@
   （使用者決定：與 AI-Thermal 畫面上的 K_eff 一致），tooltip 寫出 EE 清單的值。
 - **R_int（使用者決定，2026-10）**：ok → `R_int ＝ 板厚 ÷ (K_eff × A_pad)`（`ViaCalc.rint`）＝ AI-Thermal 頁面上的 R_th：
   via 只在焊盤底下（焊盤外是 FR4）→ **不加擴散面積**；K_eff 已經算進銅壁、塞孔與 FR4 的比例 → **不除 `Via_Eff`**。
-  板厚用本工具的 `Thick(mm)`（＝AI-Thermal 該分類的 PCB 板厚，沒設定才是參數控制台 `t_PCB`，見「Thick(mm)」一節），
+  板厚用本工具的 `Thick(mm)`（＝AI-Thermal 該分類的 PCB 板厚，沒設定就擋計算，見「Thick(mm)」一節），
   不用 AI-Thermal 頁面的 `via.pcbT`（該頁指定的試算板厚）。`A_pad` 用 via 計算的焊盤（圓形也行）。
   `ViaCalc.keffForComp` 的第 4 個參數 `pcbT`（AI-Thermal 頁面用）本工具不傳：K_eff 與板厚無關，R_int 另由 `Thick(mm)` 算。
 - **退回通用值**（`reason`，`ViaCalc.reasonText` 兩邊同一套文字）：`nodata`（還沒有 via 設計）、`skip`（暫不納入熱流評估）、
@@ -254,7 +261,7 @@
 - 契約測試：`tests/via-k.test.js`（含改動前公式逐列回歸、非 Thermal Via 元件完全不變、存檔不寫 thermal_specs）、
   `tests/via-calc.unit.test.js`（共用）。備份真實資料（兩份備份、8 個專案）**沒有任何 via 設計 → 結果完全不變**。
 
-> 5G-RRU 專屬的新 global_params keys：`t_PCB`、`Coin_T_Setting`、`K_Coin`
+> 5G-RRU 專屬的新 global_params keys：`Coin_T_Setting`、`K_Coin`（`t_PCB` 已拿掉，見「Thick(mm)」一節）
 > （三份清單都要同步：`readGlobals` / `saveProject` / `PROJECT_GLOBAL_KEYS`）。
 
 ### 鰭片係數與設計結果（`FIN_PROCESS_DEFAULTS`、`rru_result`）
@@ -348,7 +355,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設、再 `fr2MigrateGlobals`（舊資料轉換），出廠預設提示依頻段過濾（FR2 不提 PCB 長寬與 FR1 的鰭片、目前擺法用不到的參數 `fr2KeyIdle`、板子位置的 z（跟 x 合成一項）；FR1 不提 `fr2_*`）。
   - **新增 FR2 參數**：加進 `FR2_GLOBAL_KEYS`＋`DEFAULT_CONFIG`＋側欄 HTML；會進分母或決定幾何的加進 `FR2_REQ_POS`／`FR2_REQ_NONNEG`／`FR2_REQ_FIN`（可以是負的）；只在某種擺法用到的加進 `fr2KeyIdle`。
 - **FR2 不檢查 FR1 專用的參數**（`listBadGlobalsFr2`：PCB 長寬、屏蔽罩、濾波器清空也照算）。
-- **FR2 的 PCB 板厚一律用 AI-Thermal 的分類板厚**（使用者 2026-12：以後強制先在 AI-Thermal 填好板厚再計算）：`fr2Thick` 沒有 `t_PCB` 退路、`t_PCB` 在 FR2 藏起來（`fr1-only`）。
+- **FR2 的 PCB 板厚一律用 AI-Thermal 的分類板厚**（使用者 2026-12：以後強制先在 AI-Thermal 填好板厚再計算；FR1 也一樣，見「Thick(mm)」一節）：`fr2Thick` 沒有退路。
   `fr2PcbNeed`：RF、Digital 一律要；PWR 是另一片板子（沒合板）或有發熱的 Thermal Via 元件時要。缺 → 擋計算，key `pcb_thickness`（「PCB 板厚（AI-Thermal）」：寫出缺哪一片、到 AI-Thermal 的 EE/RF/PWR 頁設定）；
   這一項沒有欄位可跳 → 擋計算提示裡是粗體字、不是連結（`badGlobalsHtml`）。複製專案／匯入本機檔（沒有 AI-Thermal 的資料）→ 一樣擋，複製時 alert 寫出要先到 AI-Thermal 替複本設定板厚。
 - **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的安全係數 `margin` 與鰭片規格（`fin_tech`、`fin_t`、`gap`、
@@ -589,10 +596,28 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   `A_rad`＝罩的面積（沒有延伸＝`A_win`）；**罩蓋住的前蓋不長鰭片、不算散熱面積**（`capAt` → −1；前蓋底面＝L×W − `A_rad`）。罩頂在「離天線＋罩厚」，**四面裙邊往下落到前蓋外表面**
   （`radSkirtH`＝離天線＋罩厚 − 前蓋外表面；`radSkirtA` 算進天線罩重量）；有延伸而離天線比前蓋外表面低 → 提醒（`radLow`：罩延伸出去會碰到前蓋）。整片塑膠罩（單面）沒有延伸可言。
   讀值 `#fr2-rad-read`（`renderFr2Rad`）：罩 X × Y、＝塑膠窗＋延伸、佔前蓋多少。`rru_result.radome_mm`。只有金屬前蓋時才出現（`.fr2-fmetal-only`）。
-- **3D 圓角**（`layout3d_fr2.r＝{ fin, rad, base }`，3D「鰭片」分頁「圓角」三格，空白＝預設 `R3D_DEF`：鰭片 0、天線罩 3、外殼 6 mm）：鰭片兩端鰭尖的角（後殼 `finSideRound`、前蓋 `roundRun`）、
+- **3D 圓角**（`layout3d_fr2.r＝{ fin, rad, base, edge }`，3D「鰭片」分頁「圓角」四格，空白＝預設 `R3D_DEF`：鰭片 0、天線罩 3、外殼 6、殼邊 0 mm；殼邊見下方「第三輪」）：鰭片兩端鰭尖的角（後殼 `finSideRound`、前蓋 `roundRun`）、
   天線罩四角、外殼（後殼基板、外框牆、前蓋板）四角。**只改 3D，不納入面積計算**（使用者定義）。`r3fOnEdit({ r3d })` → `layout3d_fr2.r`，按「儲存專案」跟著存（`L3F_KEYS` 含 `r`）。
   ⚠ 前蓋鰭片圓角後要拿掉共線的點（`roundRun` 結尾）：earcut 遇到圓角旁一長串共線點會切出面積幾乎 0 的細長三角形，鰭尖上看起來是一顆顆黑點（使用者截圖前驗證到的；拿掉之後三角形也少了 3/4）。
-- 契約測試：`tests/fr2.test.js` [B]／[E]／[T]、`tests/fr2-calc.unit.test.js` [S]、`tests/fr2-3d.test.js`（沒有熱管、疊的順序）。
+- **第二輪（使用者 2026-12，4 點）**：
+  - **天線陣列跟著 BF IC 時，偏移 Y／X 藏起來**（`.fr2-ant-off`）：偏移＝3D「BF IC」分頁的 BF IC 位置推算出來的，卡片寫「BF IC 位置：下緣…、左緣… mm（在 3D「BF IC」分頁調）」。
+    ⚠ 陣列超出 RF 板會擋計算 → 3D 打不開 → 這時偏移那一格要出現（`markBadGlobals` 看到 `fr2_ant_dx／dz` 的錯誤就加 `body.fr2-ant-off-on`），錯誤訊息指路的「偏移・寬」才找得到。
+    單元間距／dummy／板邊保留（推算陣列大小要用）。陣列手填時偏移照舊出現。
+  - **FR2 的第 2 節標題＝「2. 鰭片設計」**（那一節在 FR2 只剩兩面鰭片；FR1 照舊「2. PCB 與機構尺寸」，標題裡兩個 span `fr1-only`／`fr2-only`）。
+  - **片數寫實際長得出來的**（使用者回報：前蓋做了禁長區域，3D 的鰭片比結果卡寫的少）：片數 `nf` 是「整個寬度排得下幾片」，面積本來就照每片實際的長度算（沒錯）；
+    整片落在禁長區域（前蓋另外有塑膠窗／天線罩）裡的那幾片實際上沒有。`Fr2Calc.koFinLen` 回 `real`、`frontCaps` 回 `nFin` → FR1 `R.Fin_Count_Real`、FR2 `sk.nfReal`、
+    `rru_result.fin_count_real`（`fin_count` 照舊是全寬片數）；畫面一律 `finNTxt(n, nReal)`：「22 片（全寬可排 38 片，16 片整片落在禁長區域／塑膠窗裡）」、卡片短版「22 片（全寬 38）」。
+    3D 的片數同一個數（`viewer3dFr2.js` 的 `finN`；`dbg.built().frontFinsReal`＝實際畫出來的片數）。
+  - **流阻比低於建議（< 4.5）＝提示、不告警**（使用者問「這種流阻比需要告警嗎」：前蓋熱少、鰭片本來就矮）：鰭片矮、間距寬，空氣好進出，散熱沒有問題，
+    只是鰭片面積用得不經濟（想再縮體積可以縮小 air gap）。共用分級 `arState(ar)`（FR1、FR2 都用）：> 12 ⛔ 過高、建議範圍內 ✅ 良好、> 6.5 ⚠️ 偏高（鰭片太密太深，自然對流進不去）、
+    < 4.5 ℹ 偏低（`is-low`，側欄標題色、不是告警色；tooltip 寫建議）。
+- **第三輪（3D 外殼）**：
+  - **外殼四角 R 大（> 約 10）時角上一塊深灰**：外框牆原本照「位置」分內外側材質（離外緣 w 以內＝外側烤漆），大 R 時外側圓角的中段落進「內側」範圍 → 塗成裸鋁。
+    改成照**法線**分（朝外殼中心＝內側裸鋁；`regroup` 的分類函式多收 `nx, nz`）。
+  - **殼邊 R**（`layout3d_fr2.r.edge`，3D「鰭片」分頁「殼邊 R」，預設 0）：前蓋頂面、後殼底面（鰭片那一面）外緣的稜邊倒圓角，只改 3D。
+    `filletSlab`＝主體（全外形）＋內縮 re 的薄層＋圓角帶（四分之一圓剖面沿外形掃一圈、封閉實體，`filletRim`；三塊不重疊 → 剖面的模板緩衝照樣對）；
+    `edgeR`：不比外殼四角 R 大（圓角要沿著角走）、不超過板厚 − 0.5。`what`＝`fedge`／`redge`。
+- 契約測試：`tests/fr2.test.js` [B]／[E]／[T]、`tests/fr2-calc.unit.test.js` [S]、`tests/fr2-3d.test.js`（沒有熱管、疊的順序）；第二輪見 `tests/fr2.test.js` [T] 後半、`tests/fr2-calc.unit.test.js` [T]。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）
 
@@ -637,7 +662,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     卡片、說明、下拉、按鈕佔滿一列。`.fin-custom-fields`、`#diecast-params` 用同一組欄寬。**新增參數照 `<label>…</label><input type="number">` 相鄰寫**
     （或包在 `.row2 > div` 裡）就會自動對齊；標籤要短到一行放得下（變數名、完整說明放 `title`），不要放 emoji。
   - 說明小字縮到一行（使用者要求）：`.via-k-hint`「抓不到逐顆 K_eff 時才用這兩個值」、`.tim-lib-hint`「唯讀檢視；修改請到 AI-Thermal」、
-    `#t_PCB_src`「AI-Thermal 板厚：RF 2.4 mm…」；完整說明在各自的 `title`。讀值卡片：h（`#h-display`：標題／數值／h_conv＋h_rad／η_fin）、
+    完整說明在各自的 `title`。讀值卡片：h（`#h-display`：標題／數值／h_conv＋h_rad／η_fin）、
     流阻比、Die-casting 衍生參數（名稱左、數值右）。
   - 契約測試：`tests/sidebar-contrast.test.js`（每一個看得到的文字／輸入框／placeholder 對實際底色 ≥ 4.5:1、字 ≥ 11px，Embedded／Die-casting／
     流阻比三種狀態；[F] 窄版排列：輸入框左右緣對齊、標籤一行、沒有截斷、200px 也成立）。
@@ -775,8 +800,8 @@ docId → id≠名稱的專案每存一次就多一份分身、原專案永遠�
 - 參數控制台**允許**出廠預設（這是使用者同意的地方），但要看得出哪些是預設：Tab0 藍色橫幅
   （`#globals-default-banner`）列出「專案沒存過、採用出廠預設」的參數；完全沒有 `global_params` 時
   直接寫「參數控制台全部是出廠預設值」。
-- `migrateThickGlobals` 從元件推不出板厚時改用**出廠預設**（`t_PCB` 2.0／`Coin_T_Setting` 2.5），
-  不再給 0（0 會讓所有 Via／Coin 元件 `R_int = 0`，偏樂觀）。
+- `migrateThickGlobals` 從元件推不出銅塊厚度時改用**出廠預設**（`Coin_T_Setting` 2.5），
+  不再給 0（0 會讓所有 Coin 元件 `R_int = 0`，偏樂觀）。Thermal Via 的板厚沒有出廠預設（一律用 AI-Thermal 的）。
 
 ### 存檔三方合併（`compMerge.js`）⚠️ 兩個 repo 共用同一份
 
@@ -1677,7 +1702,7 @@ Via K 清空 → `kb>0` 不成立、`R_int` 直接變 0；PCB 板厚／銅塊厚
 - 規則（`GLOBAL_REQ_ALWAYS`／`GLOBAL_REQ_VIA`／`GLOBAL_REQ_COIN`，`listBadGlobals(p, comps)`）：
   - 一律：環境溫度要**有填**（0、負值都可以；`readGlobals` 另外記 `G._emptyIds`＝清空的欄位，因為空白與 0 在 `G` 裡分不出來）；
     安全係數、PCB 長寬、基板厚、air gap、鰭片厚度 > 0。
-  - 有發熱且沒排除的 **Thermal Via** 元件：PCB 板厚、Via K、Via 製程係數 > 0。
+  - 有發熱且沒排除的 **Thermal Via** 元件：Via K、Via 製程係數 > 0；它的分類要有 AI-Thermal 的 PCB 板厚（`pcb_thickness`，沒有 → 擋計算）。
   - 有發熱且沒排除的 **Copper Coin** 元件：銅塊長／寬／厚、錫片 K > 0，有效面積率在 0～1。
   - 沒有對應元件就不檢查（用不到的參數不擋）。出廠預設與備份裡 8 個專案的 `global_params` 全部符合 → 既有專案不受影響。
 - 處理：`computeAll` 回 `{blocked:true, missing, badGlobals}`；所有擋計算的畫面共用 `calcGateHtml(missing, badGlobals)`

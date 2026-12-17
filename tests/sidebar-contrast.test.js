@@ -6,7 +6,7 @@
  *   [A] 底色是有顏色的深色（不是白／淺灰），標題列捲動時同色
  *   [B] 每一個看得到的文字節點（標籤、說明小字、讀值卡、按鈕、輸入框的值與 placeholder、下拉）
  *       對「它實際的底色」（往上找到第一個不透明的背景）對比 ≥ 4.5:1，字級 ≥ 11px
- *   [C] 各種狀態都量：Embedded／勾自訂係數、Die-casting（＋衍生參數卡）、流阻比 良好／不佳／過高、
+ *   [C] 各種狀態都量：Embedded／勾自訂係數、Die-casting（＋衍生參數卡）、流阻比 良好／偏高／偏低（提示）／過高、
  *       h_conv 過低、PCB 板厚來源提示
  *   [D] 流阻比／h 的狀態色由 class 決定（is-ok／is-poor／is-bad、is-low），沒有行內色
  *   [E] 側欄裡沒有任何行內的 color／background（換底色時才不會漏改）
@@ -122,19 +122,19 @@ const AUDIT = () => {
   const states = {};
   for (const gap of [11.6, 30, 6, 4, 3]) {
     await setVal('Gap', gap); await page.waitForTimeout(80);
-    const st = await page.evaluate(() => { const b = document.getElementById('ar-display'); return (['is-ok', 'is-poor', 'is-bad'].find(c => b.classList.contains(c)) || 'none') + (document.getElementById('h-val').classList.contains('is-low') ? '+low' : ''); });
+    const st = await page.evaluate(() => { const b = document.getElementById('ar-display'); return (['is-ok', 'is-poor', 'is-bad', 'is-low'].find(c => b.classList.contains(c)) || 'none') + (document.getElementById('h-val').classList.contains('is-low') ? '+low' : ''); });
     const r = await page.evaluate(AUDIT);
     states[st] = (states[st] || 0) + 1;
     ok(`air gap ${gap} mm（流阻比卡：${st}）文字都清楚`, r.bad.length === 0, r.bad);
   }
-  ok('量到流阻比至少兩種狀態（良好／不佳／過高）', Object.keys(states).filter(k => /is-/.test(k)).length >= 2, states);
+  ok('量到流阻比至少兩種狀態（良好／偏高／偏低／過高）', Object.keys(states).filter(k => /is-/.test(k)).length >= 2, states);
   await setVal('Gap', 11.6);
 
   console.log('\n[D] 狀態色由 class 決定');
   const d = await page.evaluate(() => {
     const box = document.getElementById('ar-display'), v = document.getElementById('ar-val'), m = document.getElementById('ar-msg'), tip = document.getElementById('ar-tip'), h = document.getElementById('h-val');
     const before = getComputedStyle(v).color;
-    box.classList.remove('is-ok', 'is-poor', 'is-bad'); box.classList.add('is-bad');
+    box.classList.remove('is-ok', 'is-poor', 'is-bad', 'is-low'); box.classList.add('is-bad');
     const bad = getComputedStyle(v).color; box.classList.remove('is-bad'); if (typeof recalc === 'function') recalc();
     return { inline: [v, m, tip, h].map(e => e.style.color).join('|'), changes: before !== bad, tipSize: parseFloat(getComputedStyle(tip).fontSize), cls: box.className };
   });
@@ -160,7 +160,7 @@ const AUDIT = () => {
   await page.evaluate(() => setSidebarWidth(227, false));
   let f = await layout();
   ok('預設寬度 227px、側欄沒有橫向捲動', f.w === 227 && f.hScroll <= 0, f);
-  ok(`${f.n} 個參數輸入框的左緣、右緣各自對齊成一直線`, f.n >= 25 && f.lefts.length === 1 && f.rights.length === 1, [f.lefts, f.rights]);
+  ok(`${f.n} 個參數輸入框的左緣、右緣各自對齊成一直線`, f.n >= 23 && f.lefts.length === 1 && f.rights.length === 1, [f.lefts, f.rights]);
   ok('每個參數一列：標籤在輸入框左邊同一列、標籤都只有一行', f.notSame.length === 0 && f.twoLine.length === 0, [f.notSame, f.twoLine]);
   ok('沒有任何文字或下拉被截掉', f.clipped.length === 0, f.clipped);
   ok('材料參數的說明小字縮成一行（各 ≤ 20 字），完整說明在 tooltip', f.hint.length === 2 && f.hint.every(h => h.len <= 20 && h.h <= 22 && h.tip > 30), f.hint);

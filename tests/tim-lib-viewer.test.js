@@ -227,23 +227,23 @@ const near = (a, b, eps) => Math.abs(a - b) < (eps || 1e-9);
 
   console.log('\n[E] cloudLoadOne：板厚遷移在元件換好之後才跑');
   const e1 = await page.evaluate(async () => {
-    // A 案：Thermal Via 板厚 2.0；B 案：Thermal Via 板厚 1.6，兩案都沒存過 t_PCB
-    const mk = (thick) => ([{ Component:'U1', Qty:1, 'Power(W)':5, 'Limit(C)':100, Board_Type:'Thermal Via',
+    // A 案：Copper Coin 板厚 2.5；B 案：3.0，兩案都沒存過 Coin_T_Setting（Thermal Via 的板厚一律用 AI-Thermal 的，沒有全域值可回推）
+    const mk = (thick) => ([{ Component:'U1', Qty:1, 'Power(W)':5, 'Limit(C)':100, Board_Type:'Copper Coin',
       Pad_L:10, Pad_W:10, 'Thick(mm)':thick, 'Height(mm)':3, TIM_Type:'Pad', R_jc:0.5 }]);
     const projects = {
-      A: { project_name:'A', global_params:{ T_amb:45 }, rf_data: mk(2.0), digital_data:[], pwr_data:[] },
-      B: { project_name:'B', global_params:{ T_amb:45 }, rf_data: mk(1.6), digital_data:[], pwr_data:[] },
+      A: { project_name:'A', global_params:{ T_amb:45 }, rf_data: mk(2.5), digital_data:[], pwr_data:[] },
+      B: { project_name:'B', global_params:{ T_amb:45 }, rf_data: mk(3.0), digital_data:[], pwr_data:[] },
     };
     dbAdapter.getDoc = async (c, id) => (c === 'projects' ? JSON.parse(JSON.stringify(projects[id])) : null);
     await cloudLoadOne('A');
-    const a = { t_PCB: G.t_PCB, thick: components.rf[0]['Thick(mm)'] };
+    const a = { t: G.Coin_T_Setting, thick: components.rf[0]['Thick(mm)'] };
     await cloudLoadOne('B');
-    const b = { t_PCB: G.t_PCB, thick: components.rf[0]['Thick(mm)'], field: document.getElementById('t_PCB').value };
+    const b = { t: G.Coin_T_Setting, thick: components.rf[0]['Thick(mm)'], field: document.getElementById('Coin_T_Setting').value };
     return { a, b };
   });
-  ok('載入 A 案回推出 t_PCB = 2.0', e1.a.t_PCB === 2 && e1.a.thick === 2, e1.a);
-  ok('接著載入 B 案回推的是 B 案自己的 1.6（不是 A 案的 2.0）', e1.b.t_PCB === 1.6 && e1.b.thick === 1.6, e1.b);
-  ok('PCB 板厚度欄位也同步成 1.6', String(e1.b.field) === '1.6', e1.b);
+  ok('載入 A 案回推出銅塊厚度 = 2.5', e1.a.t === 2.5 && e1.a.thick === 2.5, e1.a);
+  ok('接著載入 B 案回推的是 B 案自己的 3.0（不是 A 案的 2.5）', e1.b.t === 3 && e1.b.thick === 3, e1.b);
+  ok('銅塊厚度欄位也同步成 3', String(e1.b.field) === '3', e1.b);
 
   // [F] 使用者回報：17 吋筆電（125% 縮放 → 視窗約 1536×730）打開型號庫，表格跑到白色視窗外面、還有橫向捲軸；
   //     24 吋正常。原因：整個視窗卡在 70vh、表格另外固定 46vh，說明文字＋表格＋按鈕裝不下。

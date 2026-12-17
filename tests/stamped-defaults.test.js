@@ -39,6 +39,7 @@ const DIG_OLD = { 'Height(mm)': 50, Pad_L: 10, Pad_W: 10, Board_Type: 'Thermal V
 const RF_OLD = { 'Height(mm)': 250, Pad_L: 10, Pad_W: 10, Board_Type: 'Copper Coin', 'Limit(C)': 200, R_jc: 1.5, TIM_Type: 'Grease' };
 const PROJ = {
   project_name: 'S 案',
+  pcb_thickness: { RF: 2, Digital: 2, PWR: 2 },
   rf_data: [Object.assign({ Component: 'PA', Qty: 1, 'Power(W)': 30 }, RF_OLD),
             Object.assign({ Component: 'PA 已量測', Qty: 1, 'Power(W)': 30 }, RF_OLD, { 'Height(mm)': 180 })],   // 6/7 → 不算
   digital_data: [Object.assign({ Component: 'SoC', Qty: 1, 'Power(W)': 23 }, DIG_OLD),

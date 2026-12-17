@@ -91,7 +91,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     window.__db = { projects: {
       F2: { project_name: '毫米波 BF IC 案', band: 'FR2', global_params: gp2, pcb_thickness: { RF: 2.4, Digital: 1.6, PWR: 1.6 }, rf_data: fr2.rf, digital_data: fr2.digital, pwr_data: fr2.pwr,
             thermal_specs: { ADMV49281: { heatSourceSize: '9x7', heatSourceHeight: '1.2' } } },
-      F1: { project_name: 'Sub-6 案', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
+      F1: { project_name: 'Sub-6 案', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
     }, kcp_layouts: {} };
     window.__writes = [];
     fbOk = true;
@@ -861,6 +861,29 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const t = document.querySelector('#f3d-bf-antman'); return t ? t.innerText : ''; });
   ok('手填的提示寫清楚：排法與位置不動、間距改照天線單元（其他列、行可能挪一點）', /排法與位置不動/.test(S4) && /間距改照天線單元/.test(S4) && /可能挪一點/.test(S4), S4);
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
+
+  console.log('\n[T] 外殼四角 R 大也不會出現深灰面、殼邊 R（使用者 2026-12）');
+  await page.evaluate(() => { r3fOnEdit({ r3d: { base: 14, edge: 3 } }); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().r && RRU3DFR2.dbg.P().r.edge === 3, null, { timeout: 90000 });
+  await page.waitForTimeout(500);
+  const T1 = await page.evaluate(() => { const D = RRU3DFR2.dbg, P = D.P(), L = P.lay.L, W = P.lay.W, Y = D.LAY(); let fr = null; const w = {};
+    D.scene.traverse(o => { const k = o.userData && o.userData.what; if (k) w[k] = (w[k] || 0) + 1; if (k === 'frame') fr = o; });
+    // 外框牆：塗成裸鋁（第 1 組）的三角形全部朝內（朝外殼中心）；原本看位置分，大 R 時外側圓角中段被當成內側 → 深灰
+    const g = fr.geometry, pos = g.attributes.position, nor = g.attributes.normal, grp = g.groups.find(q => q.materialIndex === 1); let out = 0, n = 0;
+    if (grp) for (let i = grp.start; i < grp.start + grp.count; i += 3) { n++; const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+      if ((cx - L / 2) * nor.getX(i) + (cz - W / 2) * nor.getZ(i) > 0) out++; }
+    let fe = null; D.scene.traverse(o => { if (o.userData && o.userData.what === 'fedge') fe = o; });
+    const bb = fe && fe.geometry.boundingBox || (fe && (fe.geometry.computeBoundingBox(), fe.geometry.boundingBox));
+    return { w, n, out, top: bb && bb.max.y, yFC1: Y.yFC1, inp: !!document.querySelector('#f3d-r-edge'), l3: JSON.stringify(layout3dFr2 && layout3dFr2.r) }; });
+  ok('外殼四角 R 14：外框牆塗裸鋁的面全部朝內（外側圓角不會變成一塊深灰）', T1.n > 0 && T1.out === 0, { n: T1.n, out: T1.out });
+  ok('殼邊 R 3：前蓋頂邊、後殼底邊各多一圈圓角帶（fedge／redge），前蓋板分成兩塊（主體＋內縮的頂層）；圓角帶頂＝前蓋外表面',
+     T1.w.fedge === 1 && T1.w.redge === 1 && T1.w.fplate === 2 && T1.w.rbase === 2 && Math.abs(T1.top - T1.yFC1) < 1e-6, T1);
+  ok('鰭片分頁有「殼邊 R」那一格；存進 layout3d_fr2.r.edge', T1.inp && /"edge":3/.test(T1.l3), T1.l3);
+  await page.evaluate(() => { r3fOnEdit({ r3d: { base: 14 } }); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().r && RRU3DFR2.dbg.P().r.edge === undefined, null, { timeout: 90000 });
+  const T2 = await page.evaluate(() => { const w = {}; RRU3DFR2.dbg.scene.traverse(o => { const k = o.userData && o.userData.what; if (k) w[k] = (w[k] || 0) + 1; }); return w; });
+  ok('殼邊 R 清空 → 回到原本（一塊板、沒有圓角帶）', !T2.fedge && !T2.redge && T2.fplate === 1 && T2.rbase === 1, T2);
+  await page.evaluate(async () => { r3fOnEdit({ r3d: {} }); await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');
