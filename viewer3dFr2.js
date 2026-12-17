@@ -452,6 +452,9 @@ const F3D_CSS = `
 .f3d .bf-leg span{display:inline-flex;align-items:center;gap:5px;}
 .f3d .bf-leg i{display:inline-block;width:10px;height:10px;border-radius:2px;flex-shrink:0;}
 .f3d .tag.man{color:var(--warn);}
+.f3d #f3d-bf .antman{border:1px solid var(--warn);border-radius:8px;padding:7px 8px;margin:0 0 8px;font-size:0.75rem;line-height:1.5;color:var(--ink);}
+.f3d #f3d-bf .antman b{color:var(--warn);}
+.f3d #f3d-bf .antman .mini{margin-top:6px;border-color:var(--warn);color:var(--ink);}
 .f3d .tag.auto{color:var(--t-param);}
 .f3d .mini{appearance:none;border:1px solid var(--line2);background:var(--chrome3);color:var(--ink2);font:600 0.74rem var(--ui);border-radius:6px;padding:3px 9px;cursor:pointer;}
 .f3d .mini:hover{color:var(--ink);}
@@ -2760,7 +2763,16 @@ function renderBf() {
   const wantSplit = o.split !== false, axis = pl.axis || 'lr';
   const ant = b.ant;                               // 天線陣列跟著 BF IC（工具的 Fr2Calc.antFromBf）；null＝陣列手填（或沒在推算）
   const candTxt = q => q.r + ' 列 × ' + q.c + ' 行（每顆 ' + q.sx + ' × ' + q.sz + ' 單元' + (q.L ? ' → 陣列 ' + f1(q.L) + ' × ' + f1(q.W) + (q.fit === false ? '，比 RF 板大' : '') : '，間距 ' + f2(q.px) + ' × ' + f2(q.pz)) + '）' + (q.split || !wantSplit ? '' : ' · 分不了兩組');
-  let h = '<div class="note"><b>' + esc(b.rows.map(r => r.name + ' × ' + r.chips.length).join('、')) + '</b> → <b>' + pl.r + ' 列 × ' + pl.c + ' 行</b>' +
+  let h = '';
+  // 陣列手填（參數控制台按過 ✂）：陣列大小不會跟著 BF IC 變，BF IC 只是置中在手填的陣列 → 這裡直接給改回去的按鈕（使用者 2026-12：「不知道該怎麼填才能讓天線跟著 BF IC 跑」）
+  if (b.antManual && !ant) {
+    const A = P.lay.arr, outA = A && pl.chips.some(ch => ch.x < A.x0 - 1e-6 || ch.x > A.x1 + 1e-6 || ch.z < A.z0 - 1e-6 || ch.z > A.z1 + 1e-6);
+    h += '<div class="antman" id="f3d-bf-antman"><b>天線陣列目前是手填的 ' + (A ? f1(A.x1 - A.x0) + ' × ' + f1(A.z1 - A.z0) + ' mm' : '') + '，不會跟著 BF IC 變</b>' +
+      '：BF IC 只是置中在這個陣列裡' + (outA ? '，有 BF IC 落在陣列外面' : '') + '。按下面的鈕 → BF IC 留在現在的排法與位置（' + pl.r + ' 列 × ' + pl.c + ' 行、最下面那一列離 RF 板下緣 ' + f1(pl.edgeB) + '、最左邊那一行離左緣 ' + f1(pl.edgeL) + ' mm），' +
+      '天線陣列照 BF IC 推算（BF IC 的範圍＋每顆的子陣列＋dummy＋板邊），之後改列距、行距、位置，陣列與塑膠窗都跟著變。' +
+      '<br><button type="button" class="mini" id="f3d-bf-follow" title="跟參數控制台「天線陣列與掃描角」的 ↺ 跟著 BF IC 同一件事">↺ 改成跟著 BF IC</button></div>';
+  }
+  h += '<div class="note"><b>' + esc(b.rows.map(r => r.name + ' × ' + r.chips.length).join('、')) + '</b> → <b>' + pl.r + ' 列 × ' + pl.c + ' 行</b>' +
     (pl.manual ? ' <span class="tag man">手動</span>' : ' <span class="tag auto">自動</span>') + '</div>';
   h += '<div class="row"><span>排法</span><select id="f3d-bf-grid" aria-label="BF IC 排法"><option value="auto"' + (gridVal === 'auto' ? ' selected' : '') + '>自動</option>' +
     pl.cands.map(q => { const v = q.r + ',' + q.c + ',' + q.o; return '<option value="' + v + '"' + (gridVal === v ? ' selected' : '') + '>' + esc(candTxt(q)) + '</option>'; }).join('') + '</select></div>';
@@ -2803,7 +2815,7 @@ function renderBf() {
   (pl.warn || []).forEach(w => { h += '<div class="warn">⚠ ' + esc(w) + '</div>'; });
   (pl.note || []).forEach(w => { h += '<div class="note">' + esc(w) + '</div>'; });
   h += bfMapSvg(pl) + bfMapLegend(pl, b);
-  h += '<div class="note">每顆 BF IC 帶一塊子陣列、在它負責的天線單元正後方（毫米波走線短）' + (ant ? '；天線陣列（天線禁置區）＝子陣列拼起來＋中間多空的排數＋外圈 dummy＋板邊 → 改排法、每顆的單元數、列距／行距，陣列與塑膠窗跟著變（單元間距、dummy、板邊在參數控制台）' : '；天線陣列是手填的（參數控制台按 ↺ 改回跟著 BF IC）') + '。元件相對高度自動帶最上面那一列（偏保守），元件設定那一格按 ✂ 可以改成自己填。</div>';
+  h += '<div class="note">每顆 BF IC 帶一塊子陣列、在它負責的天線單元正後方（毫米波走線短）' + (ant ? '；天線陣列（天線禁置區）＝子陣列拼起來＋中間多空的排數＋外圈 dummy＋板邊 → 改排法、每顆的單元數、列距／行距，陣列與塑膠窗跟著變（單元間距、dummy、板邊在參數控制台）' : '；天線陣列是手填的（按上面的「↺ 改成跟著 BF IC」，或參數控制台的 ↺）') + '。元件相對高度自動帶最上面那一列（偏保守），元件設定那一格按 ✂ 可以改成自己填。</div>';
   h += '<div class="row"><span></span><button type="button" class="mini" id="f3d-bf-reset">回到預設</button></div>';
   box.innerHTML = h;
 }
@@ -2855,6 +2867,7 @@ $('bf').addEventListener('change', e => {
 });
 $('bf').addEventListener('click', e => {
   if (e.target.id === 'f3d-bf-reset') { if (HOST.onEdit && P && P.bf) { BF_MSG = ''; HOST.onEdit({ bf: {}, bfPos: { edgeB: null, edgeL: null } }); } }   // 排法全部回預設＋陣列回到 RF 板中間
+  if (e.target.id === 'f3d-bf-follow') { if (HOST.onEdit && P && P.bf) { BF_MSG = ''; HOST.onEdit({ antFollow: true }); } return; }   // 天線陣列改回跟著 BF IC（BF IC 不動）
   const ab = e.target.closest('.bf-auto');
   if (ab) {
     const k = ab.dataset.k, inp = ab.parentElement.querySelector('input'), a = document.activeElement;
@@ -2862,8 +2875,10 @@ $('bf').addEventListener('click', e => {
       if (a === inp) { BF_DROP = true; a.value = a.defaultValue; a.blur(); BF_DROP = false; }   // 這一格打到一半 → 放棄
       else a.blur();                                                                         // 別格打到一半 → 照常送出（同步重算），再清這一格
     }
-    const ps = P && P.bf && P.bf.pos;
-    if (k === 'edgeB' || k === 'edgeL') { if (ps && Math.abs(k === 'edgeB' ? ps.dx : ps.dz) > 1e-9) bfPosEdit({ [k]: null }); else { BF_MSG = ''; renderBf(); } }
+    const ps = P && P.bf && P.bf.pos, at = P && P.bf && P.bf.at;
+    // 固定了 BF IC 的座標（陣列跟著 BF IC）→ 有固定就清掉（偏移剛好是 0 也一樣）；陣列手填 → 有偏移才清
+    const set = at ? (k === 'edgeB' ? at.b : at.l) != null : !!(ps && Math.abs(k === 'edgeB' ? ps.dx : ps.dz) > 1e-9);
+    if (k === 'edgeB' || k === 'edgeL') { if (set) bfPosEdit({ [k]: null }); else { BF_MSG = ''; renderBf(); } }
     else if (P && P.bf && P.bf.opts && P.bf.opts[k] != null) bfEdit({ [k]: undefined }); else renderBf();
   }
 });
