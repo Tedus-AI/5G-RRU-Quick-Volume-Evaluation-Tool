@@ -160,7 +160,7 @@ const AUDIT = () => {
   await page.evaluate(() => setSidebarWidth(227, false));
   let f = await layout();
   ok('預設寬度 227px、側欄沒有橫向捲動', f.w === 227 && f.hScroll <= 0, f);
-  ok(`${f.n} 個參數輸入框的左緣、右緣各自對齊成一直線`, f.n >= 25 && f.lefts.length === 1 && f.rights.length === 1, [f.lefts, f.rights]);
+  ok(`${f.n} 個參數輸入框的左緣、右緣各自對齊成一直線`, f.n >= 23 && f.lefts.length === 1 && f.rights.length === 1, [f.lefts, f.rights]);
   ok('每個參數一列：標籤在輸入框左邊同一列、標籤都只有一行', f.notSame.length === 0 && f.twoLine.length === 0, [f.notSame, f.twoLine]);
   ok('沒有任何文字或下拉被截掉', f.clipped.length === 0, f.clipped);
   ok('材料參數的說明小字縮成一行（各 ≤ 20 字），完整說明在 tooltip', f.hint.length === 2 && f.hint.every(h => h.len <= 20 && h.h <= 22 && h.tip > 30), f.hint);

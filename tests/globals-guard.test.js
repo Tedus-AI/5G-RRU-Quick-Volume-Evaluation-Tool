@@ -70,7 +70,12 @@ const ok = (name, cond, detail) => { if (cond) { pass++; console.log('  ✅ ' + 
   console.log('\n[D] 只在有對應元件時才檢查');
   const kinds = await page.evaluate(() => { const all = [].concat(components.rf, components.digital, components.pwr).filter(c => !c._excluded && c.Qty * c['Power(W)'] > 0); return { via: all.filter(c => c.Board_Type === 'Thermal Via').length, coin: all.filter(c => c.Board_Type === 'Copper Coin').length }; });
   ok('範例資料同時有發熱的 Thermal Via 與 Copper Coin 元件', kinds.via > 0 && kinds.coin > 0, kinds);
-  for (const id of ['t_PCB', 'K_Via', 'Via_Eff']) { await setVal(id, ''); const s = await state(); ok(`有 Thermal Via 元件：${id} 清空 → 擋下（原本 R_int 會靜默變 0 或無限大）`, s.blocked && s.bad.includes(id), s.bad); await restore(); }
+  // PCB 板厚一律用 AI-Thermal 的（使用者 2026-12）：參數控制台沒有 t_PCB；AI-Thermal 沒設定那個分類 → 擋下（key pcb_thickness）
+  const pcbMiss = await page.evaluate(() => { const keep = JSON.parse(JSON.stringify(projPcbThickness)); setProjPcbThickness({ RF: 2, PWR: 2 }); recalc();
+    const r = { el: !!document.getElementById('t_PCB'), blocked: !!calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.key + '｜' + b.why) }; setProjPcbThickness(keep); recalc(); r.back = !!calcResults.blocked; return r; });
+  ok('參數控制台沒有 t_PCB；AI-Thermal 沒設 Digital 板厚（Digital 有 Thermal Via 元件）→ 擋下、寫出要到 AI-Thermal 設定；補回來照算', !pcbMiss.el && pcbMiss.blocked &&
+     pcbMiss.bad.some(b => /^pcb_thickness｜.*Digital 的 PCB 板厚/.test(b)) && !pcbMiss.back, pcbMiss);
+  for (const id of ['K_Via', 'Via_Eff']) { await setVal(id, ''); const s = await state(); ok(`有 Thermal Via 元件：${id} 清空 → 擋下（原本 R_int 會靜默變 0 或無限大）`, s.blocked && s.bad.includes(id), s.bad); await restore(); }
   for (const id of ['Coin_L_Setting', 'Coin_W_Setting', 'Coin_T_Setting', 'K_Solder', 'Voiding']) { await setVal(id, '0'); const s = await state(); ok(`有 Copper Coin 元件：${id} 填 0 → 擋下`, s.blocked && s.bad.includes(id), s.bad); await restore(); }
   await setVal('Voiding', '1.2');
   ok('有效面積率 > 1 → 擋下', (await state()).bad.includes('Voiding'));

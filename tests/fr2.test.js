@@ -84,8 +84,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     window.__db = { projects: {
       F2: { project_name: '毫米波案', band: 'FR2', global_params: Object.assign({}, gp), pcb_thickness: { RF: 2.4, Digital: 1.6, PWR: 1.6 },
             rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr, thermal_specs: {}, param_temp: '55' },
-      F1: { project_name: 'Sub-6 案', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
-      U: { project_name: '怪頻段', band: 'FR3', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
+      F1: { project_name: 'Sub-6 案', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
+      U: { project_name: '怪頻段', band: 'FR3', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
     }, kcp_layouts: {} };
     window.__writes = [];
     fbOk = true;
@@ -251,7 +251,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const G1 = await page.evaluate(() => { const e = Object.entries(window.__db.projects).find(([id, d]) => d.project_name === '毫米波案 v2'); return e && { id: e[0], band: e[1].band, fr2: e[1].global_params.fr2_rf_L }; });
   ok('複製專案：複本帶 band FR2 與 fr2_* 參數', G1 && G1.band === 'FR2' && G1.fr2 === 300, G1);
   const G1a = await page.evaluate(() => ({ last: window.__alerts[window.__alerts.length - 1] || '', blocked: calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.key) }));
-  ok('複本沒有 AI-Thermal 的板厚 → 擋計算；提示寫「FR2 一律用 AI-Thermal 的 PCB 板厚 → 請先到 AI-Thermal 替這個複本設定板厚」', G1a.blocked && G1a.bad.includes('pcb_thickness') && /FR2 一律用 AI-Thermal 的 PCB 板厚/.test(G1a.last), G1a);
+  ok('複本沒有 AI-Thermal 的板厚 → 擋計算；提示寫「PCB 板厚一律用 AI-Thermal 的 → 請先到 AI-Thermal 替這個複本設定板厚」', G1a.blocked && G1a.bad.includes('pcb_thickness') && /PCB 板厚一律用 AI-Thermal 的/.test(G1a.last), G1a);
   const G2 = await page.evaluate(async () => {
     let blobTxt = null; const oc = URL.createObjectURL; URL.createObjectURL = b => { window.__blob = b; return 'blob:x'; };
     const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () {};

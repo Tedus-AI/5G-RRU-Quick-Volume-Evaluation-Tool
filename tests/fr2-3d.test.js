@@ -91,7 +91,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     window.__db = { projects: {
       F2: { project_name: '毫米波 BF IC 案', band: 'FR2', global_params: gp2, pcb_thickness: { RF: 2.4, Digital: 1.6, PWR: 1.6 }, rf_data: fr2.rf, digital_data: fr2.digital, pwr_data: fr2.pwr,
             thermal_specs: { ADMV49281: { heatSourceSize: '9x7', heatSourceHeight: '1.2' } } },
-      F1: { project_name: 'Sub-6 案', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
+      F1: { project_name: 'Sub-6 案', pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
     }, kcp_layouts: {} };
     window.__writes = [];
     fbOk = true;

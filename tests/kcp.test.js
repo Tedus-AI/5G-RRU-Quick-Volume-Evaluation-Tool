@@ -41,7 +41,7 @@ const server = http.createServer((req, res) => {
 });
 const FULL = (name, extra) => Object.assign({ Component: name, Qty: 1, 'Power(W)': 10, 'Height(mm)': 300, Pad_L: 8, Pad_W: 8,
   Board_Type: 'Thermal Via', 'Limit(C)': 125, R_jc: 0.5, TIM_Type: 'None' }, extra || {});
-const PROJ = name => ({ project_name: name, global_params: { L_pcb: 350, W_pcb: 250 },
+const PROJ = name => ({ project_name: name, pcb_thickness: { RF: 2, Digital: 2, PWR: 2 }, global_params: { L_pcb: 350, W_pcb: 250 },
   rf_data: [FULL('Final PA', { _cid: 'c-pa', Qty: 4, 'Power(W)': 40, 'Height(mm)': 244, Pad_L: 20, Pad_W: 10, Board_Type: 'Copper Coin', R_jc: 0.3, 'Limit(C)': 225 }),
             FULL('Driver', { _cid: 'c-drv', Qty: 2, 'Height(mm)': 150 }),
             FULL('Cavity Filter', { _cid: 'c-fl', Board_Type: 'None', Pad_L: 0, Pad_W: 0, 'Height(mm)': 0, 'Power(W)': 0 })],

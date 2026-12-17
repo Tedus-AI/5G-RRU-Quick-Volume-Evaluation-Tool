@@ -41,6 +41,7 @@ const near = (a, b, eps) => Math.abs(a - b) < (eps || 1e-9);
 // AI-Thermal 建的專案：元件缺本工具專屬欄位，瓦數還可能是 ''
 const AIT_PROJECT = {
   project_name: 'FDD B8B20B28 4T4R 560W',
+  pcb_thickness: { RF: 2, Digital: 2, PWR: 2 },   // AI-Thermal 的分類 PCB 板厚（Thermal Via 元件的板厚一律取它）
   rf_data: [
     { Component:'Circulators-B8', Qty:4, 'Power(W)':3.81, 'Height(mm)':450, Pad_L:7, Pad_W:7,
       'Thick(mm)':2, Board_Type:'Thermal Via', 'Limit(C)':125, R_jc:0, TIM_Type:'None' },   // 完整

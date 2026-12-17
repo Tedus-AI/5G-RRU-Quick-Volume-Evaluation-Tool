@@ -52,8 +52,8 @@
       //                           見「FR1／FR2 分路」）；一般存檔不寫、updateDoc 原樣保留；**「複製專案」與「匯出專案」原樣帶過去**
       //                           （使用者決定 2026-12：複本要保持同一個頻段）
       //                     pcb_thickness（PCB 板厚 mm：{ RF, Digital, PWR }，AI-Thermal EE/RF/PWR 頁三個分類標題列的下拉；
-      //                           沒有 key＝沒設定）—— ⚠ 本工具**唯讀**（Thermal Via 元件的板厚以它為主，那個分類沒設定才用
-      //                           參數控制台的 t_PCB，見「Thick(mm)」一節），永遠不寫、updateDoc 原樣保留；熱網路工具匯入專案時也讀
+      //                           沒有 key＝沒設定）—— ⚠ 本工具**唯讀**（Thermal Via 元件的板厚一律取它；那個分類沒設定 → 擋計算，
+      //                           沒有 t_PCB 退路，見「Thick(mm)」一節），永遠不寫、updateDoc 原樣保留；熱網路工具匯入專案時也讀
       // AI-Thermal Tab3 寫: validation_data, vd_hidden_components
       // global_params 兩邊都會碰（key set 幾乎重疊但不完全相同，例如 Draft_Angle 只有 RRU 有）
     }
@@ -187,19 +187,26 @@
 | `Board_Type` | 板厚來源 | 元件清單顯示 |
 |---|---|---|
 | `Copper Coin` | `Coin_T_Setting`（銅塊厚度）| 白底黑字純參照文字 |
-| `Thermal Via` | **AI-Thermal 該分類的 PCB 板厚**（`pcb_thickness[RF/Digital/PWR]`）→ 那個分類沒設定才用 `t_PCB`（PCB 板厚度）| 白底黑字純參照文字；取自 AI-Thermal 時加藍邊（來源標記，不另寫字樣）|
+| `Thermal Via` | **AI-Thermal 該分類的 PCB 板厚**（`pcb_thickness[RF/Digital/PWR]`）；**沒設定 → 擋計算**（沒有退路）| 白底黑字純參照文字；沒設定 → 紅框「未設定」|
 | `IC top` / `Metal Face` / `None` | 不穿板 → 不適用，`Thick(mm)` 歸 **0** | 反灰「—」|
 
-- **FR2 專案沒有 `t_PCB` 退路**（使用者 2026-12）：板厚一律要在 AI-Thermal 設定，沒設定就擋計算（見「FR1／FR2 分路」的 PCB 板厚）。下面講的是 FR1。
+- **PCB 板厚一律用 AI-Thermal 的，FR1、FR2 都沒有退路**（使用者 2026-12：「以後會強制一定要在 AI-Thermal 填好板厚度再來計算」，先 FR2、後來 FR1 也強制）：
+  參數控制台的 `t_PCB`（PCB 板厚度）**整格拿掉**（`readGlobals`／`saveProject`／`PROJECT_GLOBAL_KEYS`／`DEFAULT_CONFIG` 都沒有；舊專案存過的值留在資料庫、不讀不寫）。
+  `thickWant`：Thermal Via 的 `THICK_SOURCE` key＝`'pcb'`，那個分類沒設定 → `{ v: NaN, from: 'none' }`（元件的 `Thick(mm)` 不動，計算被擋下不會用到舊值）。
+  `listBadGlobals`（FR1，`pcbNeedFr1`）：有發熱、沒排除的 Thermal Via 元件、它的分類沒設定 → 擋計算，key `pcb_thickness`（「PCB 板厚（AI-Thermal）」，寫出缺哪個分類；
+  沒有欄位可跳 → 提示裡是粗體字）；元件表那一格紅框「未設定」（`thickCellHtml`）、tooltip 指路到 AI-Thermal EE/RF/PWR 頁。FR2 見「FR1／FR2 分路」的 PCB 板厚。
+  - **內建範例自帶板厚**（`DEFAULT_CONFIG.pcb_thickness`＝{ RF 2, Digital 2, PWR 2 }，`init` 套用；模擬一個已設定的專案，結果跟原本 t_PCB 2.0 一樣）。
+  - **「💾 匯出專案」的 JSON 帶 `pcb_thickness`**（唯讀快照）→ 匯入後算得出來；資料庫照舊不寫它。複製專案 → 複本沒有 → 擋計算，alert 寫要先到 AI-Thermal 替複本設定板厚。
+  - FR1 3D 的 PCB 板厚（只畫圖）＝AI-Thermal 的 RF → Digital → PWR 板厚，都沒設定 → 2 mm（`pcbT3d`，`build3dData` 的 `g.t_PCB`）。
+  - AI-Thermal 的 Thermal Via 頁（`ViaCalc.resolve`，兩個 repo 共用）照舊會退回 `global_params.t_PCB`（舊專案殘留的值；本工具不再寫）—— 那是 AI-Thermal 自己頁面的試算，不影響本工具的計算。
 - **PCB 板厚以 AI-Thermal 為主（使用者決定，2026-10）**：AI-Thermal EE/RF/PWR 頁三個分類標題列的板厚下拉寫
   `projects[id].pcb_thickness`（mm），本工具**唯讀**（`projPcbThickness`，換值一律走 `setProjPcbThickness`）。
   取值走 `ViaCalc.pcbOf(pcb_thickness, 分類)`（與 AI-Thermal 的 Thermal Via 頁同一個函式、同一個順序）。
-  - 參數控制台 `t_PCB` 底下 `#t_PCB_src`（`renderPcbTSrc`）寫出哪些分類用 AI-Thermal 的值、哪些用這一格；
-    元件表板厚格的 tooltip 寫出來源並指路回 AI-Thermal。要改板厚到 AI-Thermal 改（本工具不給第二個編輯入口）。
+  - 元件表板厚格的 tooltip 寫出來源並指路回 AI-Thermal。要改板厚到 AI-Thermal 改（本工具不給第二個編輯入口）。
   - 生命週期與 `thermal_specs` 同一套：載入／匯入 → 該 document 的（換專案不沿用）；**切回分頁**（`checkProjectFreshness`）
     變了 → `refreshPcbThickness` 換成最新的並重算（推導值，原本沒有未存修改就維持乾淨；有未存修改也照換、修改保留）；
     **存檔**時 `thickApplyToFields(fields, 寫入當下資料庫的 pcb_thickness)` 重新帶入、存完畫面也換成那一份（`curPcb`）；
-    **複製專案** → 複本沒有 AI-Thermal 的資料 → 改用 `t_PCB`，alert 提醒。
+    **複製專案** → 複本沒有 AI-Thermal 的資料 → 擋計算，alert 提醒。
   - 契約測試：`tests/pcb-thickness.test.js`。
 
 - 元件上仍保留 `Thick(mm)` 這個 key（Excel／PDF／共用 DB 都讀得到真實數字），只是它由全域值
@@ -208,7 +215,7 @@
   的接觸面積算成 `(Pad_L+Thick)×(Pad_W+Thick)`，欄位既然反灰就不能再偷偷影響數字。
   實際資料檢查：備份裡 `None` 元件的板厚全部是 0，所以此改動對既有專案是 no-op。
 - **舊專案遷移**（`migrateThickGlobals(loadedGlobals)`）：專案的 `global_params` 沒存過
-  `t_PCB`／`Coin_T_Setting` 時，由該導熱方式底下「**最常見的非零板厚**」回推（平手取小），
+  `Coin_T_Setting`（銅塊厚度）時，由 Copper Coin 元件「**最常見的非零板厚**」回推（平手取小；Thermal Via 不回推 —— 一律用 AI-Thermal 的板厚），
   再統一套到所有同類元件（推不出來 → 出廠預設，不是 0）；Tab0 跳藍色橫幅寫出回推依據並**逐顆列出被改動的元件**，
   提醒要按「儲存專案」才寫回 DB。⚠ 判斷「專案有沒有存過」一定要看傳進來的 `global_params`，
   不能看 `G` —— `G` 還留著上一個專案的值（`readGlobals` 只從畫面欄位刷新）。
@@ -235,7 +242,7 @@
   （使用者決定：與 AI-Thermal 畫面上的 K_eff 一致），tooltip 寫出 EE 清單的值。
 - **R_int（使用者決定，2026-10）**：ok → `R_int ＝ 板厚 ÷ (K_eff × A_pad)`（`ViaCalc.rint`）＝ AI-Thermal 頁面上的 R_th：
   via 只在焊盤底下（焊盤外是 FR4）→ **不加擴散面積**；K_eff 已經算進銅壁、塞孔與 FR4 的比例 → **不除 `Via_Eff`**。
-  板厚用本工具的 `Thick(mm)`（＝AI-Thermal 該分類的 PCB 板厚，沒設定才是參數控制台 `t_PCB`，見「Thick(mm)」一節），
+  板厚用本工具的 `Thick(mm)`（＝AI-Thermal 該分類的 PCB 板厚，沒設定就擋計算，見「Thick(mm)」一節），
   不用 AI-Thermal 頁面的 `via.pcbT`（該頁指定的試算板厚）。`A_pad` 用 via 計算的焊盤（圓形也行）。
   `ViaCalc.keffForComp` 的第 4 個參數 `pcbT`（AI-Thermal 頁面用）本工具不傳：K_eff 與板厚無關，R_int 另由 `Thick(mm)` 算。
 - **退回通用值**（`reason`，`ViaCalc.reasonText` 兩邊同一套文字）：`nodata`（還沒有 via 設計）、`skip`（暫不納入熱流評估）、
@@ -254,7 +261,7 @@
 - 契約測試：`tests/via-k.test.js`（含改動前公式逐列回歸、非 Thermal Via 元件完全不變、存檔不寫 thermal_specs）、
   `tests/via-calc.unit.test.js`（共用）。備份真實資料（兩份備份、8 個專案）**沒有任何 via 設計 → 結果完全不變**。
 
-> 5G-RRU 專屬的新 global_params keys：`t_PCB`、`Coin_T_Setting`、`K_Coin`
+> 5G-RRU 專屬的新 global_params keys：`Coin_T_Setting`、`K_Coin`（`t_PCB` 已拿掉，見「Thick(mm)」一節）
 > （三份清單都要同步：`readGlobals` / `saveProject` / `PROJECT_GLOBAL_KEYS`）。
 
 ### 鰭片係數與設計結果（`FIN_PROCESS_DEFAULTS`、`rru_result`）
@@ -348,7 +355,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設、再 `fr2MigrateGlobals`（舊資料轉換），出廠預設提示依頻段過濾（FR2 不提 PCB 長寬與 FR1 的鰭片、目前擺法用不到的參數 `fr2KeyIdle`、板子位置的 z（跟 x 合成一項）；FR1 不提 `fr2_*`）。
   - **新增 FR2 參數**：加進 `FR2_GLOBAL_KEYS`＋`DEFAULT_CONFIG`＋側欄 HTML；會進分母或決定幾何的加進 `FR2_REQ_POS`／`FR2_REQ_NONNEG`／`FR2_REQ_FIN`（可以是負的）；只在某種擺法用到的加進 `fr2KeyIdle`。
 - **FR2 不檢查 FR1 專用的參數**（`listBadGlobalsFr2`：PCB 長寬、屏蔽罩、濾波器清空也照算）。
-- **FR2 的 PCB 板厚一律用 AI-Thermal 的分類板厚**（使用者 2026-12：以後強制先在 AI-Thermal 填好板厚再計算）：`fr2Thick` 沒有 `t_PCB` 退路、`t_PCB` 在 FR2 藏起來（`fr1-only`）。
+- **FR2 的 PCB 板厚一律用 AI-Thermal 的分類板厚**（使用者 2026-12：以後強制先在 AI-Thermal 填好板厚再計算；FR1 也一樣，見「Thick(mm)」一節）：`fr2Thick` 沒有退路。
   `fr2PcbNeed`：RF、Digital 一律要；PWR 是另一片板子（沒合板）或有發熱的 Thermal Via 元件時要。缺 → 擋計算，key `pcb_thickness`（「PCB 板厚（AI-Thermal）」：寫出缺哪一片、到 AI-Thermal 的 EE/RF/PWR 頁設定）；
   這一項沒有欄位可跳 → 擋計算提示裡是粗體字、不是連結（`badGlobalsHtml`）。複製專案／匯入本機檔（沒有 AI-Thermal 的資料）→ 一樣擋，複製時 alert 寫出要先到 AI-Thermal 替複本設定板厚。
 - **`rru_result`（FR2）**：`ok` 一律 `false`（`why`：熱網路工具的鰭片連動還不支援雙面）、`design_ok`＝設計本身成不成立、`rear`／`front` 各自的安全係數 `margin` 與鰭片規格（`fin_tech`、`fin_t`、`gap`、
@@ -637,7 +644,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     卡片、說明、下拉、按鈕佔滿一列。`.fin-custom-fields`、`#diecast-params` 用同一組欄寬。**新增參數照 `<label>…</label><input type="number">` 相鄰寫**
     （或包在 `.row2 > div` 裡）就會自動對齊；標籤要短到一行放得下（變數名、完整說明放 `title`），不要放 emoji。
   - 說明小字縮到一行（使用者要求）：`.via-k-hint`「抓不到逐顆 K_eff 時才用這兩個值」、`.tim-lib-hint`「唯讀檢視；修改請到 AI-Thermal」、
-    `#t_PCB_src`「AI-Thermal 板厚：RF 2.4 mm…」；完整說明在各自的 `title`。讀值卡片：h（`#h-display`：標題／數值／h_conv＋h_rad／η_fin）、
+    完整說明在各自的 `title`。讀值卡片：h（`#h-display`：標題／數值／h_conv＋h_rad／η_fin）、
     流阻比、Die-casting 衍生參數（名稱左、數值右）。
   - 契約測試：`tests/sidebar-contrast.test.js`（每一個看得到的文字／輸入框／placeholder 對實際底色 ≥ 4.5:1、字 ≥ 11px，Embedded／Die-casting／
     流阻比三種狀態；[F] 窄版排列：輸入框左右緣對齊、標籤一行、沒有截斷、200px 也成立）。
@@ -775,8 +782,8 @@ docId → id≠名稱的專案每存一次就多一份分身、原專案永遠�
 - 參數控制台**允許**出廠預設（這是使用者同意的地方），但要看得出哪些是預設：Tab0 藍色橫幅
   （`#globals-default-banner`）列出「專案沒存過、採用出廠預設」的參數；完全沒有 `global_params` 時
   直接寫「參數控制台全部是出廠預設值」。
-- `migrateThickGlobals` 從元件推不出板厚時改用**出廠預設**（`t_PCB` 2.0／`Coin_T_Setting` 2.5），
-  不再給 0（0 會讓所有 Via／Coin 元件 `R_int = 0`，偏樂觀）。
+- `migrateThickGlobals` 從元件推不出銅塊厚度時改用**出廠預設**（`Coin_T_Setting` 2.5），
+  不再給 0（0 會讓所有 Coin 元件 `R_int = 0`，偏樂觀）。Thermal Via 的板厚沒有出廠預設（一律用 AI-Thermal 的）。
 
 ### 存檔三方合併（`compMerge.js`）⚠️ 兩個 repo 共用同一份
 
@@ -1677,7 +1684,7 @@ Via K 清空 → `kb>0` 不成立、`R_int` 直接變 0；PCB 板厚／銅塊厚
 - 規則（`GLOBAL_REQ_ALWAYS`／`GLOBAL_REQ_VIA`／`GLOBAL_REQ_COIN`，`listBadGlobals(p, comps)`）：
   - 一律：環境溫度要**有填**（0、負值都可以；`readGlobals` 另外記 `G._emptyIds`＝清空的欄位，因為空白與 0 在 `G` 裡分不出來）；
     安全係數、PCB 長寬、基板厚、air gap、鰭片厚度 > 0。
-  - 有發熱且沒排除的 **Thermal Via** 元件：PCB 板厚、Via K、Via 製程係數 > 0。
+  - 有發熱且沒排除的 **Thermal Via** 元件：Via K、Via 製程係數 > 0；它的分類要有 AI-Thermal 的 PCB 板厚（`pcb_thickness`，沒有 → 擋計算）。
   - 有發熱且沒排除的 **Copper Coin** 元件：銅塊長／寬／厚、錫片 K > 0，有效面積率在 0～1。
   - 沒有對應元件就不檢查（用不到的參數不擋）。出廠預設與備份裡 8 個專案的 `global_params` 全部符合 → 既有專案不受影響。
 - 處理：`computeAll` 回 `{blocked:true, missing, badGlobals}`；所有擋計算的畫面共用 `calcGateHtml(missing, badGlobals)`
