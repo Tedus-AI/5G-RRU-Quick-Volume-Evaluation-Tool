@@ -25,6 +25,7 @@
  *       方向鍵只動這一顆、清空回到跟著、存檔還原、整列 ↺
  *   [Q] 天線陣列跟著 BF IC（使用者的設計圖）：天線單元照單元間距（含 dummy）、BF IC 分頁「兩組中間多空 N 排」、十字形塑膠窗的前蓋開口（照合起來的輪廓）
  *   [R] 天線掃描範圍（半透明示意）：軸心＝每組 H／V 極化的中心、頂邊照掃描角、不進 AO／點不到／不算外框、工具列開關、標籤鈕、攤開不畫、報告不畫、改掃描角重建
+ *   [S] 陣列手填 → 3D「BF IC」分頁的「↺ 改成跟著 BF IC」（BF IC 留在原地）；固定的座標按「置中」一定清得掉
  *       （[A]–[P] 的專案是手填陣列 fr2_ant_manual:true）
  *
  * 執行：
@@ -818,6 +819,36 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     return { ok: hz.every(z => top.some(v => Math.abs(v - z) < 1e-3)), tag: sc.children.filter(o => o.userData.scanTag).map(o => o.element.textContent).find(t => /水平/.test(t)) }; });
   ok('改水平掃描角 → 掃描範圍重建、頂邊與標籤跟著變', R3.ok && /水平掃描 ±/.test(R3.tag), R3);
 
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+
+  console.log('\n[S] 陣列手填 → 3D「BF IC」分頁直接給「↺ 改成跟著 BF IC」，BF IC 留在原地；固定的座標按「置中」一定清得掉');
+  await page.evaluate(async () => {
+    await cloudLoadOne('F2'); if (layout3dFr2) { delete layout3dFr2.bf; l3fTidy(); }
+    G.fr2_ant_manual = true; ['fr2_ant_L', 'fr2_ant_W'].forEach(k => { const el = document.getElementById(k); if (el) el.value = String(G[k]); });
+    recalc(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().bf && RRU3DFR2.dbg.P().bf.antManual && document.querySelector('#f3d-bf-antman'), null, { timeout: 30000 });
+  await page.evaluate(() => { const b = document.querySelector('.f3d [data-pn="bf"], .f3d [data-tab="bf"]'); if (b) b.click(); });
+  await page.waitForTimeout(300);
+  const S0 = await page.evaluate(() => ({ txt: document.querySelector('#f3d-bf-antman').innerText, btn: !!document.querySelector('#f3d-bf-follow'), kv: document.querySelector('#f3d-bf').innerText,
+    pl: (({ r, c, edgeB, edgeL }) => ({ r, c, edgeB, edgeL }))(bfPlanNow.plan) }));
+  ok('手填：BF IC 分頁最上面寫「天線陣列目前是手填的 … 不會跟著 BF IC 變」、現在的排法與位置、有「↺ 改成跟著 BF IC」鈕',
+     /天線陣列目前是手填的 [\d.]+ × [\d.]+ mm，不會跟著 BF IC 變/.test(S0.txt) && S0.txt.includes(S0.pl.r + ' 列 × ' + S0.pl.c + ' 行') && S0.btn && /天線陣列（手填）/.test(S0.kv), S0);
+  await page.evaluate(() => document.querySelector('#f3d-bf-follow').click());
+  await page.waitForFunction(() => !G.fr2_ant_manual && RRU3DFR2.dbg.P().bf && !RRU3DFR2.dbg.P().bf.antManual, null, { timeout: 30000 });
+  await page.waitForTimeout(300);
+  const S1 = await page.evaluate(() => ({ box: !!document.querySelector('#f3d-bf-antman'), kv: document.querySelector('#f3d-bf').innerText, bf: JSON.stringify(layout3dFr2.bf),
+    pl: (({ r, c, edgeB, edgeL }) => ({ r, c, edgeB, edgeL }))(bfPlanNow.plan), eb: document.querySelector('#f3d-bf-eb-auto').getAttribute('aria-pressed'), dirty: projectIsDirty() }));
+  ok('按下去 → 陣列跟著 BF IC（BF IC 分頁寫「天線禁置區（跟著 BF IC）」、手填的提示消失）；排法與最下面那一列／最左邊那一行不動',
+     !S1.box && /天線禁置區（跟著 BF IC）/.test(S1.kv) && S1.pl.r === S0.pl.r && S1.pl.c === S0.pl.c && near(S1.pl.edgeB, S0.pl.edgeB, 0.01) && near(S1.pl.edgeL, S0.pl.edgeL, 0.01) && S1.dirty, { S0: S0.pl, S1 });
+  ok('BF IC 的座標固定了 → 位置兩格的「置中」鈕是暗的（按了會清掉）', S1.eb === 'false' && /"edgeB"/.test(S1.bf), S1);
+  // 固定的座標剛好落在置中的位置（偏移 0）：按「置中」照樣清掉（原本只看偏移是不是 0 → 清不掉）
+  await page.evaluate(() => { const a = fr2AntNow; r3fOnEdit({ bfPos: { edgeB: Math.round((_num(G.fr2_rf_L) / 2 - (a.actL - a.tileX) / 2) * 100) / 100 } }); switchTab(3); });
+  await page.waitForTimeout(500);
+  const S2a = await page.evaluate(() => ({ dx: G.fr2_ant_dx, at: fr2BfAt() }));
+  await page.evaluate(() => document.querySelector('#f3d-bf-eb-auto').click());
+  await page.waitForTimeout(500);
+  const S2 = await page.evaluate(() => ({ at: fr2BfAt(), eb: document.querySelector('#f3d-bf-eb-auto').getAttribute('aria-pressed') }));
+  ok('下緣固定在置中的位置（偏移 0）→ 按「置中」清掉固定、鈕變亮', Math.abs(S2a.dx) < 0.01 && S2a.at.b != null && S2.at.b === null && S2.eb === 'true', { S2a, S2 });
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);

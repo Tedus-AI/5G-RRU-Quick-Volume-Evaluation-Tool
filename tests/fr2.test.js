@@ -22,6 +22,7 @@
  *       PWR 分板（貼著 Digital、一邊對齊＋偏移／相對 RF 板定位）／合板；平對接（同一層、不重疊、對齊一面、連接器跨在中間）；兩面各自的鰭片製程＋流阻比＋找最低流阻比；
  *       銅塊／錫片沒用到就藏起來；舊 FR2 專案轉換（結果不變）；敏感度分析兩面各一組 ①
  *   [P] 上下蓋各自的安全係數（fr2_rear_margin／fr2_front_margin）：只影響那一面、說明文字寫各自的係數、舊專案沿用原本的 Margin
+ *   [S] 陣列手填 → ↺ 改回跟著 BF IC：BF IC 留在原地（排法與座標固定下來，陣列照它推算）；3D 的按鈕走同一件事
  *   [R] BF IC 的座標以 3D 調的為準：填過「離 RF 板下緣／左緣」→ 固定、陣列照它推算、改中心距不會被拉回置中、排法固定；超出 RF 板寫對方向與怎麼改
  *   [Q] 天線陣列跟著 BF IC（使用者的設計圖 2026-12）：禁置區＝每顆的子陣列拼起來＋中間多空的排數＋dummy＋板邊（鎖定＋✂／↺）、改排法跟著變、存檔還原、
  *       舊專案（手填過）換成推算值＋寫出存檔時的值、✂ 改回那一組；沒有 BF IC＝手填；掃描軸心＝每組中心；單元間距清空擋計算
@@ -781,6 +782,53 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(() => { G.fr2_ant_manual = true; document.getElementById('fr2_ant_W').value = 260; recalc(); });
   const BR8 = await BRs();
   ok('陣列手填、寬 260 > RF 板寬 → 錯誤 key＝陣列寬（fr2_ant_W）', BR8.bad.some(x => x.startsWith('fr2_ant_W｜') && /寬 260 比 RF 板寬 200/.test(x)) && !BR8.bad.some(x => x.startsWith('fr2_ant_L｜')), BR8.bad);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
+
+  console.log('\n[S] 陣列手填 → ↺ 改回跟著 BF IC：BF IC 留在原地（使用者 2026-12：「我不知道該怎麼填才能讓天線跟著 BF IC 跑」）');
+  // 使用者的專案形狀（截圖）：RF 板 353 × 161、32 顆、每顆 4 × 4、上下各半、轉 90°、列距 30、行距 18、牆 10；陣列手填 131.5 × 120、偏移・寬 20.5
+  const SLoad = id => page.evaluate(async (id) => {
+    const p = JSON.parse(JSON.stringify(window.__db.projects.ANT));
+    Object.assign(p.global_params, { fr2_rf_L: 353, fr2_rf_W: 161, fr2_dg_W: 161, fr2_pw_W: 161, fr2_ant_manual: true, fr2_ant_L: 131.5, fr2_ant_W: 120,
+      fr2_ant_pitch: 3.708, fr2_ant_dummy: 2, fr2_ant_edge: 2.21, fr2_ant_dx: 0, fr2_ant_dz: 20.5 });
+    p.rf_data = p.rf_data.map(c => c.Type === 'BFIC' ? Object.assign({}, c, { Qty: 32 }) : c);
+    p.layout3d_fr2 = { bf: { axis: 'tb', sub: [4, 4], wall: 10, rot90: true, rowPitch: 30, colPitch: 18 } }; window.__db.projects[id] = p;
+    await cloudLoadOne(id); switchTab(0);
+  }, id);
+  await SLoad('ANT4');
+  const SS = () => page.evaluate(() => { const pl = bfPlanNow && bfPlanNow.plan, A = calcResults.fr2 && calcResults.fr2.lay && calcResults.fr2.lay.arr;
+    return { manual: G.fr2_ant_manual === true, follow: fr2AntFollow(G), L: G.fr2_ant_L, W: G.fr2_ant_W, dx: G.fr2_ant_dx, dz: G.fr2_ant_dz, grid: pl && [pl.r, pl.c], eB: pl && pl.edgeB, eL: pl && pl.edgeL,
+      out: !!(pl && A && pl.chips.some(ch => ch.x < A.x0 - 1e-6 || ch.x > A.x1 + 1e-6 || ch.z < A.z0 - 1e-6 || ch.z > A.z1 + 1e-6)),
+      bf: JSON.stringify(layout3dFr2 && layout3dFr2.bf), bad: (calcResults.badGlobals || []).map(b => b.key), card: document.getElementById('fr2-ant-auto').innerText,
+      rl: document.getElementById('fr2-ant-relock').innerText, dirty: projectIsDirty() }; });
+  const S0 = await SS();
+  ok('手填 131.5 × 120：BF IC 8 列 × 4 行、置中在陣列（下緣 66.5、左緣 74）、有 BF IC 落在陣列外面；參數控制台有「↺ 跟著 BF IC」',
+     S0.manual && !S0.follow && S0.grid.join() === '8,4' && near(S0.eB, 66.5, 0.01) && near(S0.eL, 74, 0.01) && S0.out && /↺ 跟著 BF IC/.test(S0.rl), S0);
+  await page.evaluate(() => document.querySelector('#fr2-ant-relock button').click());
+  const S1 = await SS();
+  ok('按「↺ 跟著 BF IC」→ BF IC 不動：排法照舊 8 列 × 4 行、最下面那一列 66.5、最左邊那一行 74（固定成 BF IC 的座標＋排法）',
+     !S1.manual && S1.follow && S1.grid.join() === '8,4' && near(S1.eB, 66.5, 0.01) && near(S1.eL, 74, 0.01) && /"grid":\[8,4,0\]/.test(S1.bf) && /"edgeB":66\.5/.test(S1.bf) && /"edgeL":74/.test(S1.bf), S1);
+  ok('陣列照 BF IC 推算 251.5 × 88.1（BF IC 都在陣列裡）、放得下 RF 板（沒有錯誤）、卡片寫 8 列 × 4 行與（固定）、是未存修改',
+     near(S1.L, 251.5, 0.05) && near(S1.W, 88.1, 0.05) && !S1.out && !S1.bad.length && /8 列 × 4 行/.test(S1.card) && /下緣 66\.5（固定）、左緣 74\.0（固定）/.test(S1.card) && S1.dirty, S1);
+  // 對照：沒有固定的話，自動排法會換成 4 列 × 8 行、陣列 131.5 × 160.1，配上偏移・寬 20.5 → 超出 RF 板（使用者原本遇到的警告）
+  const S2 = await page.evaluate(() => { const a = Fr2Calc.antFromBf(32, Object.assign(fr2AntOpts(G), { grid: undefined })); return { grid: [a.r, a.c], W: a.W }; });
+  ok('（對照）不固定排法時自動會挑 4 列 × 8 行、陣列寬 160.1（偏移 20.5 → 超出 161 的 RF 板）', S2.grid.join() === '4,8' && near(S2.W, 160.08, 0.01), S2);
+  // 3D 的「↺ 改成跟著 BF IC」走同一件事；已經固定過的排法／座標不改
+  await SLoad('ANT5');
+  await page.evaluate(() => { layout3dFr2.bf = Object.assign({}, layout3dFr2.bf, { grid: [8, 4, 0], edgeB: 100 }); recalc(); });
+  await page.evaluate(() => r3fOnEdit({ antFollow: true }));
+  const S3 = await SS();
+  ok('3D 的 { antFollow:true } → 改回跟著 BF IC；已經存著的下緣 100 照用（只補左緣 74）、BF IC 就在那裡', S3.follow && S3.grid.join() === '8,4' && /"edgeB":100/.test(S3.bf) && /"edgeL":74/.test(S3.bf) && near(S3.eB, 100, 0.01) && !S3.bad.length, S3);
+  const S4 = await page.evaluate(async () => { window.__writes = []; await cloudSaveProject(); const w = window.__writes.find(x => x.c === 'projects' && x.id === 'ANT5');
+    return { man: w && w.f.global_params.fr2_ant_manual, bf: w && JSON.stringify(w.f.layout3d_fr2.bf) }; });
+  ok('存檔：fr2_ant_manual 寫 false、layout3d_fr2.bf 帶著排法與 BF IC 座標', S4.man === false && /"grid":\[8,4,0\]/.test(S4.bf) && /"edgeB":100/.test(S4.bf) && /"edgeL":74/.test(S4.bf), S4);
+  // 排法 4 × 8（陣列寬 160.1）配上 BF IC 在右邊 → 超出 RF 板右緣：擋計算（3D 打不開）→ 改法寫成參數控制台做得到的：偏移・寬改成多少
+  await page.evaluate(() => { layout3dFr2.bf = Object.assign({}, layout3dFr2.bf, { grid: [4, 8, 0] }); recalc(); });
+  const S5 = await page.evaluate(() => ({ why: ((calcResults.badGlobals || []).find(b => b.key === 'fr2_ant_dz') || {}).why || '', dz: G.fr2_ant_dz }));
+  const t5 = (S5.why.match(/改成 (-?[\d.]+) 以下/) || [])[1];
+  ok('超出右緣 → 「把這一格（偏移・寬）改成 X 以下」、X 填進去就放得下', /沿寬度超出 RF 板右緣/.test(S5.why) && t5 != null && /往左移 [\d.]+ mm 以上/.test(S5.why), S5);
+  await page.evaluate(t => { const el = document.getElementById('fr2_ant_dz'); el.value = t; el.dispatchEvent(new Event('change')); }, t5);
+  const S6 = await SS();
+  ok('照提示把偏移・寬改成 ' + t5 + ' → 沒有錯誤、寬度方向不再固定（偏移變成來源）', !S6.bad.length && !/"edgeL"/.test(S6.bf) && /"edgeB":100/.test(S6.bf), S6);
   await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有 JS 錯誤', !errors.length, errors);
