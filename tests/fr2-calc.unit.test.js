@@ -70,7 +70,15 @@ console.log('\n[B] 參數不合理 → err');
   ok('重疊 ≥ Digital 板寬', e({ fr2_ov: 200 }).some(x => x.key === 'fr2_ov'));
   ok('PWR 與 Digital 重疊（Digital 比 RF 長、PWR 在下方靠 Digital）',
      e({ fr2_dg_L: 400 }).some(x => x.key === 'fr2_pw_side' && /重疊/.test(x.why)));
-  ok('天線陣列超出 RF 板', e({ fr2_ant_W: 300 }).some(x => x.key === 'fr2_ant_L'));
+  ok('天線陣列比 RF 板寬 → key＝陣列寬、方向 z、寫「比 RF 板寬還大」', (q => q && q.dir === 'z' && q.big > 0 && /寬 300 比 RF 板寬/.test(q.why))(e({ fr2_ant_W: 300 }).find(x => x.key === 'fr2_ant_W')) &&
+     !e({ fr2_ant_W: 300 }).some(x => x.key === 'fr2_ant_L'));
+  {   // 使用者回報（2026-12）：寬度超出卻寫「陣列長」→ 依方向分開寫、寫出哪一緣與超出多少
+    const Wrf = P({}).fr2_rf_W, Lrf = P({}).fr2_rf_L, A = P({}).fr2_ant_W, Al = P({}).fr2_ant_L;
+    const ez = e({ fr2_ant_dz: (Wrf - A) / 2 + 3 }), ex = e({ fr2_ant_dx: -((Lrf - Al) / 2 + 4) });
+    const qz = ez.find(x => x.key === 'fr2_ant_W'), qx = ex.find(x => x.key === 'fr2_ant_L');
+    ok('偏移讓陣列超出右緣 3 mm → key 陣列寬、side right、over 3、沒有陣列長的錯誤', qz && qz.side === 'right' && near(qz.over, 3, 0.01) && !qz.big && /右緣 3 mm/.test(qz.why) && !ez.some(x => x.key === 'fr2_ant_L'), { ez });
+    ok('偏移讓陣列超出下緣 4 mm → key 陣列長、side bottom、寫「下緣（I/O 端）」', qx && qx.side === 'bottom' && near(qx.over, 4, 0.01) && /下緣（I\/O 端） 4 mm/.test(qx.why) && !ex.some(x => x.key === 'fr2_ant_W'), { ex });
+  }
   ok('後腔深度放不下 Digital 板（板對板 10 ＋ 板厚 2 > 11）', e({ fr2_cav_r: 11 }).some(x => x.key === 'fr2_cav_r' && /12/.test(x.why)));
   ok('後腔剛好 ＝ 板對板＋板厚 → 可以', !e({ fr2_cav_r: 12 }).some(x => x.key === 'fr2_cav_r'));
   ok('PWR 板比 Digital 厚 → 用 PWR 的板厚檢查', F.layout(P({ fr2_cav_r: 12.5 }), { rf: 2, dg: 2, pw: 3 }).err.some(x => x.key === 'fr2_cav_r' && /13/.test(x.why)));
