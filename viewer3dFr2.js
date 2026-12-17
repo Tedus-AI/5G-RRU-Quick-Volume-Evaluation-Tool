@@ -1382,12 +1382,59 @@ function slab(outer, holes, y0, thick, bevel = 0.8) {   // 擠出：outer=[x0,z0
   geo.rotateX(-Math.PI / 2); geo.translate(0, y0 + b, 0);
   return geo;
 }
+/* 殼邊 R（前蓋頂面、後殼底面的外緣稜邊倒圓角；使用者 2026-12）：不比外殼四角 R 大（圓角要沿著角走）、不超過板厚 − 0.5 */
+function edgeR(cornerR, thick) { const e = r3d('edge'); return e > 0.05 ? Math.max(0, Math.min(e, cornerR, thick - 0.5)) : 0; }
+/* 一塊板（圓角矩形外形＋孔），外緣在 dir 那一面（+1＝頂面、−1＝底面）倒圓角 re：
+   回傳 [主體（全外形，厚 t − re）, 薄層（外形內縮 re，厚 re）, 圓角帶（四分之一圓的剖面沿外形掃一圈，封閉的實體）]；re＝0 → [原本的 slab]。
+   三塊互不重疊（剖面的模板緩衝算得對），接起來的外觀＝一塊倒了圓角的板 */
+function filletSlab(rect, holes, y0, t, re, dir, bevel) {
+  if (!(re > 0.05)) return [slab(rect, holes, y0, t, bevel)];
+  const [x0, z0, x1, z1, rc] = rect, shr = [x0 + re, z0 + re, x1 - re, z1 - re, Math.max(0.01, rc - re)];
+  const body = dir > 0 ? slab(rect, holes, y0, t - re, 0) : slab(rect, holes, y0 + re, t - re, 0);
+  const thin = dir > 0 ? slab(shr, holes, y0 + t - re, re, 0) : slab(shr, holes, y0, re, 0);
+  return [body, thin, filletRim(rect, dir > 0 ? y0 + t : y0, re, dir)];
+}
+function filletRim(rect, yE, re, dir) {
+  const [x0, z0, x1, z1, rc] = rect, NC = 10, NA = 8;
+  const cs = [[x1 - rc, z0 + rc, -Math.PI / 2], [x1 - rc, z1 - rc, 0], [x0 + rc, z1 - rc, Math.PI / 2], [x0 + rc, z0 + rc, Math.PI]];
+  const path = []; cs.forEach(([cx, cz, a0]) => { for (let i = 0; i <= NC; i++) { const a = a0 + i / NC * Math.PI / 2; path.push([cx, cz, Math.cos(a), Math.sin(a)]); } });
+  // 剖面（o＝外形往外的距離、h＝離板面的高度，往板內為負）：圓弧 θ 0 → 90°，再經過 (−re, −re) 封起來
+  const prof = []; for (let i = 0; i <= NA; i++) { const th = i / NA * Math.PI / 2; prof.push({ o: -re + re * Math.cos(th), h: -re + re * Math.sin(th), arc: true, th }); }
+  prof.push({ o: -re, h: -re, arc: false });
+  const P = [], N = [], at = (pp, q) => [pp[0] + pp[2] * (rc + q.o), yE + dir * q.h, pp[1] + pp[3] * (rc + q.o)];
+  const nor = (pp, q, q2) => {   // 圓弧＝平滑法線；兩條直邊＝平面法線
+    if (q.arc && q2.arc) return null;
+    if (!q.arc && !q2.arc) return [0, 0, 0];
+    return q.arc ? [-pp[2], 0, -pp[3]] : [0, -dir, 0];
+  };
+  for (let j = 0; j < path.length; j++) {
+    const a = path[j], b = path[(j + 1) % path.length];
+    for (let i = 0; i < prof.length; i++) {
+      const q = prof[i], q2 = prof[(i + 1) % prof.length];
+      const v = [at(a, q), at(b, q), at(b, q2), at(a, q2)], fn = nor(a, q, q2);
+      const vn = fn ? [fn, fn, fn, fn] : [[a, q], [b, q], [b, q2], [a, q2]].map(([pp, qq]) => [pp[2] * Math.cos(qq.th), dir * Math.sin(qq.th), pp[3] * Math.cos(qq.th)]);
+      [[0, 1, 2], [0, 2, 3]].forEach(tr => tr.forEach(k => { P.push(...v[k]); N.push(...vn[k]); }));
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  // 方向：第一個圓弧三角形的幾何法線要跟圓弧法線同向，不同就整個翻過來；平面那兩條邊的法線照幾何算
+  const pa = new THREE.Vector3(P[0], P[1], P[2]), pb = new THREE.Vector3(P[3], P[4], P[5]), pc = new THREE.Vector3(P[6], P[7], P[8]);
+  const gn = pb.clone().sub(pa).cross(pc.clone().sub(pa)), want = new THREE.Vector3(N[0], N[1], N[2]);
+  if (gn.dot(want) < 0) { for (let i = 0; i < P.length; i += 9) for (let k = 0; k < 3; k++) { const t1 = P[i + 3 + k]; P[i + 3 + k] = P[i + 6 + k]; P[i + 6 + k] = t1; const t2 = N[i + 3 + k]; N[i + 3 + k] = N[i + 6 + k]; N[i + 6 + k] = t2; } g.attributes.position.array.set(P); }
+  for (let i = 0; i < P.length; i += 9) {   // 平面那兩條邊：法線＝三角形的幾何法線
+    if (N[i] || N[i + 1] || N[i + 2]) continue;
+    const A = new THREE.Vector3(P[i], P[i + 1], P[i + 2]), B = new THREE.Vector3(P[i + 3], P[i + 4], P[i + 5]), C = new THREE.Vector3(P[i + 6], P[i + 7], P[i + 8]);
+    const n = B.sub(A).cross(C.sub(A)).normalize(); for (let k = 0; k < 3; k++) N.splice(i + k * 3, 3, n.x, n.y, n.z);
+  }
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2));
+  return g;
+}
 /* 把擠出件的三角形依位置分到不同材質群組（例：牆的外側烤漆、內側裸鋁） */
 function regroup(geo, classify) {
   const pos = geo.attributes.position, nor = geo.attributes.normal, uv = geo.attributes.uv, buckets = [[], [], []];
   for (let i = 0; i < pos.count; i += 3) {
     const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, cy = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3, cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
-    buckets[classify(cx, cy, cz, nor.getY(i))].push(i);
+    buckets[classify(cx, cy, cz, nor.getY(i), nor.getX(i), nor.getZ(i))].push(i);
   }
   const n = pos.count, Pp = new Float32Array(n * 3), Nn = new Float32Array(n * 3), Uu = new Float32Array(n * 2), out = new THREE.BufferGeometry();
   let k = 0;
@@ -1408,9 +1455,9 @@ function ptsShape(pts, asPath) {
 let parts = {};                                   // 模型樹的顯示／隱藏：key → [物件]
 function reg(k, ...objs) { (parts[k] = parts[k] || []).push(...objs); }
 const EDGE_R = 6;                                 // 殼體外形的圓角（預設；3D「鰭片」分頁可以改）
-/* 3D 的圓角（mm，layout3d_fr2.r＝{ fin, rad, base }；沒填＝預設）：fin＝鰭片兩端（鰭尖那兩個角）、rad＝天線罩四角、base＝外殼四角。
+/* 3D 的圓角（mm，layout3d_fr2.r＝{ fin, rad, base, edge }；沒填＝預設）：fin＝鰭片兩端（鰭尖那兩個角）、rad＝天線罩四角、base＝外殼四角、edge＝殼邊（前蓋頂面、後殼底面外緣的稜邊）。
    只改 3D 的外形，計算照沒有圓角的鰭片（使用者定義 2026-12：不納入面積減少的計算） */
-const R3D_DEF = { fin: 0, rad: 3, base: EDGE_R };
+const R3D_DEF = { fin: 0, rad: 3, base: EDGE_R, edge: 0 };
 function r3d(k) { const r = P && P.r, v = r && r[k]; return typeof v === 'number' && isFinite(v) && v >= 0 ? v : R3D_DEF[k]; }
 /* 鰭片片數：全寬排得下 nf 片、實際長得出來 nfReal 片（整片落在禁長區域／塑膠窗裡的不畫，跟工具的計算同一個數） */
 function finN(q) { return q && q.nfReal != null && q.nfReal !== q.nf ? q.nfReal + ' 片（全寬 ' + q.nf + '）' : (q ? q.nf : 0) + ' 片'; }
@@ -1595,11 +1642,15 @@ function buildRear() {
   const grp = new THREE.Group(); grp.name = 'rear';
   const L = P.lay.L, W = P.lay.W, w = LAY.wall, { yBase0, yCavR, yFC } = LAY;
   const bR = baseR();
-  const base = mesh(paintX(regroup(slab([0, 0, L, W, bR], [], yBase0, yCavR - yBase0, 0.8), (x, y, z, ny) => ny > 0.9 ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw], 'shell');
-  base.userData.therm = 'x'; base.userData.sec = 'alR'; base.userData.what = 'rbase'; grp.add(base); reg('rear', base);
-  const inIn = (x, z) => x > w - 0.3 && x < L - w + 0.3 && z > w - 0.3 && z < W - w + 0.3;
+  const eR = edgeR(bR, yCavR - yBase0);
+  filletSlab([0, 0, L, W, bR], [], yBase0, yCavR - yBase0, eR, -1, 0.8).forEach((g, i) => {
+    const m = i === 2 ? mesh(paintX(g, 'rear'), MAT.powder, 'shell') : mesh(paintX(regroup(g, (x, y, z, ny) => ny > 0.9 ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw], 'shell');
+    m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = i === 2 ? 'redge' : 'rbase'; grp.add(m); reg('rear', m);
+  });
+  // 外框牆的內外側照法線分（朝外殼中心＝內側裸鋁、朝外＝烤漆）。⚠ 原本看位置（離外緣 w 以內＝外側）：外殼四角 R 大（> 約 10）時，
+  // 外側圓角的中段會落進「內側」的範圍 → 那一段塗成裸鋁，看起來一塊深灰（使用者回報 2026-12）
   const fr = mesh(paintX(regroup(slab([0, 0, L, W, bR], [[w, w, L - w, W - w, Math.max(0.5, bR - w)]], yCavR, yFC - yCavR, 0.6),
-    (x, y, z, ny) => Math.abs(ny) > 0.9 ? 2 : inIn(x, z) ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw, MAT.alMach], 'shell');
+    (x, y, z, ny, nx, nz) => Math.abs(ny) > 0.9 ? 2 : ((x - L / 2) * nx + (z - W / 2) * nz) < 0 ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw, MAT.alMach], 'shell');
   fr.userData.therm = 'x'; fr.userData.sec = 'alR'; fr.userData.what = 'frame'; grp.add(fr); reg('rear', fr);
   const R = P.rear, tTip = R.fin_t, gap = R.gap;
   if (R.nf > 0 && R.FH > 0) {
@@ -1688,8 +1739,10 @@ function buildFront() {
   // 塑膠窗＝天線禁置區＋掃描範圍（使用者的步驟 1–3），可能是十字形 → 開口用合起來的輪廓（一塊＝圓角矩形）
   const wl = win && P.lay.wins && P.lay.wins.length > 1 ? window.Fr2Calc.unionLoop(P.lay.wins) : null, hole = win ? (wl || [win.x0, win.z0, win.x1, win.z1, 3]) : null;
   if (!plasticFront()) {                            // 整片塑膠罩（單面散熱）：沒有金屬前蓋，只有下面的天線罩
-    const plate = mesh(paintX(regroup(slab([0, 0, L, W, baseR()], hole ? [hole] : [], yFC, fcT, 0.8), (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
-    plate.userData.therm = 'x'; plate.userData.sec = 'alF'; plate.userData.what = 'fplate'; grp.add(plate); reg('front', plate);
+    filletSlab([0, 0, L, W, baseR()], hole ? [hole] : [], yFC, fcT, edgeR(baseR(), fcT), 1, 0.8).forEach((g, i) => {
+      const m = i === 2 ? mesh(paintX(g, 'front'), MAT.powder, 'shell') : mesh(paintX(regroup(g, (x, y, z, ny) => ny < -0.9 ? 1 : 0), 'front'), [MAT.powder, MAT.alRaw], 'shell');
+      m.userData.therm = 'x'; m.userData.sec = 'alF'; m.userData.what = i === 2 ? 'fedge' : 'fplate'; grp.add(m); reg('front', m);
+    });
   }
   const Fq = P.front, tTip = Fq.fin_t, gap = Fq.gap, st = { fins: 0, cham: 0, inWin: 0, ko: 0, samples: 0 };
   // 禁長區域（I/O 處、手把、對鎖結構）：前蓋的鰭片在天線面那一側 → 從鰭片看＝模型的 x、z（計算也逐點跳過，Fr2Calc.frontCaps 的 skip）
@@ -3038,10 +3091,11 @@ function renderFin() {
   $('fin').innerHTML = one('rear') + one('front') + '<div class="sinkh">圓角 <small>只改 3D，不算進面積</small></div>' +
     rIn('fin', '鰭片兩端 R', '每一片鰭片兩端（鰭尖那兩個角）的圓角；0＝直角。只改 3D 外形，散熱面積照沒有圓角算') +
     rIn('rad', '天線罩四角 R', '塑膠天線罩的四個角（平面）') + rIn('base', '外殼四角 R', '後殼、前蓋的四個角（平面）') +
-    '<p class="note">空白＝預設（鰭片 0、天線罩 ' + R3D_DEF.rad + '、外殼 ' + R3D_DEF.base + ' mm）；按「儲存專案」跟著專案存。</p>';
+    rIn('edge', '殼邊 R', '前蓋頂面、後殼底面（鰭片那一面）外緣的稜邊倒圓角；0＝只有小倒角。不會比外殼四角 R 大、也不超過板厚') +
+    '<p class="note">空白＝預設（鰭片 0、天線罩 ' + R3D_DEF.rad + '、外殼 ' + R3D_DEF.base + '、殼邊 0 mm）；按「儲存專案」跟著專案存。</p>';
 }
 $('fin').addEventListener('change', e => {
-  const t = e.target, m = t && t.id && /^f3d-r-(fin|rad|base)$/.exec(t.id); if (!m || !HOST.onEdit) return;
+  const t = e.target, m = t && t.id && /^f3d-r-(fin|rad|base|edge)$/.exec(t.id); if (!m || !HOST.onEdit) return;
   const raw = String(t.value).trim(), v = +raw;
   if (raw !== '' && !(isFinite(v) && v >= 0)) { t.value = t.defaultValue; return; }   // 亂打／負的 → 放回原值
   const r = Object.assign({}, P.r || {});

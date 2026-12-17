@@ -37,10 +37,10 @@
       //                          posL:{<_cid>:[每顆在 3D 的長度位置 mm 或 null]}（一列多顆時逐顆擺；只改 3D、不改溫度計算）,
       //                          posW:{<_cid>:[每顆橫向 mm 或 null]}（元件中心距那一片板子的左緣）, turn:{<_cid>:[每顆 0／90]}（3D 頁拖曳、⟳）,
       //                          sink:{<_cid>:'front'|'rear'}（元件設定「走哪一面」：這顆改走另一面散熱器；不寫進 AI-Thermal 的元件規格）,
-      //                          r:{fin, rad, base}（3D 的圓角 mm：鰭片兩端／天線罩四角／外殼四角；只改 3D，見「FR2 側欄整理」）}；
+      //                          r:{fin, rad, base, edge}（3D 的圓角 mm：鰭片兩端／天線罩四角／外殼四角／殼邊（前蓋頂面、後殼底面的外緣稜邊）；只改 3D，見「FR2 側欄整理」）}；
       //                          跟 FR1 的 layout3d 分開，見「FR1／FR2 分路」的 BF IC 與 FR2 3D）,
       //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN、有效鰭片長涵蓋率 fin_cover；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
-      //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front, radome_mm, stack_top }，見「FR1／FR2 分路」）
+      //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front, radome_mm, stack_top }；fin_count＝全寬排得下的片數、fin_count_real＝實際長得出來的，見「FR1／FR2 分路」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
       //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize），永遠不寫
       //                     param_temp, param_temp_custom,
@@ -596,7 +596,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   `A_rad`＝罩的面積（沒有延伸＝`A_win`）；**罩蓋住的前蓋不長鰭片、不算散熱面積**（`capAt` → −1；前蓋底面＝L×W − `A_rad`）。罩頂在「離天線＋罩厚」，**四面裙邊往下落到前蓋外表面**
   （`radSkirtH`＝離天線＋罩厚 − 前蓋外表面；`radSkirtA` 算進天線罩重量）；有延伸而離天線比前蓋外表面低 → 提醒（`radLow`：罩延伸出去會碰到前蓋）。整片塑膠罩（單面）沒有延伸可言。
   讀值 `#fr2-rad-read`（`renderFr2Rad`）：罩 X × Y、＝塑膠窗＋延伸、佔前蓋多少。`rru_result.radome_mm`。只有金屬前蓋時才出現（`.fr2-fmetal-only`）。
-- **3D 圓角**（`layout3d_fr2.r＝{ fin, rad, base }`，3D「鰭片」分頁「圓角」三格，空白＝預設 `R3D_DEF`：鰭片 0、天線罩 3、外殼 6 mm）：鰭片兩端鰭尖的角（後殼 `finSideRound`、前蓋 `roundRun`）、
+- **3D 圓角**（`layout3d_fr2.r＝{ fin, rad, base, edge }`，3D「鰭片」分頁「圓角」四格，空白＝預設 `R3D_DEF`：鰭片 0、天線罩 3、外殼 6、殼邊 0 mm；殼邊見下方「第三輪」）：鰭片兩端鰭尖的角（後殼 `finSideRound`、前蓋 `roundRun`）、
   天線罩四角、外殼（後殼基板、外框牆、前蓋板）四角。**只改 3D，不納入面積計算**（使用者定義）。`r3fOnEdit({ r3d })` → `layout3d_fr2.r`，按「儲存專案」跟著存（`L3F_KEYS` 含 `r`）。
   ⚠ 前蓋鰭片圓角後要拿掉共線的點（`roundRun` 結尾）：earcut 遇到圓角旁一長串共線點會切出面積幾乎 0 的細長三角形，鰭尖上看起來是一顆顆黑點（使用者截圖前驗證到的；拿掉之後三角形也少了 3/4）。
 - **第二輪（使用者 2026-12，4 點）**：
@@ -611,6 +611,12 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   - **流阻比低於建議（< 4.5）＝提示、不告警**（使用者問「這種流阻比需要告警嗎」：前蓋熱少、鰭片本來就矮）：鰭片矮、間距寬，空氣好進出，散熱沒有問題，
     只是鰭片面積用得不經濟（想再縮體積可以縮小 air gap）。共用分級 `arState(ar)`（FR1、FR2 都用）：> 12 ⛔ 過高、建議範圍內 ✅ 良好、> 6.5 ⚠️ 偏高（鰭片太密太深，自然對流進不去）、
     < 4.5 ℹ 偏低（`is-low`，側欄標題色、不是告警色；tooltip 寫建議）。
+- **第三輪（3D 外殼）**：
+  - **外殼四角 R 大（> 約 10）時角上一塊深灰**：外框牆原本照「位置」分內外側材質（離外緣 w 以內＝外側烤漆），大 R 時外側圓角的中段落進「內側」範圍 → 塗成裸鋁。
+    改成照**法線**分（朝外殼中心＝內側裸鋁；`regroup` 的分類函式多收 `nx, nz`）。
+  - **殼邊 R**（`layout3d_fr2.r.edge`，3D「鰭片」分頁「殼邊 R」，預設 0）：前蓋頂面、後殼底面（鰭片那一面）外緣的稜邊倒圓角，只改 3D。
+    `filletSlab`＝主體（全外形）＋內縮 re 的薄層＋圓角帶（四分之一圓剖面沿外形掃一圈、封閉實體，`filletRim`；三塊不重疊 → 剖面的模板緩衝照樣對）；
+    `edgeR`：不比外殼四角 R 大（圓角要沿著角走）、不超過板厚 − 0.5。`what`＝`fedge`／`redge`。
 - 契約測試：`tests/fr2.test.js` [B]／[E]／[T]、`tests/fr2-calc.unit.test.js` [S]、`tests/fr2-3d.test.js`（沒有熱管、疊的順序）；第二輪見 `tests/fr2.test.js` [T] 後半、`tests/fr2-calc.unit.test.js` [T]。
 
 ### 整機長寬：防水邊距的方向（`rruFootprint`）

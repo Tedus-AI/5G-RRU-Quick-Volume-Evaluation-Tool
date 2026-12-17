@@ -5965,7 +5965,7 @@ function r3fOnEdit(E){
   if(E.turn&&typeof E.turn==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.turn=l3fArr(E.turn,v=>v===90||v===0);l3fTidy();}
   if(E.posL&&typeof E.posL==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.posL=l3fArr(E.posL,v=>typeof v==='number'&&isFinite(v));l3fTidy();}
   if(E.r3d&&typeof E.r3d==='object'){   // 3D 的圓角（鰭片兩端、天線罩、外殼四角；只改 3D）→ layout3d_fr2.r
-    const r={};['fin','rad','base'].forEach(k=>{const v=E.r3d[k];if(typeof v==='number'&&isFinite(v)&&v>=0)r[k]=Math.round(v*10)/10;});
+    const r={};['fin','rad','base','edge'].forEach(k=>{const v=E.r3d[k];if(typeof v==='number'&&isFinite(v)&&v>=0)r[k]=Math.round(v*10)/10;});
     layout3dFr2=layout3dFr2||{};layout3dFr2.r=r;l3fTidy();
   }   // 一列多顆：每顆在 3D 的長度位置（只改 3D）
   if(E.hgt&&typeof E.hgt==='object')Object.keys(E.hgt).forEach(cid=>{

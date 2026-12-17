@@ -193,6 +193,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     projectNameSet('3D 測試案'); window.__writes = [];
     await cloudSaveProject();
     r.writes = window.__writes.map(w => w.id); r.id = currentProjectId;
+    // AI-Thermal 替這個專案設好分類 PCB 板厚（Thermal Via 的板厚一律用它；本工具不寫這個 key）→ 重新載入才算得出來
+    window.__db.projects[currentProjectId].pcb_thickness = { RF: 2, Digital: 2, PWR: 2 };
     r.dbL3d = (window.__db.projects[currentProjectId] || {}).layout3d; r.dirtyAfter = projectIsDirty();
     // 另一個專案（沒有 layout3d）→ 不可沿用上一個專案的調整
     window.__db.projects.OTHER = JSON.parse(JSON.stringify(window.__db.projects[currentProjectId])); delete window.__db.projects.OTHER.layout3d;
@@ -223,6 +225,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     document.getElementById('copyProjectName').value = '3D 測試案 複本';
     await confirmCopyProject();
     const copyId = currentProjectId, copyL = (window.__db.projects[copyId] || {}).layout3d;
+    // 複本沒有 AI-Thermal 的分類 PCB 板厚（擋計算）→ 模擬到 AI-Thermal 替複本設定好；匯出的 JSON 會帶著它，匯入後才算得出來
+    window.__db.projects[copyId].pcb_thickness = { RF: 2, Digital: 2, PWR: 2 }; setProjPcbThickness(window.__db.projects[copyId].pcb_thickness); recalc();
     let blob = null; const orig = URL.createObjectURL; URL.createObjectURL = x => { blob = x; return 'blob:test'; };
     try { saveProject(); } finally { URL.createObjectURL = orig; }
     const exported = JSON.parse(await blob.text());
