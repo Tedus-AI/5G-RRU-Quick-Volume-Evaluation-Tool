@@ -23,6 +23,8 @@
  *       BF IC 每組中心（掃描軸心）相距 26 × 146 mil、離禁置區上緣／右緣＝746.5／533.5 mil；自動挑排法（放得下 RF 板）；矩形合併的小工具
  *   [Q] 鰭片禁長區域（使用者定義 2026-12：I/O 處、手把、對鎖結構讓鰭片長不滿）：底部／頂部／左右／四角／自訂、重疊的區域不重複扣、
  *       其他損失 %、沒有區域＝片數 × L（結果跟原本一樣）、不合理的區域不算、前蓋取樣跳過區域、3D 的分段
+ *   [S] 疊板誰在上（使用者 2026-12）：Digital 在上＝Digital／PWR 在 RF 天線面前面、前腔放不下／蓋到天線禁置區 → err；
+ *       塑膠天線罩延伸（X 左右、Y 上下）：罩蓋住的前蓋不長鰭片（capAt −1）、A_rad、四面裙邊高與面積、離天線太低 → 提醒
  * 執行：node tests/fr2-calc.unit.test.js
  */
 const F = require('../fr2Calc.js');
@@ -466,6 +468,49 @@ console.log('\n[R] 天線陣列跟著 BF IC（使用者的設計圖 2026-12）')
   ok('unionLoop：十字形 12 個角；一塊 → 4 個角；分開的兩塊 → null', F.unionLoop([box, sl]).length === 12 && F.unionLoop([box]).length === 4 && F.unionLoop([box, F.rect(200, 210, 0, 10)]) === null);
   ok('tidyRects：被別塊包住的拿掉', F.tidyRects([box, F.rect(10, 20, 10, 20)]).length === 1);
   ok('scanOf：沒有 _scan／不是數字 → 中心一條', F.scanOf({}).xs.join() === '0' && F.scanOf({ _scan: { xs: ['a'] } }).xs.join() === '0' && F.scanOf({ _scan: { xs: [-5, 5], zs: [0] } }).xs.join() === '-5,5');
+}
+
+console.log('\n[S] 疊板誰在上（RF 在上／Digital 在上）＋塑膠天線罩延伸（使用者定義 2026-12）');
+{
+  ok('架構 6 種：疊板再分 RF 在上（原本的）／Digital 在上', F.ARCHS.length === 6 && F.ARCHS.indexOf('dual-stack-dg') >= 0 && F.ARCHS.indexOf('single-stack-dg') >= 0);
+  ok('stackTop：沒有 key／RF 在上／平對接＝rf，…-stack-dg＝dg', F.stackTop({}) === 'rf' && F.stackTop({ fr2_arch: 'dual-stack' }) === 'rf' && F.stackTop({ fr2_arch: 'dual-flat' }) === 'rf' &&
+     F.stackTop({ fr2_arch: 'dual-stack-dg' }) === 'dg' && F.stackTop({ fr2_arch: 'single-stack-dg' }) === 'dg');
+  ok('Digital 在上一樣是疊板；single-stack-dg 是單面散熱', F.stackOf({ fr2_arch: 'dual-stack-dg' }) === 'stack' && F.coolOf({ fr2_arch: 'single-stack-dg' }) === 'single' && F.coolOf({ fr2_arch: 'dual-stack-dg' }) === 'dual');
+  const R = F.layout(P(), T), D = F.layout(P({ fr2_arch: 'dual-stack-dg' }), T);
+  ok('RF 在上（預設）照原本：Digital 在 RF 背面往下', R.top === 'rf' && R.ys.dg[1] === -12 && R.conn.y0 === -12 && R.conn.y1 === -2, { ys: R.ys, conn: R.conn });
+  ok('Digital 在上：沒有錯誤、Digital／PWR 背面在天線面往上連接器高度 10（前腔裡）', !D.err.length && D.top === 'dg' && D.ys.dg[0] === 10 && D.ys.dg[1] === 12 && D.ys.pw[0] === 10 && near(D.ys.pw[1], 11.6), { err: D.err, ys: D.ys });
+  ok('Digital 在上：連接器從 RF 天線面 y 0 到 Digital 背面 y 10；平面位置照舊（RF 跟 Digital 重疊的那一條邊）', D.conn && D.conn.y0 === 0 && D.conn.y1 === 10 && near(D.conn.x0, R.conn.x0) && near(D.conn.z0, R.conn.z0), D.conn);
+  ok('Digital 在上：外殼、板子平面位置跟 RF 在上一樣（只有厚度方向不同）', D.L === R.L && D.W === R.W && D.dg.z0 === R.dg.z0 && D.pw.x0 === R.pw.x0);
+  const C = F.layout(P({ fr2_arch: 'dual-stack-dg', fr2_cav_f: 11 }), T);
+  ok('Digital 在上：前腔 11 放不下「連接器 10＋板厚 2」→ err（前腔深度）', C.err.some(e => e.key === 'fr2_cav_f' && /Digital 在上/.test(e.why)), C.err);
+  const Cr = F.layout(P({ fr2_arch: 'dual-stack', fr2_cav_f: 11 }), T);
+  ok('RF 在上時前腔 11 沒問題（Digital 在後腔）', !Cr.err.some(e => e.key === 'fr2_cav_f'), Cr.err);
+  const A = F.layout(P({ fr2_arch: 'dual-stack-dg', fr2_ov: 100 }), T);
+  ok('Digital 在上：Digital 板蓋到天線禁置區 → err（會擋住天線）', A.err.some(e => e.key === 'fr2_dg_x' && /天線禁置區/.test(e.why)), A.err);
+  const Ar = F.layout(P({ fr2_arch: 'dual-stack', fr2_ov: 100 }), T);
+  ok('RF 在上時同樣的重疊不擋（Digital 在 RF 背面）', !Ar.err.some(e => /天線禁置區/.test(e.why)), Ar.err);
+  const S = F.layout(P({ fr2_arch: 'single-stack-dg', fr2_rad_gap: 8 }), T);
+  ok('單面・整片塑膠罩・Digital 在上：離天線 8 放不下 10＋2 → err（天線罩離天線）', S.err.some(e => e.key === 'fr2_rad_gap' && /Digital 在上/.test(e.why)), S.err);
+
+  // 塑膠天線罩延伸（罩頂比塑膠窗大，蓋到前蓋上固定）
+  const W0 = F.layout(P(), T);
+  ok('沒有延伸：沒有罩的範圍（＝塑膠窗）、A_rad＝A_win', W0.radome === null && W0.A_rad === W0.A_win && W0.radExt.x === 0 && W0.radExt.y === 0);
+  const W1 = F.layout(P({ fr2_rad_ext_x: 10, fr2_rad_ext_y: 12 }), T), w = W1.win, r = W1.radome;
+  ok('延伸 X 10（左右各）、Y 12（上下各）：罩＝塑膠窗外框往上下 12、左右 10（夾在外殼裡）', r && near(r.x0, Math.max(0, w.x0 - 12)) && near(r.x1, Math.min(W1.L, w.x1 + 12)) && near(r.z0, Math.max(0, w.z0 - 10)) && near(r.z1, Math.min(W1.W, w.z1 + 10)), { r, w });
+  ok('A_rad＝罩的面積、比塑膠窗大', near(W1.A_rad, (r.x1 - r.x0) * (r.z1 - r.z0)) && W1.A_rad > W1.A_win, { A_rad: W1.A_rad, A_win: W1.A_win });
+  const zIn = (w.z0 + w.z1) / 2, xOut = w.x1 + 6;
+  ok('capAt：罩蓋住、窗外的那一段 → −1（不長鰭片）；沒有延伸時那一點有鰭片', F.capAt(W1, xOut, zIn) === -1 && F.capAt(W0, xOut, zIn) !== -1, [F.capAt(W1, xOut, zIn), F.capAt(W0, xOut, zIn)]);
+  const xFar = r.x1 + 5;
+  ok('capAt：罩外面跟沒有延伸一樣', xFar < W1.L ? F.capAt(W1, xFar, zIn) === F.capAt(W0, xFar, zIn) : true);
+  const zs = F.finCenters(W1.W, 40, 1.2, 9), c0 = F.frontCaps(W0, zs), c1 = F.frontCaps(W1, zs);
+  ok('前蓋鰭片取樣：罩蓋住的地方不算（取樣點變少）', c1.nSamp < c0.nSamp, [c0.nSamp, c1.nSamp]);
+  ok('離天線 6 < 前蓋外表面 19：罩延伸出去會碰到前蓋 → 提醒；沒有裙邊', W1.radLow && W1.warn.some(t => /天線罩離天線/.test(t)) && W1.radSkirtH === 0 && W1.radSkirtA === 0, W1.warn);
+  const W2 = F.layout(P({ fr2_rad_ext_x: 10, fr2_rad_ext_y: 12, fr2_rad_gap: 24 }), T), r2 = W2.radome;
+  ok('離天線 24：裙邊高＝24＋罩厚 2.5 − 前蓋外表面 19＝7.5、四面裙邊面積＝周長 × 7.5、不提醒', !W2.radLow && near(W2.radSkirtH, 7.5) && near(W2.radSkirtA, 2 * ((r2.x1 - r2.x0) + (r2.z1 - r2.z0)) * 7.5) && !W2.warn.some(t => /天線罩離天線/.test(t)), { h: W2.radSkirtH, A: W2.radSkirtA });
+  const W3 = F.layout(P({ fr2_rad_gap: 24 }), T);
+  ok('沒有延伸、離天線 24：裙邊照塑膠窗外框（重量要算）', W3.radome === null && near(W3.radSkirtH, 7.5) && W3.radSkirtA > 0);
+  const Wp = F.layout(P({ fr2_arch: 'single-stack', fr2_rad_ext_x: 10, fr2_rad_ext_y: 12 }), T);
+  ok('整片塑膠罩（單面）：沒有延伸可言（整個前面就是罩）', Wp.radome === null && near(Wp.A_rad, Wp.L * Wp.W) && Wp.radSkirtA === 0);
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

@@ -148,7 +148,7 @@ const AUDIT = () => {
   console.log('\n[F] 窄版排列（預設寬度 227px＝原本 340 的 2/3）：標籤在左、輸入框在右，全部對齊');
   const layout = () => page.evaluate(() => {
     const sb = document.getElementById('sidebar'), vis = e => e.getClientRects().length > 0;
-    const ins = [...sb.querySelectorAll('.section-body > input[type=number], .section-body > .row2 input[type=number], #diecast-params > input[type=number]')].filter(vis);
+    const ins = [...sb.querySelectorAll('.section-body > input[type=number], .section-body > .row2 input[type=number], .section-body > .sb-move > .row2 input[type=number], #diecast-params > input[type=number]')].filter(vis);
     const R = e => e.getBoundingClientRect();
     const lefts = [...new Set(ins.map(e => Math.round(R(e).left)))], rights = [...new Set(ins.map(e => Math.round(R(e).right)))];
     const rows = ins.map(e => { const l = e.previousElementSibling; return { id: e.id, same: !!l && l.tagName === 'LABEL' && R(l).top < R(e).bottom && R(l).bottom > R(e).top && R(l).right <= R(e).left + 1, lines: l ? Math.round(R(l).height / parseFloat(getComputedStyle(l).lineHeight)) : 0 }; });

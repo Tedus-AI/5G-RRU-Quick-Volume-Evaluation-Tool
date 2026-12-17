@@ -6,7 +6,7 @@
  *
  *   [A] 載入 FR2 專案：BF IC 排法（4 列 × 8 行、左右兩組）、元件相對高度＝最上面那一列（計算也用它）、元件表鎖定＋✂、載入後不是未存修改
  *   [B] ✂ 改成自己填 → layout3d_fr2.hgtFree、可以輸入、重算不會被蓋回；↺ 改回自動
- *   [C] 3D：FR1 的 3D 藏起來、FR2 檢視器建好；BF IC 32 顆在排法的位置、分隔牆、天線單元、鰭片片數＝計算、前蓋鰭片窗裡沒有＋窗旁斜切、熱管
+ *   [C] 3D：FR1 的 3D 藏起來、FR2 檢視器建好；BF IC 32 顆在排法的位置、分隔牆、天線單元、鰭片片數＝計算、前蓋鰭片窗裡沒有＋窗旁斜切、沒有熱管
  *   [D] 3D 側欄改 BF IC 設定（每顆負責的單元、排法、分組、牆厚、回到預設）→ layout3d_fr2.bf → 重算（高度跟著變）、算未存修改
  *   [E] 存檔寫 layout3d_fr2、重新載入還原；全部回到預設再存 → 寫 {} 清掉
  *   [F] 匯出／匯入專案檔帶著 layout3d_fr2
@@ -84,12 +84,12 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const gp = {}; PROJECT_GLOBAL_KEYS.forEach(k => gp[k] = G[k]); gp.fin_tech_selector_v2 = G.fin_tech_selector_v2;
     // 平面排列（座標：板子左下角離 RF 板左下角）：Digital 在 RF 上方、重疊 30（x 170、置中 z 0）；PWR 自由位置、在 RF 下方置中（x −60、z 160）
     const gp2 = Object.assign({}, gp, { fr2_rf_L: 200, fr2_rf_W: 520, fr2_ant_L: 112, fr2_ant_W: 480, fr2_dg_L: 220, fr2_dg_W: 520, fr2_dg_x: 170, fr2_dg_z: 0,
-      fr2_pw_L: 60, fr2_pw_W: 200, fr2_pw_mode: 'free', fr2_pw_x: -60, fr2_pw_z: 160, fr2_dg_side: 'top', fr2_ov: 30, fr2_hp_n: 4,
+      fr2_pw_L: 60, fr2_pw_W: 200, fr2_pw_mode: 'free', fr2_pw_x: -60, fr2_pw_z: 160, fr2_dg_side: 'top', fr2_ov: 30,
       fr2_ant_manual: true });   // 這一組測試的天線陣列是手填的 112 × 480（BF IC 排進去）；陣列跟著 BF IC 推算見 [Q]
     FR2_GLOBAL_KEYS.forEach(k => { if (!(k in gp2)) gp2[k] = DEFAULT_CONFIG.global_params[k]; });
     const comps = JSON.parse(JSON.stringify({ rf: components.rf, digital: components.digital, pwr: components.pwr }));
     window.__db = { projects: {
-      F2: { project_name: '毫米波 BF IC 案', band: 'FR2', global_params: gp2, rf_data: fr2.rf, digital_data: fr2.digital, pwr_data: fr2.pwr,
+      F2: { project_name: '毫米波 BF IC 案', band: 'FR2', global_params: gp2, pcb_thickness: { RF: 2.4, Digital: 1.6, PWR: 1.6 }, rf_data: fr2.rf, digital_data: fr2.digital, pwr_data: fr2.pwr,
             thermal_specs: { ADMV49281: { heatSourceSize: '9x7', heatSourceHeight: '1.2' } } },
       F1: { project_name: 'Sub-6 案', global_params: Object.assign({}, gp), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
     }, kcp_layouts: {} };
@@ -160,7 +160,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const chipsSame = P.bf.rows[0].chips.length === pl.chips.length && pl.chips.every(ch => P.bf.rows[0].chips.some(q => q.x === ch.x && q.z === ch.z));   // 分組時依組別分給每一列（順序不同）
     return { fr1: vis('tab3-3d'), fr2: vis('tab3-fr2'), bf: b.bf, chipsSame, wall: b.wall, plWall: pl.wallRect, ant: b.ant, elem: pl.elemRows * pl.elemCols,
       rearFins: b.rearFins, rearNf: f.rear.nf, rearFH: f.rear.FH, frontFins: b.frontFins, frontNf: f.front.nf, frontFH: f.front.FH,
-      inWin: b.frontInWin, cham: b.frontChamfer, win: !!f.lay.win, pipes: b.pipes, arr: f.lay.arr, hpN: f.hp.n, L: b.L, W: b.W, layL: f.lay.L, layW: f.lay.W,
+      inWin: b.frontInWin, cham: b.frontChamfer, win: !!f.lay.win, pipes: b.pipes, arr: f.lay.arr, hp: 'hp' in f, L: b.L, W: b.W, layL: f.lay.L, layW: f.lay.W,
       side: document.querySelector('#f3d-bf').textContent, sum: document.querySelector('#f3d-sum').textContent };
   });
   ok('FR1 的 3D 藏起來、FR2 檢視器顯示', !C.fr1 && C.fr2, C);
@@ -170,7 +170,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('天線單元 16 × 64 ＝ 1024', C.ant === 1024 && C.elem === 1024, C);
   ok('後殼／前蓋鰭片片數＝計算（有鰭片時）', C.rearFH > 0 && C.rearFins === C.rearNf && C.frontFH > 0 && C.frontFins === C.frontNf, C);
   ok('前蓋鰭片：塑膠窗裡沒有、窗旁照掃描角斜切（有斜切的取樣點）', C.win && C.inWin > 0 && C.cham > 0, C);
-  ok('熱管 4 支、平均放在 BF IC 陣列的長度範圍裡', C.pipes.length === 4 && C.hpN === 4 && C.pipes.every(p => p.x > C.arr.x0 && p.x < C.arr.x1), C.pipes);
+  ok('熱管不參與計算 → 不畫、計算結果也沒有熱管（使用者 2026-12）', C.pipes.length === 0 && !C.hp, C.pipes);
   ok('側欄：BF IC 排列（4 列 × 8 行、天線單元、分組）與整機數字', /4 列 × 8 行/.test(C.side) && /16 × 64/.test(C.side) && /左右各半：左半 16 顆、右半 16 顆 · 牆 3/.test(C.side) && !/極化在/.test(C.side) && /外形 L × W × H/.test(C.sum), C.side.slice(0, 200));
 
   console.log('\n[D] 3D 側欄改 BF IC 設定');
@@ -367,15 +367,15 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   const K = await page.evaluate(() => {
     switchTab(0);
     const pl = document.getElementById('fr2-plan'), svg0 = pl.innerHTML;
-    const lab = Array.from(document.querySelectorAll('#fr2-section label')).map(l => l.textContent).join('|');
-    const order = document.getElementById('fr2-order').textContent;
+    const lab = Array.from(document.querySelectorAll('#fr2-section label')).map(l => l.textContent).concat(Array.from(document.querySelectorAll('#fr2-section .sb-tabs [role=tab]')).map(b => b.title)).join('|');
+    const order = document.getElementById('fr2-arch-note').textContent;
     const inp = document.getElementById('fr2_dg_z'), z0 = inp.value; inp.value = -5; inp.dispatchEvent(new Event('change')); recalc();
     const svg1 = pl.innerHTML; inp.value = z0; inp.dispatchEvent(new Event('change')); recalc();
     return { rects: (svg0.match(/<rect /g) || []).length, changed: svg0 !== svg1, lab, order, cap: pl.querySelector('.cap').textContent, txt: (svg0.match(/<text/g) || []).length };
   });
   ok('排列：整機架構（雙面／單面 × 疊板／平對接）、Digital 板位置（哪一邊＋跟 RF 重疊＋對齊哪一條邊＋再移）、PWR 板位置（分板／合板）、疊的順序寫出來',
      /整機架構/.test(K.lab) && /Digital 板位置（相對 RF 板）/.test(K.lab) && /Digital 在 RF 板哪一邊/.test(K.lab) && /跟 RF 重疊/.test(K.lab) && /對齊哪一條邊/.test(K.lab) &&
-     /往(上|右)再移/.test(K.lab) && /PWR 板位置/.test(K.lab) && /前蓋（上蓋）→ RF → Digital＋PWR（同一水平）→ 後殼/.test(K.order), K);
+     /往(上|右)再移/.test(K.lab) && /PWR 板位置/.test(K.lab) && /上 → 下：前蓋 → RF → Digital＋PWR → 後殼/.test(K.order), K);
   ok('平面排列小圖：外殼、三片板子、陣列、塑膠窗、連接器；改位置即時重畫；沒有 SVG 文字（字在 HTML）', K.rects >= 6 && K.changed && K.txt === 0 && /I\/O 端/.test(K.cap), K);
 
   console.log('\n[L] 實際疊構與熱往哪一面');

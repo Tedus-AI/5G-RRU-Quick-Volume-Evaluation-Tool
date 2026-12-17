@@ -63,7 +63,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     window.__db = { projects: {
       F1: { project_name: 'Sub-6 案', global_params: JSON.parse(JSON.stringify(gp)), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
       F1b: { project_name: '另一案', global_params: JSON.parse(JSON.stringify(gp)), rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr },
-      F2: { project_name: '毫米波案', band: 'FR2', global_params: JSON.parse(JSON.stringify(gp)), pcb_thickness: { RF: 2.4, Digital: 1.6 },
+      F2: { project_name: '毫米波案', band: 'FR2', global_params: JSON.parse(JSON.stringify(gp)), pcb_thickness: { RF: 2.4, Digital: 1.6, PWR: 1.6 },
             rf_data: comps.rf, digital_data: comps.digital, pwr_data: comps.pwr, thermal_specs: {} },
     }, kcp_layouts: {} };
     window.__writes = []; fbOk = true;
