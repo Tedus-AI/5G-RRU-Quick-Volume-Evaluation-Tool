@@ -269,7 +269,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const multi = JSON.stringify(D.state.solo);
     document.querySelector('.f3d [data-solo=""]').click();
     document.querySelector('.f3d [data-state="exp"]').click(); D.settle();
-    const e = { rear: y('rear'), front: y('front'), dg: y('dg'), rf: y('rf'), pw: y('pw'), tags: D.btags().filter(t => t.visible).length };
+    const e = { rear: y('rear'), front: y('front'), dg: y('dg'), rf: y('rf'), pw: y('pw'), tags: D.btags().filter(t => t.visible && !t.userData.datum).length, datum: D.btags().some(t => t.visible && t.userData.datum) };
     document.querySelector('.f3d [data-state="flat"]').click(); D.settle();
     const f = { z: ['front', 'rf', 'dg', 'pw', 'rear'].map(k => D.wbox(k)), titles: D.titles().filter(t => t.visible).length, frontFlip: Math.abs(P().front.quaternion.x) > 0.99 };
     document.querySelector('.f3d [data-state="asm"]').click(); D.settle();
@@ -285,7 +285,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     return { solo, multi, e, f, a, fl, v, xr };
   });
   ok('部件：只看前蓋 → 其他藏起來；再按後殼＝複選', H1.solo.front && !H1.solo.rear && !H1.solo.dg && H1.multi === '["front","rear"]', H1);
-  ok('爆炸：由下往上 後殼 → Digital＋PWR（同一層）→ RF（不動）→ 前蓋；五片標籤顯示', H1.e.rear < H1.e.dg && H1.e.dg === H1.e.pw && H1.e.dg < 0 && H1.e.rf === 0 && H1.e.front > 0 && H1.e.tags === 5, H1.e);
+  ok('爆炸：由下往上 後殼 → Digital＋PWR（同一層）→ RF（不動）→ 前蓋；五片標籤＋「基準 0」標籤顯示', H1.e.rear < H1.e.dg && H1.e.dg === H1.e.pw && H1.e.dg < 0 && H1.e.rf === 0 && H1.e.front > 0 && H1.e.tags === 5 && H1.e.datum, H1.e);
   ok('拆機攤開：五件沿寬度並排（不重疊、都落在地上）、前蓋翻面、①～⑤ 標題', H1.f.z.every((b, i) => i === 0 || b[0][2] > H1.f.z[i - 1][1][2]) && H1.f.z.every(b => Math.abs(b[0][1] - H1.f.z[0][0][1]) < 0.5) && H1.f.frontFlip && H1.f.titles === 5, H1.f);
   ok('組裝回原位；翻轉＝整組一起翻', H1.a && H1.fl.q > 0.99 && H1.fl.same, H1);
   ok('正視圖（上）＝正交；透視鈕按下', H1.v.cur === 'top' && H1.v.ortho && H1.xr === 'true', H1);
@@ -384,12 +384,13 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   await page.waitForTimeout(300);
   const L1 = await page.evaluate(() => {
     const D = RRU3DFR2.dbg, Lq = D.LAY(), P = D.P(), b = Lq.boards, fp = Lq.inst.find(o => o.row.name === 'FPGA'), bfo = Lq.inst.find(o => o.bf);
-    return { rf: [b.rf.y0, b.rf.y1], dg: [b.dg.y0, b.dg.y1], pw: [b.pw.y0, b.pw.y1], tRf: P.th.rf, b2b: P.lay.b2b, cavR: P.stack.cavR, cavF: P.stack.cavF, yCavR: Lq.yCavR, yFC: Lq.yFC,
+    return { rf: [b.rf.y0, b.rf.y1], dg: [b.dg.y0, b.dg.y1], pw: [b.pw.y0, b.pw.y1], tRf: P.th.rf, b2b: P.lay.b2b, cavR: P.stack.cavR, cavF: P.stack.cavF, cavFin: P.stack.cavFin, rfUp: P.stack.rfUp, yCavR: Lq.yCavR, yFC: Lq.yFC, yRim: Lq.yRim,
       sinks: [b.rf.sink, b.dg.sink, b.pw.sink], fp: { sink: fp.sink, away: fp.away, y0: fp.y0, pedH: fp.pedH, top: fp.timY[0] }, bf: { sink: bfo.sink, side: bfo.side, away: bfo.away },
       stk: document.querySelector('#f3d-stk').textContent, tags: D.btags().map(t => t.element.textContent) };
   });
-  ok('板子位置：RF 天線面 y＝0；Digital、PWR 正面同一水平＝RF 背面往下「板對板高度」；後殼內面＝−(RF 板厚＋後腔)；前蓋內面＝前腔',
-     near(L1.rf[1], 0) && near(L1.rf[0], -L1.tRf) && near(L1.dg[1], -(L1.tRf + L1.b2b)) && near(L1.pw[1], L1.dg[1]) && near(L1.yCavR, -(L1.tRf + L1.cavR)) && near(L1.yFC, L1.cavF), L1);
+  ok('板子位置：RF 天線面 y＝0；Digital、PWR 正面同一水平＝RF 背面往下「板對板高度」；基座內面（基準 0）＝最底下那片板子背面往下離基座高度；後殼開口＝基座＋後腔、前蓋內面＝開口＋前腔',
+     near(L1.rf[1], 0) && near(L1.rf[0], -L1.tRf) && near(L1.dg[1], -(L1.tRf + L1.b2b)) && near(L1.pw[1], L1.dg[1]) && near(L1.yCavR, -(L1.tRf + L1.rfUp)) && near(L1.yCavR, L1.dg[0]) &&
+     near(L1.yRim - L1.yCavR, L1.cavR) && near(L1.yFC - L1.yRim, L1.cavFin) && near(L1.yFC, L1.cavF), L1);
   ok('預設 RF → 後殼、Digital＋PWR → 前蓋', L1.sinks.join() === 'rear,front,front', L1.sinks);
   ok('FPGA（IC top、熱往前蓋）：在 Digital 板正面、凸台從前蓋內面往下長到 TIM', L1.fp.sink === 'front' && L1.fp.away === 1 && near(L1.fp.y0, L1.dg[1]) && near(L1.fp.pedH, L1.cavF - L1.fp.top), L1.fp);
   ok('BF IC（Thermal Via、熱往後殼）：本體在 RF 板天線面那一側、熱穿過板子到後殼', L1.bf.sink === 'rear' && L1.bf.side === 'far' && L1.bf.away === 1, L1.bf);
@@ -412,10 +413,10 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, 'rear');
     const D = RRU3DFR2.dbg, L = D.LAY(), o = L.inst.filter(q => q.row.name === 'DDR'), row = document.querySelector('#f3d-ctab .cr:not(.sub)[data-row="' + CSS.escape(o[0].row.key) + '"]');
     return { sink: o[0].sink, away: o[0].away, y0: o[0].y0, dg0: L.boards.dg.y0, cross: o.map(q => q.cross.length), ovr: o[0].ovr, cls: row && row.className, sub: row && row.querySelector('.c-sub').textContent,
-      ped: o[0].pedH, rear: calcResults.rows.find(r => r.Component === 'DDR').Sink };
+      ped: o[0].pedH, pk: o[0].pk && { tim: o[0].pk.tim, depth: o[0].pk.depth }, rear: calcResults.rows.find(r => r.Component === 'DDR').Sink };
   });
-  ok('改走後殼 → 計算算進後殼、3D 本體在 Digital 板背面、凸台從後殼長上來、不再穿板；元件分頁那一列標「改走」',
-     L3.rear === 'rear' && L3.sink === 'rear' && L3.away === -1 && near(L3.y0, L3.dg0) && L3.cross.every(n => n === 0) && L3.ped > 0 && L3.ovr && /ovr/.test(L3.cls) && /改走/.test(L3.sub), L3);
+  ok('改走後殼 → 計算算進後殼、3D 本體在 Digital 板背面、不再穿板；Digital 貼基座（離基座 0）→ 基座挖凹槽、TIM 貼凹槽底；元件分頁那一列標「改走」',
+     L3.rear === 'rear' && L3.sink === 'rear' && L3.away === -1 && near(L3.y0, L3.dg0) && L3.cross.every(n => n === 0) && L3.pk && L3.pk.tim && L3.pk.depth > 0 && L3.ped === 0 && L3.ovr && /ovr/.test(L3.cls) && /改走/.test(L3.sub), L3);
   // RF 板背面的元件（IC top、熱往後殼）放到重疊那一段 → 凸台要穿過 Digital 板
   const L4 = await page.evaluate(() => {
     const D = RRU3DFR2.dbg, lay = D.P().lay, ov = Fr2Calc.inter(lay.rf, lay.dg), c = components.rf.find(x => x.Component === 'UDC'), zc = (ov.z0 + ov.z1) / 2 - lay.rf.z0;
@@ -442,12 +443,12 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
     ['dg', 'pw'].forEach(k => { document.getElementById('fr2_' + k + '_sink').value = 'rear'; });
     const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, '');
     const D = RRU3DFR2.dbg, b = D.built(), L = D.LAY(), fp = L.inst.find(o => o.row.name === 'FPGA'), t = D.titles().find(x => x.userData.part === 'dg');
-    return { fQ: calcResults.fr2.front.Q, fFH: calcResults.fr2.front.FH, fins: b.frontFins, dg: L.boards.dg.sink, fp: { sink: fp.sink, away: fp.away, ped: fp.pedH }, title: t.userData.txt[0],
+    return { fQ: calcResults.fr2.front.Q, fFH: calcResults.fr2.front.FH, fins: b.frontFins, dg: L.boards.dg.sink, fp: { sink: fp.sink, away: fp.away, ped: fp.pedH }, title: t.userData.txt[0], fpk: !!(fp.pk && fp.pk.tim),
       fin: document.getElementById('f3d-fin').textContent, grp: [...document.querySelectorAll('#f3d-ctab .cgrp')].map(x => x.textContent) };
   });
   ok('三片都熱往後殼 → 前蓋沒有熱、不長鰭片（3D 前蓋沒有鰭片、鰭片分頁寫「沒有熱往這一面」）', L6.fQ === 0 && L6.fFH === 0 && L6.fins === 0 && /沒有熱往這一面/.test(L6.fin), L6);
-  ok('Digital 板熱往後殼 → FPGA 翻到 Digital 板背面、凸台從後殼長上來；拆機攤開的標題「背面 · 朝後殼 · 元件（熱往後殼）朝上」；元件分頁分組標題跟著改',
-     L6.dg === 'rear' && L6.fp.sink === 'rear' && L6.fp.away === -1 && L6.fp.ped > 0 && /背面 · 朝後殼 · 元件（熱往後殼） 朝上/.test(L6.title) && L6.grp.some(g => /Digital 板 · 熱往後殼/.test(g)), L6);
+  ok('Digital 板熱往後殼 → FPGA 翻到 Digital 板背面、從後殼接上來（凸台，或 Digital 貼基座時的基座凹槽）；拆機攤開的標題「背面 · 朝後殼 · 元件（熱往後殼）朝上」；元件分頁分組標題跟著改',
+     L6.dg === 'rear' && L6.fp.sink === 'rear' && L6.fp.away === -1 && (L6.fp.ped > 0 || L6.fpk) && /背面 · 朝後殼 · 元件（熱往後殼） 朝上/.test(L6.title) && L6.grp.some(g => /Digital 板 · 熱往後殼/.test(g)), L6);
   await page.evaluate(() => { ['dg', 'pw'].forEach(k => { document.getElementById('fr2_' + k + '_sink').value = 'front'; }); recalc(); });
 
   console.log('\n[M] 合板（沒有 PWR 板）與平對接（同一層、連接器跨在中間）');
@@ -884,6 +885,42 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   const T2 = await page.evaluate(() => { const w = {}; RRU3DFR2.dbg.scene.traverse(o => { const k = o.userData && o.userData.what; if (k) w[k] = (w[k] || 0) + 1; }); return w; });
   ok('殼邊 R 清空 → 回到原本（一塊板、沒有圓角帶）', !T2.fedge && !T2.redge && T2.fplate === 1 && T2.rbase === 1, T2);
   await page.evaluate(async () => { r3fOnEdit({ r3d: {} }); await cloudLoadOne('F2'); });
+
+  console.log('\n[U] 殼體與基準點：基準 0＝後殼基座內面、板子照離基座高度擺、貼基座時基座挖凹槽、前蓋裙邊（使用者定義 2026-12）');
+  await page.evaluate(async () => { await cloudLoadOne('F2'); const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, 'rear'); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.LAY().inst.some(o => o.row.name === 'DDR' && o.sink === 'rear'), null, { timeout: 90000 });
+  await page.waitForTimeout(400);
+  const scanU = () => page.evaluate(() => { const D = RRU3DFR2.dbg, Y = D.LAY(), P = D.P(), w = {}, b = Y.boards; let datum = null, sk = null;
+    D.scene.traverse(o => { const k = o.userData && o.userData.what; if (k) w[k] = (w[k] || 0) + 1; if (o.userData && o.userData.datum && o.isLine) datum = o; if (k === 'fframe') sk = o; });
+    const dd = Y.inst.filter(o => o.row.name === 'DDR');
+    if (sk && !sk.geometry.boundingBox) sk.geometry.computeBoundingBox();
+    return { w, pockets: (Y.pockets || []).length, pkD: (Y.pockets || []).map(q => q.depth), dd: dd.map(o => ({ pk: !!o.pk, tim: !!(o.pk && o.pk.tim), ped: o.pedH, tall: o.tall, deep: !!o.deep })),
+      up: { dg: b.dg.y0 - Y.yCavR, rf: b.rf.y0 - Y.yCavR, rim: Y.yRim - Y.yCavR, fin: Y.yFC - Y.yCavR }, st: P.stack, datum: !!datum, datumY: datum && datum.position.y, yCavR: Y.yCavR,
+      skirt: sk && [sk.geometry.boundingBox.min.y, sk.geometry.boundingBox.max.y], yRim: Y.yRim, yFC: Y.yFC,
+      tags: D.btags().map(t => t.element.textContent), warn: document.getElementById('f3d-comp-warn').textContent }; });
+  const U1 = await scanU();
+  ok('離基座 0：Digital 背面貼基座（離基座 0）、RF 背面 11.6；殼體照後腔 15／前腔 14（後殼開口離基座 15、前蓋內面 29）', near(U1.up.dg, 0) && near(U1.up.rf, 11.6) && near(U1.up.rim, 15) && near(U1.up.fin, 29), U1.up);
+  ok('DDR 熱往後殼、本體在 Digital 背面 → 基座挖凹槽（TIM 貼凹槽底、沒有凸台）；基座多一層挖穿的上層＋淺的凹槽塞回的底', U1.pockets > 0 && U1.dd.every(o => o.pk && o.tim && o.ped === 0 && !o.tall) && U1.w.rbase >= 2, U1);
+  ok('基準 0：基座內面一圈虛線（點不到）＋「基準 0」標籤；板子標籤寫「背面離基座」', U1.datum && near(U1.datumY, U1.yCavR + 0.08) && U1.tags.some(t => /^基準 0/.test(t)) && U1.tags.some(t => /Digital 板.*背面離基座 0$/.test(t)) && U1.tags.some(t => /RF 板.*背面離基座 11\.6/.test(t)), U1.tags);
+  ok('前蓋的裙邊：後殼開口 → 前蓋內面（前腔 14）；後殼外框牆只到開口', U1.skirt && near(U1.skirt[0], U1.yRim) && near(U1.skirt[1], U1.yFC), U1);
+  // 離基座 8：板子全部往上 8、殼體不動 → DDR 改成凸台（不用挖凹槽）
+  await page.evaluate(() => { document.getElementById('fr2_base_h').value = 8; recalc(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && Math.abs(RRU3DFR2.dbg.P().stack.baseH - 8) < 1e-9, null, { timeout: 90000 });
+  await page.waitForTimeout(300);
+  const U2 = await scanU();
+  ok('離基座 8：板子全部往上 8（Digital 8、RF 19.6）、殼體不動（開口 15、前蓋內面 29）；DDR 改成從基座長凸台、沒有凹槽', near(U2.up.dg, 8) && near(U2.up.rf, 19.6) && near(U2.up.rim, 15) && near(U2.up.fin, 29) &&
+     U2.pockets === 0 && U2.dd.every(o => !o.pk && o.ped > 0), { up: U2.up, dd: U2.dd, pk: U2.pockets });
+  // 基座太薄：凹槽底到鰭片側不到 3 mm → 不挖、提醒把離基座高度加大
+  await page.evaluate(() => { document.getElementById('fr2_base_h').value = 0; document.getElementById('t_base').value = 3.5; recalc(); switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().stack.tBase === 3.5 && RRU3DFR2.dbg.P().stack.baseH === 0, null, { timeout: 90000 });
+  await page.waitForTimeout(300);
+  const U3 = await scanU();
+  ok('基座 3.5（只能挖 0.5）→ DDR 的凹槽太深：不挖、元件分頁提醒「離基座高度至少 … mm」', U3.dd.every(o => o.deep && o.tall) && /凹槽太深/.test(U3.warn) && /離基座高度至少/.test(U3.warn), { dd: U3.dd, w: U3.warn });
+  // 疊層剖面：逐段寫離基座多高
+  const U4 = await page.evaluate(() => { document.getElementById('t_base').value = 7; recalc(); return new Promise(r => setTimeout(() => { const D = RRU3DFR2.dbg; document.querySelector('.f3d #f3d-t-sec').click();
+    setTimeout(() => { const t = document.getElementById('f3d-stackup').textContent; document.querySelector('.f3d #f3d-t-sec').click(); r(t); }, 400); }, 1200)); });
+  ok('疊層剖面面板：殼體內部（後腔＋前腔）、每段離基座多高、離基座高度那一段、基座內面＝基準 0', /殼體內部：後腔 15/.test(U4) && /離基座 0～1\.6/.test(U4) && /離基座高度/.test(U4) && /基準 0/.test(U4), U4);
+  await page.evaluate(async () => { const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, ''); await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');

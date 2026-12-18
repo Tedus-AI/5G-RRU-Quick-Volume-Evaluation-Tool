@@ -82,9 +82,10 @@ console.log('\n[B] 參數不合理 → err');
     ok('偏移讓陣列超出右緣 3 mm → key 陣列寬、side right、over 3、沒有陣列長的錯誤', qz && qz.side === 'right' && near(qz.over, 3, 0.01) && !qz.big && /右緣 3 mm/.test(qz.why) && !ez.some(x => x.key === 'fr2_ant_L'), { ez });
     ok('偏移讓陣列超出下緣 4 mm → key 陣列長、side bottom、寫「下緣（I/O 端）」', qx && qx.side === 'bottom' && near(qx.over, 4, 0.01) && /下緣（I\/O 端） 4 mm/.test(qx.why) && !ex.some(x => x.key === 'fr2_ant_W'), { ex });
   }
-  ok('後腔深度放不下 Digital 板（板對板 10 ＋ 板厚 2 > 11）', e({ fr2_cav_r: 11 }).some(x => x.key === 'fr2_cav_r' && /12/.test(x.why)));
-  ok('後腔剛好 ＝ 板對板＋板厚 → 可以', !e({ fr2_cav_r: 12 }).some(x => x.key === 'fr2_cav_r'));
-  ok('PWR 板比 Digital 厚 → 用 PWR 的板厚檢查', F.layout(P({ fr2_cav_r: 12.5 }), { rf: 2, dg: 2, pw: 3 }).err.some(x => x.key === 'fr2_cav_r' && /13/.test(x.why)));
+  // 舊參數（只有 fr2_cav_r、沒有離基座高度）：離基座＝後腔 − 板對板 − 板厚 → 負的＝原本就放不下
+  ok('舊參數：後腔深度放不下 Digital 板（板對板 10 ＋ 板厚 2 > 11）→ err 離基座高度', e({ fr2_cav_r: 11 }).some(x => x.key === 'fr2_base_h' && /12/.test(x.why)));
+  ok('舊參數：後腔剛好 ＝ 板對板＋板厚 → 可以（離基座 0）', !e({ fr2_cav_r: 12 }).some(x => x.key === 'fr2_base_h') && F.layout(P({ fr2_cav_r: 12 }), T).baseH === 0);
+  ok('舊參數：PWR 板比 Digital 厚 → 用 PWR 的板厚', F.layout(P({ fr2_cav_r: 12.5 }), { rf: 2, dg: 2, pw: 3 }).err.some(x => x.key === 'fr2_base_h' && /13/.test(x.why)));
   ok('前腔不再放 Digital 板：前腔很淺也不擋', !e({ fr2_cav_f: 3 }).some(x => x.key === 'fr2_cav_f'));
   ok('掃描角＋餘裕 ≥ 89°', e({ fr2_scan_az: 85 }).some(x => x.key === 'fr2_scan_az'));
   ok('沒選邊', e({ fr2_dg_side: '' }).some(x => x.key === 'fr2_dg_side'));
@@ -270,8 +271,8 @@ console.log('\n[I] 排列通吃（使用者定義 2026-12）：座標、PWR 分�
      near(FL.conn.z1 - FL.conn.z0, 2 + 12) && near(FL.conn.y1, -2) && near(FL.conn.y0, -9.3), FL.conn);
   const FF = F.layout(Object.assign({}, Fl, { fr2_flat_face: 'front' }), T2);
   ok('平對接（天線面對齊）：正面都在 y 0；連接器在天線面那一側、比前腔（15）矮 → 可以', !FF.err.length && near(FF.ys.dg[1], 0) && near(FF.ys.dg[0], -2.4) && near(FF.conn.y0, 0) && near(FF.conn.y1, 7.3), { err: FF.err, conn: FF.conn });
-  ok('平對接：連接器比前腔高 → err fr2_b2b', F.layout(Object.assign({}, Fl, { fr2_flat_face: 'front', fr2_cav_f: 5 }), T2).err.some(e => e.key === 'fr2_b2b'));
-  ok('平對接：Digital 比 RF 厚、正面高出天線面超過前腔 → err fr2_cav_f', F.layout(Object.assign({}, Fl, { fr2_cav_f: 0.3 }), T2).err.some(e => e.key === 'fr2_cav_f'));
+  ok('平對接：連接器（天線面那一側）頂到前蓋內面 → err 殼體放不下（連接器）', F.layout(Object.assign({}, Fl, { fr2_flat_face: 'front', fr2_cav_f: 5 }), T2).err.some(e => e.key === 'fr2_cav_r' && /連接器/.test(e.why)));
+  ok('平對接：Digital 比 RF 厚、正面頂到前蓋內面 → err 殼體放不下（Digital 板正面）', F.layout(Object.assign({}, Fl, { fr2_cav_f: 0.3 }), T2).err.some(e => e.key === 'fr2_cav_r' && /Digital 板正面/.test(e.why)));
   ok('平對接：RF 跟 Digital 重疊 → err fr2_dg_x', F.layout(Object.assign({}, Fl, { fr2_dg_z: -179.5 }), T2).err.some(e => e.key === 'fr2_dg_x' && /平對接/.test(e.why)));
   ok('平對接：PWR 跟 RF 重疊 → err', F.layout(Object.assign({}, Fl, { fr2_pw_by: 'right' }), T2).err.some(e => e.key === 'fr2_pw_off' && /PWR 板跟 RF 板重疊/.test(e.why)));
   ok('平對接：斜對角錯開 → 沒有連接器＋提醒', F.layout(Object.assign({}, Fl, { fr2_dg_x: -400, fr2_pw_mode: 'merged' }), T2).warn.some(w => /沒有相對的板邊/.test(w)));
@@ -325,7 +326,7 @@ console.log('\n[J] 整機架構：雙面／單面散熱 × 疊板／平對接（
      near(S.A_win, S.L * S.W) && S.cavF === 6 && S.fcT === 2.5 && S.ys.frontIn === 6 && Object.values(S.sinks).every(v => v === 'rear'), { err: S.err, A: S.A_win, cavF: S.cavF, fcT: S.fcT });
   const Sm = F.layout(P({ fr2_arch: 'single-stack', fr2_front_mat: 'metal' }), T), D = F.layout(P(), T);
   ok('單面・金屬蓋：塑膠窗、前腔、前蓋厚跟雙面一樣（只是不散熱）', !Sm.err.length && Sm.frontMat === 'metal' && near(Sm.A_win, D.A_win) && Sm.cavF === 15 && Sm.fcT === 4, { A: [Sm.A_win, D.A_win] });
-  ok('單面・平對接・天線面對齊：連接器要放得下「天線罩離天線」', F.layout(P({ fr2_arch: 'single-flat', fr2_flat_face: 'front', fr2_dg_side: 'left', fr2_ov: 0, fr2_rad_gap: 5 }), T).err.some(e => e.key === 'fr2_b2b' && /天線罩/.test(e.why)));
+  ok('單面・平對接・天線面對齊：連接器頂到天線罩 → err 殼體放不下（寫「天線罩的腔」）', F.layout(P({ fr2_arch: 'single-flat', fr2_flat_face: 'front', fr2_dg_side: 'left', fr2_ov: 0, fr2_rad_gap: 5 }), T).err.some(e => e.key === 'fr2_cav_r' && /天線罩的腔/.test(e.why) && /連接器/.test(e.why)));
 }
 
 console.log('\n[L] BF IC 分組：H／V 極化各一半，左右或上下（使用者定義 2026-12）');
@@ -483,7 +484,7 @@ console.log('\n[S] 疊板誰在上（RF 在上／Digital 在上）＋塑膠天�
   ok('Digital 在上：連接器從 RF 天線面 y 0 到 Digital 背面 y 10；平面位置照舊（RF 跟 Digital 重疊的那一條邊）', D.conn && D.conn.y0 === 0 && D.conn.y1 === 10 && near(D.conn.x0, R.conn.x0) && near(D.conn.z0, R.conn.z0), D.conn);
   ok('Digital 在上：外殼、板子平面位置跟 RF 在上一樣（只有厚度方向不同）', D.L === R.L && D.W === R.W && D.dg.z0 === R.dg.z0 && D.pw.x0 === R.pw.x0);
   const C = F.layout(P({ fr2_arch: 'dual-stack-dg', fr2_cav_f: 11 }), T);
-  ok('Digital 在上：前腔 11 放不下「連接器 10＋板厚 2」→ err（前腔深度）', C.err.some(e => e.key === 'fr2_cav_f' && /Digital 在上/.test(e.why)), C.err);
+  ok('Digital 在上：前腔 11 放不下「連接器 10＋板厚 2」→ err（殼體放不下，Digital 板正面）', C.err.some(e => e.key === 'fr2_cav_r' && /Digital 板正面/.test(e.why)), C.err);
   const Cr = F.layout(P({ fr2_arch: 'dual-stack', fr2_cav_f: 11 }), T);
   ok('RF 在上時前腔 11 沒問題（Digital 在後腔）', !Cr.err.some(e => e.key === 'fr2_cav_f'), Cr.err);
   const A = F.layout(P({ fr2_arch: 'dual-stack-dg', fr2_ov: 100 }), T);
@@ -491,7 +492,7 @@ console.log('\n[S] 疊板誰在上（RF 在上／Digital 在上）＋塑膠天�
   const Ar = F.layout(P({ fr2_arch: 'dual-stack', fr2_ov: 100 }), T);
   ok('RF 在上時同樣的重疊不擋（Digital 在 RF 背面）', !Ar.err.some(e => /天線禁置區/.test(e.why)), Ar.err);
   const S = F.layout(P({ fr2_arch: 'single-stack-dg', fr2_rad_gap: 8 }), T);
-  ok('單面・整片塑膠罩・Digital 在上：離天線 8 放不下 10＋2 → err（天線罩離天線）', S.err.some(e => e.key === 'fr2_rad_gap' && /Digital 在上/.test(e.why)), S.err);
+  ok('單面・整片塑膠罩・Digital 在上：離天線 8 放不下 10＋2 → err（殼體放不下，天線罩的腔）', S.err.some(e => e.key === 'fr2_cav_r' && /天線罩的腔/.test(e.why)), S.err);
 
   // 塑膠天線罩延伸（罩頂比塑膠窗大，蓋到前蓋上固定）
   const W0 = F.layout(P(), T);
@@ -529,6 +530,39 @@ console.log('\n[T] 實際長得出來的片數（整片落在禁長區域／塑�
   const winOnly = zf.filter(z => { for (let x = 1; x < L.L; x += 2) if (F.capAt(L, x, z) > 0.05) return false; return true; }).length;
   ok('前蓋：整片都在塑膠窗裡的那幾片不算（' + winOnly + ' 片）', c0.nFin === zf.length - winOnly, { nFin: c0.nFin, n: zf.length, winOnly });
   ok('前蓋：右半邊全部是禁長區域 → 實際片數只剩左半邊的', c1.nFin === zf.filter(z => z <= L.W / 2).filter(z => { for (let x = 1; x < L.L; x += 2) if (F.capAt(L, x, z) > 0.05) return true; return false; }).length && c1.nFin < c0.nFin, { c0: c0.nFin, c1: c1.nFin });
+}
+
+console.log('\n[U] 殼體與基準點：後腔＝基座→後殼開口、前腔＝前蓋開口→前蓋內面（殼體尺寸）；板子照離基座高度擺（使用者定義 2026-12）');
+{
+  const Q = o => P(Object.assign({ fr2_cav_r: 15, fr2_cav_f: 14, fr2_base_h: 0 }, o));
+  const L0 = F.layout(Q(), T);
+  ok('RF 在上、離基座 0：Digital 背面貼基座、RF 背面離基座 12（連接器 10 ＋ 板厚 2）、天線面 14', !L0.err.length && L0.baseH === 0 && near(L0.ys.dg[0], L0.ys.rearIn) && near(L0.rfUp, 12) && near(-L0.ys.rearIn, 14), { err: L0.err, ys: L0.ys });
+  ok('後殼開口＝基座 ＋ 後腔 15、前蓋內面＝開口 ＋ 前腔 14 → 天線面到前蓋內面（推導）＝ 15 ＋ 14 − 14＝15', near(L0.ys.rim - L0.ys.rearIn, 15) && near(L0.ys.frontIn - L0.ys.rim, 14) && near(L0.cavF, 15) && near(L0.h0, 15 + 4), { ys: L0.ys, cavF: L0.cavF });
+  const L5 = F.layout(Q({ fr2_base_h: 5 }), T);
+  ok('離基座 5：板子全部往上 5（RF 背面離基座 17）、殼體不動（開口、前蓋內面離基座照舊）→ 天線面到前蓋內面少 5', near(L5.rfUp, 17) && near(L5.ys.rim - L5.ys.rearIn, 15) && near(L5.ys.frontIn - L5.ys.rearIn, 29) && near(L5.cavF, 10), { ys: L5.ys, cavF: L5.cavF });
+  ok('離基座 5：前蓋外表面離天線面近了 → 塑膠窗跟著變（掃描範圍從前蓋外表面那一層算）', near(L5.h0, L0.h0 - 5) && L5.A_win <= L0.A_win + 1e-6, { a: L5.A_win, b: L0.A_win });
+  ok('殼體放不下：離基座 16 → RF 天線面離基座 30 ＞ 後腔 15 ＋ 前腔 14 ＝ 29 → err（後腔那一格）', F.layout(Q({ fr2_base_h: 16 }), T).err.some(x => x.key === 'fr2_cav_r' && /RF 天線面離基座 30/.test(x.why) && /29/.test(x.why)));
+  ok('lowDepth：RF 在上＝連接器＋板厚（PWR 比較厚就用 PWR 的、合板不看 PWR）', near(F.lowDepth(Q(), T), 12) && near(F.lowDepth(Q(), { rf: 2, dg: 2, pw: 3 }), 13) && near(F.lowDepth(Q({ fr2_pw_mode: 'merged' }), { rf: 2, dg: 2, pw: 3 }), 12));
+  ok('lowDepth：Digital 在上＝0（RF 最底下）、平對接背面對齊＝0、天線面對齊＝最厚那片比 RF 厚多少', near(F.lowDepth(Q({ fr2_arch: 'dual-stack-dg' }), T), 0) && near(F.lowDepth(Q({ fr2_arch: 'dual-flat', fr2_flat_face: 'rear' }), { rf: 2, dg: 2.4 }), 0) &&
+     near(F.lowDepth(Q({ fr2_arch: 'dual-flat', fr2_flat_face: 'front' }), { rf: 2, dg: 2.4, pw: 1.6 }), 0.4));
+  const LD = F.layout(Q({ fr2_arch: 'dual-stack-dg', fr2_ant_W: 60, fr2_cav_r: 5, fr2_cav_f: 20 }), T);
+  ok('Digital 在上、離基座 0：RF 背面貼基座、Digital 在天線面往上 10；前蓋內面離基座 25 → 放得下', !LD.err.length && near(LD.ys.rf[0], LD.ys.rearIn) && near(LD.ys.dg[0], 10), LD.err);
+  ok('離基座 < 0 → err fr2_base_h', F.layout(Q({ fr2_base_h: -1 }), T).err.some(x => x.key === 'fr2_base_h' && /≥ 0/.test(x.why)));
+  // 整片塑膠罩：前面那一件是天線罩，罩內面＝開口 ＋ 前腔（罩的腔）→ 離天線是推導值
+  const SP = F.layout(Q({ fr2_arch: 'single-stack', fr2_cav_r: 15, fr2_cav_f: 6, fr2_rad_gap: 99 }), T);
+  ok('整片塑膠罩：離天線＝推導（開口 15 ＋ 罩的腔 6 − 天線面 14 ＝ 7），不看 fr2_rad_gap', !SP.err.length && near(SP.radGap, 7) && near(SP.cavF, 7), { err: SP.err, radGap: SP.radGap });
+  // 舊參數換算：後腔（基座 → RF 背面）25、前腔（天線面 → 前蓋內面）15 → 離基座 13、後腔 27（開口在天線面那一層）、前腔 15：幾何一樣
+  const old = F.layout(P(), T), mg = F.migrateStack(P(), T), conv = F.layout(P(mg), T);
+  ok('migrateStack：離基座＝25 − 12＝13、後腔＝25 ＋ RF 板厚 2＝27、前腔照舊 15', near(mg.fr2_base_h, 13) && near(mg.fr2_cav_r, 27) && near(mg.fr2_cav_f, 15), mg);
+  ok('舊參數（沒有離基座高度）layout 自己換算：ys、外殼、連接器、前蓋外表面跟換算後一樣、跟原本的定義一樣（RF 背面離基座 25、天線面到前蓋內面 15）',
+     old.legacyStack && !conv.legacyStack && JSON.stringify(conv.ys) === JSON.stringify(old.ys) && conv.L === old.L && conv.W === old.W && JSON.stringify(conv.conn) === JSON.stringify(old.conn) &&
+     near(old.rfUp, 25) && near(old.cavF, 15) && near(conv.h0, old.h0), { a: conv.ys, b: old.ys });
+  ok('舊參數・整片塑膠罩：前腔換成舊的離天線（罩內面位置不變）', near(F.migrateStack(P({ fr2_arch: 'single-stack', fr2_rad_gap: 6 }), T).fr2_cav_f, 6));
+  // 平對接・背面對齊：連接器在背面往外凸 → 低過基座也不擋計算（3D 在基座挖凹槽讓開）
+  const Fl = Object.assign({}, BASE, { fr2_rf_L: 353, fr2_rf_W: 161, fr2_dg_L: 384, fr2_dg_W: 204.5, fr2_pw_L: 34, fr2_pw_W: 148, fr2_pw_mode: 'beside', fr2_pw_edge: 'start', fr2_pw_off: 0,
+    fr2_b2b: 7.3, fr2_ant_L: 100, fr2_ant_W: 100, fr2_arch: 'dual-flat', fr2_flat_face: 'rear', fr2_dg_x: 0, fr2_dg_z: -206.5, fr2_pw_by: 'bottom', fr2_pw_gap: 2, fr2_cav_r: 15, fr2_cav_f: 14, fr2_base_h: 0 });
+  const FB = F.layout(Fl, { rf: 2, dg: 2.4, pw: 1.6 });
+  ok('平對接・背面對齊、離基座 0：連接器（往後凸 7.3）低過基座也不擋計算', !FB.err.length && FB.conn.y0 < FB.ys.rearIn, { err: FB.err, conn: FB.conn, rearIn: FB.ys.rearIn });
 }
 
 console.log('\n' + (fail ? '❌' : '✅') + ' fr2Calc：' + pass + ' 通過，' + fail + ' 失敗');

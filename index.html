@@ -792,7 +792,8 @@ input,select,button,textarea{font-family:inherit;}
 .sidebar .fr2-ant-fig svg{display:block;width:100%;height:auto;border:1px solid var(--sb-line);border-radius:6px;background:#0a1f33;}
 .sidebar .fr2-ant-fig .lg{display:grid;grid-template-columns:auto 1fr;gap:1px 6px;font-size:.72rem;color:var(--sb-label);margin-top:3px;line-height:1.45;}
 .sidebar .fr2-ant-fig .lg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-top:3px;}
-.sidebar .fr2-rad-read{font-size:.72rem;color:var(--sb-label);line-height:1.5;margin:2px 0;}
+.sidebar .fr2-rad-read,.sidebar .fr2-base-read{font-size:.72rem;color:var(--sb-label);line-height:1.5;margin:2px 0;grid-column:1/-1;}
+.sidebar .fr2-base-read b{color:var(--sb-num);font-family:var(--num-font);}
 .sidebar .fr2-rad-read b{color:var(--sb-num);font-family:var(--num-font);}
 .sidebar .fr2-rad-read .is-warn{color:var(--sb-warn);}
 .sidebar label{color:var(--sb-label);font-size:.8rem;}
@@ -1090,6 +1091,7 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
 .vr-fr2-sink-t{font-size:.8rem;font-weight:800;color:var(--th-bg);margin:0 0 6px;}
 .vr-fr2-sink-t span{font-weight:400;color:#64748b;margin-left:6px;}
 .vr-fr2-h{margin-top:10px;font-size:.78rem;color:#334155;line-height:1.6;font-variant-numeric:tabular-nums;}
+.vr-fr2-hs{color:#475569;font-size:.74rem;}
 .vr-fr2-warn{margin:0;padding:8px 14px 8px 30px;background:#fffbeb;border-top:1px solid #f3d88f;color:#78350f;font-size:.8rem;line-height:1.6;}
 .an-sink{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;border:1px solid #cbd5e1;color:#334155;font-size:.68rem;font-weight:700;line-height:1.5;white-space:nowrap;}
 .an-sink.is-ovr{border-color:#0f766e;color:#0f5f58;background:#e8f7f4;}
@@ -1306,9 +1308,11 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <div class="sb-tabpane" role="tabpanel" data-pane="mg" id="fr2-margin-slot"><div class="fr2-xy-hint">Top／Bottom＝Y（上下）、Left／Right＝X（左右）</div></div>
     <label class="sb-sub" title="厚度方向：RF 板的天線面往前蓋（上）、背面往後殼（下）">疊構</label>
     <label title="fr2_b2b：板對板連接器配好之後的高度。疊板＝RF 板到 Digital／PWR 板的距離（RF 在上：RF 背面 → Digital 正面；Digital 在上：RF 天線面 → Digital 背面），連接器在兩片重疊的那一條 RF 板邊；平對接＝連接器在對齊的那一面往外凸多高（跨在兩片之間）。都在 RF 板的中線上">連接器高度 (mm)</label><input type="number" id="fr2_b2b" step="0.1" min="0" onchange="recalc()">
-    <label class="fr2-fmetal-only" title="fr2_cav_f：RF 板天線面到前蓋內面（Digital 在上時 Digital／PWR 板也在這一層）；熱往前蓋的元件經凸台＋TIM 貼前蓋（Digital／PWR 的元件，凸台要從前蓋往下長到板子）">前腔深度 (mm)</label><input type="number" id="fr2_cav_f" class="fr2-fmetal-only" step="0.5" onchange="recalc()">
+    <label title="fr2_base_h：板子的基準點＝後殼基座內面（0）。最底下那片板子的背面離基座多高：0＝貼基座（背面的元件在基座挖凹槽讓開），其他板子照疊構跟著連動；跟殼體尺寸（後腔、前腔）無關">離基座高度 (mm)</label><input type="number" id="fr2_base_h" step="0.5" min="0" onchange="recalc()">
+    <label title="fr2_cav_r：後殼的腔（殼體尺寸）＝後殼基座內面 → 後殼開口（跟前蓋合起來的那一面）。板子照離基座高度擺在裡面，殼體放不下板子就擋計算">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" min="0" onchange="recalc()">
+    <label title="fr2_cav_f：前蓋的腔（殼體尺寸）＝前蓋開口 → 前蓋內面；整片塑膠罩＝天線罩開口 → 罩內面。天線面到前蓋內面是推導值（寫在下面）；熱往前蓋的元件經凸台＋TIM 貼前蓋">前腔深度 (mm)</label><input type="number" id="fr2_cav_f" step="0.5" min="0" onchange="recalc()">
     <label class="fr2-fmetal-only" title="fr2_fc_t：前蓋（前鰭片的基板）厚度">前蓋厚度 (mm)</label><input type="number" id="fr2_fc_t" class="fr2-fmetal-only" step="0.5" onchange="recalc()">
-    <label title="fr2_cav_r：後殼基板內面到 RF 板背面；RF 在上時 Digital、PWR 板也在這一層（RF 板背面往下「連接器高度」處），要放得下連接器高度＋板厚">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" onchange="recalc()">
+    <div class="fr2-base-read" id="fr2-base-read" aria-live="polite"></div>
     <span id="fr2-tbase-slot" hidden></span>
     <div class="sb-tabs" role="tablist" aria-label="天線、天線罩" data-tabs="ant">
       <button type="button" role="tab" data-tab="ant" title="天線陣列（天線禁置區）與掃描角">天線</button><button type="button" role="tab" data-tab="rad" title="塑膠天線罩：離天線、罩厚、罩的延伸（機構）">天線罩</button>
@@ -1325,7 +1329,7 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <label class="fr2-fmetal-only" title="fr2_scan_mg：掃描角再加幾度當餘裕；塑膠窗大小與窗旁鰭片的斜切都用「掃描角＋餘裕」">角度餘裕 (°)</label><input type="number" id="fr2_scan_mg" class="fr2-fmetal-only" step="1" min="0" onchange="recalc()">
     </div>
     <div class="sb-tabpane" role="tabpanel" data-pane="rad">
-    <div class="row2"><div><label title="fr2_rad_gap：天線罩內面離 RF 板天線面">離天線 (mm)</label><input type="number" id="fr2_rad_gap" step="0.5" min="0" onchange="recalc()"></div><div><label title="fr2_rad_t：天線罩厚度">罩厚 (mm)</label><input type="number" id="fr2_rad_t" step="0.1" onchange="recalc()"></div></div>
+    <div class="row2"><div class="fr2-fmetal-only"><label title="fr2_rad_gap：天線罩內面離 RF 板天線面">離天線 (mm)</label><input type="number" id="fr2_rad_gap" step="0.5" min="0" onchange="recalc()"></div><div><label title="fr2_rad_t：天線罩厚度">罩厚 (mm)</label><input type="number" id="fr2_rad_t" step="0.1" onchange="recalc()"></div></div>
     <label class="fr2-fmetal-only" title="fr2_rad_ext_y：天線罩比塑膠窗再往上、往下各延伸多少（機構：罩要蓋到前蓋上固定）。填一個值＝上下兩邊都延伸。罩蓋住的地方前蓋不長鰭片、不算散熱面積">上下延伸 Y (mm)</label><input type="number" id="fr2_rad_ext_y" class="fr2-fmetal-only" step="0.5" min="0" placeholder="0" onchange="recalc()">
     <label class="fr2-fmetal-only" title="fr2_rad_ext_x：天線罩比塑膠窗再往左、往右各延伸多少。填一個值＝左右兩邊都延伸">左右延伸 X (mm)</label><input type="number" id="fr2_rad_ext_x" class="fr2-fmetal-only" step="0.5" min="0" placeholder="0" onchange="recalc()">
     <div class="fr2-rad-read fr2-fmetal-only" id="fr2-rad-read" aria-live="polite"></div>
@@ -2245,9 +2249,10 @@ const DEFAULT_CONFIG = {
     "fr2_dg_sink": "front",
     "fr2_pw_sink": "front",
     "fr2_b2b": 10.0,
-    "fr2_cav_f": 15.0,
+    "fr2_cav_f": 14.0,
     "fr2_fc_t": 4.0,
-    "fr2_cav_r": 25.0,
+    "fr2_cav_r": 15.0,
+    "fr2_base_h": 0.0,
     "fr2_ant_L": 150.0,
     "fr2_ant_W": 120.0,
     "fr2_ant_pitch": 3.708,
@@ -3702,7 +3707,7 @@ const FR2_FIN_KEYS=['fr2_rear_tech','fr2_rear_gap','fr2_rear_fin_t','fr2_rear_dr
 const KO_ARRAY_KEYS=['fin_ko','fr2_rear_ko','fr2_front_ko'];
 const FR2_GLOBAL_KEYS=['fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_arch','fr2_front_mat','fr2_flat_face','fr2_dg_x','fr2_dg_z',
   'fr2_pw_mode','fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off','fr2_pw_x','fr2_pw_z','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink',
-  'fr2_b2b','fr2_cav_f','fr2_fc_t','fr2_cav_r','fr2_ant_L','fr2_ant_W','fr2_ant_pitch','fr2_ant_dummy','fr2_ant_edge','fr2_ant_manual','fr2_ant_dx','fr2_ant_dz','fr2_scan_az','fr2_scan_el','fr2_scan_mg',
+  'fr2_b2b','fr2_cav_f','fr2_fc_t','fr2_cav_r','fr2_base_h','fr2_ant_L','fr2_ant_W','fr2_ant_pitch','fr2_ant_dummy','fr2_ant_edge','fr2_ant_manual','fr2_ant_dx','fr2_ant_dz','fr2_scan_az','fr2_scan_el','fr2_scan_mg',
   'fr2_rad_gap','fr2_rad_t','fr2_rad_density','fr2_rad_ext_x','fr2_rad_ext_y'].concat(FR2_FIN_KEYS);
 const FR2_SELECT_KEYS=['fr2_arch','fr2_front_mat','fr2_flat_face','fr2_pw_mode','fr2_pw_by','fr2_pw_edge','fr2_rf_sink','fr2_dg_sink','fr2_pw_sink','fr2_rear_tech','fr2_front_tech'];
 // 舊版「快速擺法」存的 key（2026-12 PR 5 之前的專案才有）：不再寫、只在載入舊專案轉成座標時讀（fr2MigrateGlobals）；那時沒存的用這組
@@ -3712,9 +3717,10 @@ function fr2KeyIdle(k,p){
   p=p||G;const st=Fr2Calc.stackOf(p),pm=Fr2Calc.pwMode(p),single=Fr2Calc.coolOf(p)==='single',plastic=Fr2Calc.frontMat(p)==='plastic';
   if(k==='fr2_flat_face')return st!=='flat';
   if(k==='fr2_front_mat')return !single;
-  // 單面散熱：熱全部往後殼 → 三片板子的「熱往哪一面」、前蓋的鰭片用不到；整片塑膠罩 → 前腔、前蓋厚、掃描角（塑膠窗與斜切）也用不到
+  // 單面散熱：熱全部往後殼 → 三片板子的「熱往哪一面」、前蓋的鰭片用不到；整片塑膠罩 → 前蓋厚、掃描角（塑膠窗與斜切）也用不到，
+  // 離天線是推導值（罩內面＝後殼開口＋前腔），前腔深度＝罩的腔（照樣要填）
   if(single&&(['fr2_rf_sink','fr2_dg_sink','fr2_pw_sink'].includes(k)||/^fr2_front_(tech|gap|fin_t|draft|margin|ko|ko_pct)$/.test(k)))return true;
-  if(plastic&&['fr2_cav_f','fr2_fc_t','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_ext_x','fr2_rad_ext_y'].includes(k))return true;
+  if(plastic&&['fr2_rad_gap','fr2_fc_t','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_ext_x','fr2_rad_ext_y'].includes(k))return true;
   if(['fr2_pw_by','fr2_pw_gap','fr2_pw_edge','fr2_pw_off'].includes(k))return pm!=='beside';
   if(['fr2_pw_x','fr2_pw_z'].includes(k))return pm!=='free';
   if(['fr2_pw_L','fr2_pw_W','fr2_pw_sink'].includes(k))return pm==='merged';
@@ -3797,8 +3803,8 @@ function fr2SinkP(p,k){
 }
 
 /* FR2 的參數檢查（擋計算；同 FR1 的 listBadGlobals：清空的欄位不當 0 算） */
-const FR2_REQ_POS=['fr2_rear_margin','fr2_front_margin','t_base','fr2_rear_gap','fr2_rear_fin_t','fr2_front_gap','fr2_front_fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_f','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_ant_pitch','fr2_rad_t','fr2_rad_density'];
-const FR2_REQ_NONNEG=['fr2_b2b','fr2_pw_gap','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_gap','fr2_ant_dummy','fr2_ant_edge','fr2_rad_ext_x','fr2_rad_ext_y'];
+const FR2_REQ_POS=['fr2_rear_margin','fr2_front_margin','t_base','fr2_rear_gap','fr2_rear_fin_t','fr2_front_gap','fr2_front_fin_t','fr2_rf_L','fr2_rf_W','fr2_dg_L','fr2_dg_W','fr2_pw_L','fr2_pw_W','fr2_cav_r','fr2_fc_t','fr2_ant_L','fr2_ant_W','fr2_ant_pitch','fr2_rad_t','fr2_rad_density'];
+const FR2_REQ_NONNEG=['fr2_b2b','fr2_base_h','fr2_cav_f','fr2_pw_gap','fr2_scan_az','fr2_scan_el','fr2_scan_mg','fr2_rad_gap','fr2_ant_dummy','fr2_ant_edge','fr2_rad_ext_x','fr2_rad_ext_y'];
 const FR2_REQ_FIN=['fr2_dg_x','fr2_dg_z','fr2_pw_x','fr2_pw_z','fr2_pw_off'];   // 板子位置、偏移：可以是負的，但要填（目前擺法用不到的不檢查：fr2KeyIdle）
 function listBadGlobalsFr2(p,comps){
   const bad=[],pos=k=>parseFloat(p[k])>0,empty=new Set(p._emptyIds||[]),has=k=>bad.some(b=>b.key===k);
@@ -3915,14 +3921,17 @@ function computeAllFr2(params,comps){
   const R=sinks.rear,F=sinks.front;
   const FHr=isFinite(R.FH)?R.FH:0,FHf=isFinite(F.FH)?F.FH:0;
   // 高度：後鰭片 ＋ 後殼基板 ＋ 後腔 ＋ RF 板 ＋ max(前腔 ＋ 前蓋 ＋ 前鰭片, 天線罩)（平對接也一樣：前腔、後腔都從 RF 板量）
-  const plastic=lay.frontMat==='plastic',front=plastic?lay.radGap+lay.radT:Math.max(lay.h0+FHf,lay.radGap+lay.radT);   // 整片塑膠罩：前面只有天線罩
-  const H=FHr+_num(p.t_base)+_num(p.fr2_cav_r)+th.rf+front;
+  // 殼體（使用者定義 2026-12）：後腔＝基座 → 後殼開口、前腔＝前蓋開口 → 前蓋內面（整片塑膠罩＝罩的腔）；板子照離基座高度擺在裡面、不影響整機高
+  // ＝ 後鰭片 ＋ 後殼基板 ＋ 後腔 ＋ 前腔 ＋ max(前蓋 ＋ 前鰭片, 天線罩頂離前蓋內面)
+  const plastic=lay.frontMat==='plastic',front=plastic?lay.radGap+lay.radT:Math.max(lay.h0+FHf,lay.radGap+lay.radT);   // 前蓋內面以上（天線面起算）；整片塑膠罩：前面只有天線罩
+  const frontTop=front-lay.cavF;
+  const H=FHr+_num(p.t_base)+lay.cavR+lay.cavFin+frontTop;
   const L=lay.L,W=lay.W,VL=L*W*H/1e6;
   // 重量（kg）：鋁＝後殼（基板＋鰭片）＋前蓋（扣掉塑膠窗＋鰭片）＋外框牆；塑膠窗；PCB 三片
   const al=_num(p.al_density)/1e6,avgT=sk=>{const t=fr2SinkP(p,sk.kind).Fin_t;return sk.isDC?(t+sk.T_root)/2:t;};
   const wRear=(L*W*_num(p.t_base)+avgT(R)*R.finSide_mm2)*al;
   const wFront=plastic?0:((L*W-lay.A_win)*_num(p.fr2_fc_t)+avgT(F)*F.finSide_mm2)*al;   // 整片塑膠罩：沒有金屬前蓋（A_win＝L×W，算在天線罩）；罩延伸蓋住的前蓋照樣是金屬
-  const wHi=_num(p.fr2_cav_r)+th.rf+lay.cavF,ww=Math.min(FR2_WALL,L/2,W/2);   // 外框牆：後殼到前蓋內面（整片塑膠罩＝到天線罩內面）
+  const wHi=lay.cavR+lay.cavFin,ww=Math.min(FR2_WALL,L/2,W/2);   // 外框牆：後殼到前蓋內面（整片塑膠罩＝到天線罩內面）
   const wWall=(L*W-(L-2*ww)*(W-2*ww))*wHi*al;
   const wRad=((lay.A_rad!=null?lay.A_rad:lay.A_win)+(lay.radSkirtA||0))*_num(p.fr2_rad_t)*_num(p.fr2_rad_density)/1e6;   // 罩頂＋四面裙邊（落到前蓋外表面）
   const aPcb=Fr2Calc.area(lay.rf)+Fr2Calc.area(lay.dg)+Fr2Calc.area(lay.pw);
@@ -3943,7 +3952,7 @@ function computeAllFr2(params,comps){
     hs_weight_kg:wRear+wFront,shield_weight_kg:wWall,filter_weight_kg:0,shielding_weight_kg:0,pcb_weight_kg:wPcb,eff:R.eff,eta_fin:R.eta_fin,
     T_hsk_base:R.THB,T_root:R.T_root,G_root:R.G_root,band:'FR2',
     fr2:{lay,th,rear:R,front:F,warn,sinks:fr2BoardSinks(p),ovr:rows.filter(r=>r.SinkOvr).length,arch:Fr2Calc.archOf(p),single:fr2Single(p),plastic,
-         heights:{finR:FHr,base:_num(p.t_base),cavR:_num(p.fr2_cav_r),rf:th.rf,cavF:plastic?0:_num(p.fr2_cav_f),fc:plastic?0:_num(p.fr2_fc_t),finF:FHf,rad:lay.radGap+lay.radT,front},
+         heights:{finR:FHr,base:_num(p.t_base),cavR:lay.cavR,cavF:lay.cavFin,baseH:lay.baseH,rfUp:lay.rfUp,antF:lay.cavF,rf:th.rf,fc:plastic?lay.radT:_num(p.fr2_fc_t),finF:plastic?0:FHf,radTop:frontTop,front},
          weights:{rear:wRear,front:wFront,wall:wWall,radome:wRad,pcb:wPcb},fe,fin:{rear:fr2FinOf(p,'rear'),front:fr2FinOf(p,'front')}}};
 }
 
@@ -3965,6 +3974,26 @@ function renderFr2Side(){
   fr2FinUI();
   renderFr2Ant();
   renderFr2Rad(lay);
+  renderFr2Base(lay);
+}
+/* 疊構底下：板子與殼體離基座多高（基準 0＝後殼基座內面；使用者定義 2026-12）＋天線面到前蓋內面（推導） */
+function fr2BaseRows(lay){
+  if(!lay||!lay.ys||!isFinite(lay.ys.rearIn))return null;
+  const ys=lay.ys,up=y=>y-ys.rearIn,rows=[['RF',up(ys.rf[0])],['Digital',up(ys.dg[0])]];
+  if(ys.pw)rows.push(['PWR',up(ys.pw[0])]);
+  return rows.sort((a,b)=>a[1]-b[1]);
+}
+function renderFr2Base(lay){
+  const el=document.getElementById('fr2-base-read');if(!el)return;
+  const rows=fr2BaseRows(lay);
+  if(!rows){el.innerHTML=lay&&lay.ys?'板子位置：要 AI-Thermal 的板厚才算得出來':'';el.title='';return;}
+  const f1=v=>(Math.round(v*10)/10).toFixed(1),ys=lay.ys,up=y=>y-ys.rearIn,plastic=lay.frontMat==='plastic';
+  el.innerHTML='板子背面離基座：'+rows.map(r=>r[0]+' <b>'+f1(r[1])+'</b>').join('、')+
+    '<br>天線面 <b>'+f1(up(0))+'</b> · 後殼開口 <b>'+f1(up(ys.rim))+'</b> · '+(plastic?'罩內面':'前蓋內面')+' <b>'+f1(up(ys.frontIn))+'</b>'+
+    '<br>'+(plastic?'天線罩離天線':'天線面到前蓋內面')+' <b>'+f1(lay.cavF)+'</b>（推導）';
+  el.title='基準 0＝後殼基座內面。板子照「離基座高度」擺（最底下那片板子的背面離基座多高，其他板子照疊構跟著連動）；'+
+    '殼體照「後腔」（基座 → 後殼開口）＋「前腔」（'+(plastic?'天線罩開口 → 罩內面':'前蓋開口 → 前蓋內面')+'）。'+
+    (plastic?'天線罩離天線':'天線面到前蓋內面（前蓋外表面離天線多高 → 塑膠窗、窗旁鰭片斜切都用它）')+'是推導值。';
 }
 /* 天線罩分頁底下一行：罩的大小＝塑膠窗外框＋延伸（上下／左右各）、佔前蓋多少 */
 function renderFr2Rad(lay){
@@ -5627,11 +5656,12 @@ function vrResultHtml(R,g){
 
 /* ── FR2 的視覺化報告：設計結果＋兩面散熱怎麼決定的（後殼／前蓋各 4 步）＋整機高度的組成 ── */
 function fr2CompData(R){
-  const h=R.fr2.heights,front=h.cavF+h.fc+h.finF>=h.rad;
+  // 殼體決定整機高（使用者定義 2026-12）：板子照離基座高度擺在殼體裡面，不佔高度
+  const h=R.fr2.heights,pl=R.fr2.plastic,finTop=h.fc+h.finF>=h.radTop-1e-9;
   const height=[
-    {label:'後殼鰭片', v:h.finR, thermal:true},{label:'後殼基板', v:h.base},{label:'後腔（Digital／PWR 板在這一層）', v:h.cavR},{label:'RF 板', v:h.rf}
-  ].concat(front?[{label:'前腔', v:h.cavF},{label:'前蓋', v:h.fc},{label:'前蓋鰭片', v:h.finF, thermal:true}]
-                :[{label:R.fr2.plastic?'塑膠天線罩（離天線＋罩厚）':'塑膠天線罩（比前蓋鰭片高）', v:h.rad}]).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+    {label:'後殼鰭片', v:h.finR, thermal:true},{label:'後殼基板', v:h.base},{label:'後腔（基座 → 後殼開口）', v:h.cavR},{label:pl?'天線罩的腔（開口 → 罩內面）':'前腔（前蓋開口 → 前蓋內面）', v:h.cavF}
+  ].concat(pl?[{label:'塑膠天線罩（罩厚）', v:h.fc}]:finTop?[{label:'前蓋', v:h.fc},{label:'前蓋鰭片', v:h.finF, thermal:true}]
+                :[{label:'塑膠天線罩（比前蓋鰭片高）', v:h.radTop}]).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
   const w=R.fr2.weights;
   const weight=[
     {label:'後殼（基板＋鰭片）', v:w.rear, thermal:true}].concat(R.fr2.plastic?[]:[{label:'前蓋（扣掉塑膠窗＋鰭片）', v:w.front, thermal:true}]).concat([
@@ -5685,8 +5715,9 @@ function fr2ResultHtml(R,g,st){
     const x=R.fr2.heights,f1=v=>(+v).toFixed(1);
     h+='<div class="vr-chain"><div class="vr-chain-t">兩面散熱怎麼決定的<span>'+_vEsc(fr2RouteTxt(g,R.rows))+'，各自依自己的瓶頸設計；兩面不互相傳熱</span></div>'+
       '<div class="vr-fr2-sinks">'+fr2SinkStepsHtml(R.fr2.rear,R,g)+fr2SinkStepsHtml(R.fr2.front,R,g)+'</div>'+
-      '<div class="vr-fr2-h">整機高 H ＝ 後殼鰭片 '+f1(x.finR)+' ＋ 後殼基板 '+vrN(x.base)+' ＋ 後腔 '+vrN(x.cavR)+' ＋ RF 板 '+vrN(x.rf)+
-        ' ＋ max(前腔 '+vrN(x.cavF)+' ＋ 前蓋 '+vrN(x.fc)+' ＋ 前蓋鰭片 '+f1(x.finF)+'，天線罩 '+vrN(x.rad)+') ＝ <b>'+f1(R.RRU_Height)+' mm</b>　·　體積 ＝ L × W × H</div></div>';
+      '<div class="vr-fr2-h">整機高 H ＝ 後殼鰭片 '+f1(x.finR)+' ＋ 後殼基板 '+vrN(x.base)+' ＋ 後腔 '+vrN(x.cavR)+' ＋ '+(R.fr2.plastic?'天線罩的腔 ':'前腔 ')+vrN(x.cavF)+
+        (R.fr2.plastic?' ＋ 罩厚 '+vrN(x.fc):' ＋ max(前蓋 '+vrN(x.fc)+' ＋ 前蓋鰭片 '+f1(x.finF)+'，天線罩高出前蓋內面 '+f1(x.radTop)+')')+' ＝ <b>'+f1(R.RRU_Height)+' mm</b>　·　體積 ＝ L × W × H'+
+        '<br><span class="vr-fr2-hs">板子照離基座高度擺在殼體裡面（最底下那片離基座 '+f1(x.baseH)+'，'+(R.fr2.plastic?'天線罩離天線 ':'天線面到前蓋內面 ')+f1(x.antF)+'，推導）</span></div></div>';
   }
   return h+'</section>';
 }
@@ -5922,7 +5953,7 @@ function build3dDataFr2(){
     key:currentProjectId||'__new__',name:projectNameGet()||'（未命名）',
     g:{Btm:g.Btm,Top:g.Top,Left:g.Left,Right:g.Right,Margin:g.Margin,T_amb:g.T_amb,Slope:g.Slope,wall:FR2_WALL,
        Coin_L:g.Coin_L_Setting,Coin_W:g.Coin_W_Setting,Coin_T:g.Coin_T_Setting},
-    lay:f.lay,th:f.th,sinks:f.sinks||fr2BoardSinks(g),stack:{tBase:_num(g.t_base),cavR:_num(g.fr2_cav_r),cavF:f.lay.cavF,fcT:f.lay.fcT},   // 前腔／前蓋厚＝實際用的（整片塑膠罩＝離天線／罩厚）
+    lay:f.lay,th:f.th,sinks:f.sinks||fr2BoardSinks(g),stack:{tBase:_num(g.t_base),cavR:f.lay.cavR,cavFin:f.lay.cavFin,baseH:f.lay.baseH,rfUp:f.lay.rfUp,cavF:f.lay.cavF,fcT:f.lay.fcT},   // 前腔／前蓋厚＝實際用的（整片塑膠罩＝離天線／罩厚）
     rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,bn:R.Bottleneck_Name,
     rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
     edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{}),posL:CompMerge.clone((layout3dFr2&&layout3dFr2.posL)||{}),r:CompMerge.clone((layout3dFr2&&layout3dFr2.r)||{})},
@@ -6822,6 +6853,14 @@ function fr2MigrateGlobals(gp){
     if(pr.dg&&pr.pw){Object.assign(G,{fr2_dg_x:pr.dg.x,fr2_dg_z:pr.dg.z,fr2_pw_mode:'free',fr2_pw_x:pr.pw.x,fr2_pw_z:pr.pw.z,fr2_arch:'dual-stack'});
       out.push('fr2_dg_x','fr2_dg_z','fr2_pw_mode','fr2_pw_x','fr2_pw_z','fr2_arch');}
   }
+  // ④ 殼體與基準點（使用者 2026-12）：舊的後腔（基座 → RF 背面）、前腔（天線面 → 前蓋內面；整片塑膠罩＝離天線）→
+  //   離基座高度＝舊後腔 − 最底下那片板子在 RF 背面往下多少；後殼開口放在天線面那一層 → 後腔＝舊後腔＋RF 板厚、前腔＝舊前腔 → 幾何一樣（Fr2Calc.migrateStack）。
+  //   板厚一律用 AI-Thermal 的，沒設定的那一片先當 2 mm；原本就放不下（負的）→ 0（貼基座）
+  if(has('fr2_cav_r')&&!has('fr2_base_h')&&isFinite(_num(gp.fr2_cav_r))){
+    const t=fr2Thick(G),t2={rf:t.rf>0?t.rf:2,dg:t.dg>0?t.dg:2,pw:t.pw>0?t.pw:2},m=Fr2Calc.migrateStack(G,t2),r2=v=>Math.round(v*100)/100;
+    G.fr2_base_h=Math.max(0,r2(m.fr2_base_h));G.fr2_cav_r=r2(m.fr2_cav_r);if(isFinite(m.fr2_cav_f))G.fr2_cav_f=r2(m.fr2_cav_f);
+    out.push('fr2_base_h','fr2_cav_r','fr2_cav_f');
+  }
   // ③ 安全係數：沒有存過兩面各自的係數 → 兩面都用原本那一個（Margin），結果不變
   if(!has('fr2_rear_margin')&&has('Margin')&&_num(gp.Margin)>0){['rear','front'].forEach(k=>{G[FR2_SINK_FIN[k].margin]=_num(gp.Margin);out.push(FR2_SINK_FIN[k].margin);});}
   if(!has('fr2_rear_gap')&&(has('Gap')||has('Fin_t')||has('fin_tech_selector_v2')||has('Draft_Angle'))){
@@ -7207,6 +7246,8 @@ function rruDesignResultFr2(g,comps){
     window_mm:lay&&lay.win?{L:r3(lay.win.x1-lay.win.x0),W:r3(lay.win.z1-lay.win.z0),area:r3(lay.A_win)}:null,
     radome_mm:lay&&(lay.radome||lay.win)?{L:r3((lay.radome||lay.win).x1-(lay.radome||lay.win).x0),W:r3((lay.radome||lay.win).z1-(lay.radome||lay.win).z0),area:r3(lay.A_rad),ext_x:r3(lay.radExt?lay.radExt.x:0),ext_y:r3(lay.radExt?lay.radExt.y:0)}:null,   // 天線罩＝塑膠窗外框＋延伸（罩蓋住的前蓋不算散熱面積）
     stack_top:lay?lay.top:null,   // 疊板誰在上：'rf'／'dg'（平對接＝'rf'）
+    base_h_mm:lay&&isFinite(lay.baseH)?r3(lay.baseH):null,rear_cav_mm:lay&&isFinite(lay.cavR)?r3(lay.cavR):null,front_cav_mm:lay&&isFinite(lay.cavFin)?r3(lay.cavFin):null,
+    ant_front_mm:lay&&isFinite(lay.cavF)?r3(lay.cavF):null,   // 殼體：後腔（基座 → 後殼開口）、前腔（前蓋開口 → 內面）；板子：最底下那片離基座；天線面到前蓋內面（推導）
     rear:sink(R.fr2.rear),front:sink(R.fr2.front),
     arch:Fr2Calc.archOf(g),front_mat:Fr2Calc.frontMat(g),   // 整機架構（雙面／單面 × 疊板／平對接）、前蓋材質（單面散熱時可以是整片塑膠罩）
     board_sink:R.fr2.sinks,sink_overrides:R.fr2.ovr,   // 每片板子的熱往哪一面（front／rear）、元件設定改走另一面的元件數
