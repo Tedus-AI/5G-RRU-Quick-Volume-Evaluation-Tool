@@ -158,7 +158,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     return { rear: sk('rear'), front: sk('front'), qr: sumQ('rear'), qf: sumQ('front'), ar: minA('rear'), af: minA('front'),
       L: R.L_hsk, W: R.W_hsk, H: R.RRU_Height, V: R.Volume_L, Wt: R.total_weight_kg, wt: f.weights, hs: f.heights, lay: { A_win: f.lay.A_win, A_rad: f.lay.A_rad, h0: f.lay.h0 },
       Margin: p.Margin, Tamb: p.T_amb, sinks: [...new Set(R.rows.map(r => r._src + '>' + r.Sink))],
-      rowsSink: R.rows.every(r => r.T_sink === f[r.Sink].THB), tb: p.t_base, cr: p.fr2_cav_r, rg: p.fr2_rad_gap, rt: p.fr2_rad_t };
+      rowsSink: R.rows.every(r => r.T_sink === f[r.Sink].THB), tb: p.t_base, cr: f.lay.cavR, cf: f.lay.cavFin, antF: f.lay.cavF, rfUp: f.lay.rfUp, bh: p.fr2_base_h, rg: p.fr2_rad_gap, rt: p.fr2_rad_t };
   });
   ok('RF → 後殼、Digital／PWR → 前蓋', C.sinks.sort().join(',') === 'DIGITAL>front,PWR>front,RF>rear', C.sinks);
   ok('熱負載＝各自那一面的發熱元件合計', near(C.rear.Q, C.qr) && near(C.front.Q, C.qf), C);
@@ -170,8 +170,10 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
      C.lay.A_rad === C.lay.A_win && near(C.front.base, C.L * C.W - C.lay.A_rad) && near(C.front.area, C.front.base + 2 * C.front.side, 1e-9) && near(C.front.area / 1e6, C.front.Q * C.Margin / (C.front.h * C.front.eff * C.front.MDA), 2e-3), C.front);
   ok('散熱器溫度＝環溫 ＋ 允許溫升 ÷ 安全係數；每列的 T_sink＝自己那一面', near(C.rear.THB, C.Tamb + C.rear.MDA / C.Margin) && near(C.front.THB, C.Tamb + C.front.MDA / C.Margin) && C.rowsSink);
   ok('安全係數 1：兩面的瓶頸裕度都是 0', Math.abs(C.rear.bnM) < 0.05 && Math.abs(C.front.bnM) < 0.05, { r: C.rear.bnM, f: C.front.bnM });
-  const Hexp = C.rear.FH + C.tb + C.cr + 2.4 + Math.max(C.lay.h0 + C.front.FH, C.rg + C.rt);
-  ok('整機高 ＝ 後鰭片 ＋ 後殼基板 ＋ 後腔 ＋ RF 板 ＋ max(前腔＋前蓋＋前鰭片, 天線罩)', near(C.H, Hexp), { H: C.H, Hexp });
+  const Hexp = C.rear.FH + C.tb + C.cr + C.cf + Math.max(C.lay.h0 + C.front.FH, C.rg + C.rt) - C.antF;
+  ok('整機高 ＝ 後鰭片 ＋ 後殼基板 ＋ 後腔 ＋ 前腔 ＋ max(前蓋＋前鰭片, 天線罩高出前蓋內面)（殼體決定）', near(C.H, Hexp), { H: C.H, Hexp });
+  ok('殼體（出廠預設）後腔 15、前腔 14；板子：離基座 0＝Digital 貼基座、RF 背面離基座 11.6（連接器 10 ＋ 板厚 1.6）、天線面到前蓋內面＝15 ＋ 14 − 14＝15（推導）',
+     C.bh === 0 && C.cr === 15 && C.cf === 14 && near(C.rfUp, 11.6) && near(C.antF, 15), { cr: C.cr, cf: C.cf, rfUp: C.rfUp, antF: C.antF });
   ok('體積 ＝ L × W × H', near(C.V, C.L * C.W * C.H / 1e6));
   ok('重量 ＝ 後殼＋前蓋＋外框＋天線罩＋PCB，各項 > 0', near(C.Wt, C.wt.rear + C.wt.front + C.wt.wall + C.wt.radome + C.wt.pcb) && Object.values(C.wt).every(v => v > 0), C.wt);
   // 兩面互不影響：只加 Digital 的功耗 → 後殼不變
@@ -203,9 +205,18 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     return { b: calcResults.blocked, bad: calcResults.badGlobals, cls: document.getElementById('fr2rel-pw-amt').className, plan: document.getElementById('fr2-plan-rd').textContent }; });
   ok('PWR 相對 RF 板定位、跟 Digital 重疊 → 擋計算（寫出重疊多少）、PWR 位置那一格紅框、小圖讀值標紅', E2.b && E2.bad.some(x => x.key === 'fr2_pw_x' && /PWR 板跟 Digital 板重疊 35 × 125 mm/.test(x.why)) && /sb-bad/.test(E2.cls) && /PWR ↔ Digital 重疊/.test(E2.plan), E2);
   await page.evaluate(() => { document.getElementById('fr2_pw_mode').value = 'beside'; recalc(); });
-  const E3 = await page.evaluate(() => { document.getElementById('fr2_cav_r').value = 11; recalc(); return { b: calcResults.blocked, bad: calcResults.badGlobals }; });
-  ok('後腔 11 < 板對板 10 ＋ Digital 板厚 1.6 → 擋計算（Digital、PWR 板在後腔裡）', E3.b && E3.bad.some(x => x.key === 'fr2_cav_r' && /放不下 Digital／PWR 板/.test(x.why)), E3);
-  const E4 = await page.evaluate(() => { document.getElementById('L_pcb').value = ''; document.getElementById('H_filter').value = ''; document.getElementById('fr2_cav_r').value = 25; recalc();
+  const E3 = await page.evaluate(() => { document.getElementById('fr2_base_h').value = -1; recalc(); return { b: calcResults.blocked, bad: calcResults.badGlobals, cls: document.getElementById('fr2_base_h').className }; });
+  ok('離基座高度 −1 → 擋計算、那一格紅框', E3.b && E3.bad.some(x => x.key === 'fr2_base_h') && /sb-bad/.test(E3.cls), E3);
+  const E3b = await page.evaluate(() => { document.getElementById('fr2_base_h').value = 5; recalc(); const L = calcResults.fr2.lay;
+    const el = document.getElementById('fr2-base-read'); return { b: calcResults.blocked, cavR: L.cavR, antF: L.cavF, rim: L.ys.rim - L.ys.rearIn, fin: L.ys.frontIn - L.ys.rearIn, txt: el.textContent, tip: el.title, cr: document.getElementById('fr2_cav_r').value }; });
+  ok('離基座 5：板子全部往上 5（Digital／PWR 5、RF 背面 16.6、天線面 19）、殼體不動（後腔 15＝開口離基座 15、前蓋內面 29）、天線面到前蓋內面 10（推導）；後腔那一格照舊是 15',
+     !E3b.b && E3b.cavR === 15 && E3b.cr === '15' && near(E3b.rim, 15) && near(E3b.fin, 29) && near(E3b.antF, 10) &&
+     /Digital 5\.0/.test(E3b.txt) && /PWR 5\.0/.test(E3b.txt) && /RF 16\.6/.test(E3b.txt) && /天線面 19\.0/.test(E3b.txt) && /後殼開口 15\.0/.test(E3b.txt) && /前蓋內面 29\.0/.test(E3b.txt) &&
+     /天線面到前蓋內面 10\.0（推導）/.test(E3b.txt) && /基準 0＝後殼基座內面/.test(E3b.tip), E3b);
+  const E3c = await page.evaluate(() => { document.getElementById('fr2_base_h').value = 16; recalc(); const r = { b: calcResults.blocked, bad: calcResults.badGlobals, cls: document.getElementById('fr2_cav_r').className };
+    document.getElementById('fr2_base_h').value = 0; recalc(); return r; });
+  ok('離基座 16 → RF 天線面離基座 30 ＞ 後腔 15 ＋ 前腔 14 → 擋計算（殼體放不下板子）、後腔那一格紅框', E3c.b && E3c.bad.some(x => x.key === 'fr2_cav_r' && /殼體放不下板子/.test(x.why)) && /sb-bad/.test(E3c.cls), E3c);
+  const E4 = await page.evaluate(() => { document.getElementById('L_pcb').value = ''; document.getElementById('H_filter').value = ''; recalc();
     return { b: calcResults.blocked, bad: calcResults.badGlobals }; });
   ok('FR2 不檢查 FR1 專用的參數（PCB 長度、濾波器清空也照算）', !E4.b, E4);
   await page.evaluate(() => { document.getElementById('L_pcb').value = G.L_pcb || 320; document.getElementById('H_filter').value = 42; recalc(); });
@@ -377,8 +388,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(() => { document.getElementById('fr2_pw_sink').value = 'rear'; recalc(); });
   const M3 = await tot();
   ok('三片都熱往後殼 → 前蓋沒有熱、不長鰭片（體積推導寫「沒有熱往這一面 → 不長鰭片」、前蓋 h 卡寫「沒有熱往這一面」）', M3.qf === 0 && M3.FHf === 0 && /沒有熱往這一面 → 不長鰭片/.test(M3.res) && /沒有熱往這一面/.test(M3.hF) && !M3.blocked, M3);
-  ok('整機高 ＝ 後鰭片 ＋ 基板 ＋ 後腔 ＋ RF 板 ＋ max(前腔＋前蓋, 天線罩)（前蓋沒有鰭片）',
-     near(M3.H, M3.hs.finR + M3.hs.base + M3.hs.cavR + M3.hs.rf + Math.max(M3.hs.cavF + M3.hs.fc, M3.hs.rad)), M3.hs);
+  ok('整機高 ＝ 後鰭片 ＋ 基板 ＋ 後腔 ＋ 前腔 ＋ max(前蓋, 天線罩高出前蓋內面)（前蓋沒有鰭片）',
+     M3.hs.finF === 0 && near(M3.H, M3.hs.finR + M3.hs.base + M3.hs.cavR + M3.hs.cavF + Math.max(M3.hs.fc, M3.hs.radTop)), M3.hs);
   const M3r = await page.evaluate(() => rruDesignResult(G, components));
   ok('rru_result 帶 board_sink、前蓋 heat_W 0', M3r.board_sink && M3r.board_sink.dg === 'rear' && M3r.board_sink.pw === 'rear' && M3r.front.heat_W === 0, M3r);
   await page.evaluate(() => { ['dg', 'pw'].forEach(k => { document.getElementById('fr2_' + k + '_sink').value = 'front'; }); recalc(); switchTab(0); });
@@ -448,7 +459,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   await page.evaluate(() => { const S = (k, v) => { document.getElementById(k).value = v; };
     S('fr2_rf_L', 353); S('fr2_rf_W', 161); S('fr2_dg_L', 384); S('fr2_dg_W', 204.5); S('fr2_pw_L', 34); S('fr2_pw_W', 148);
     S('fr2_dg_x', -40); S('fr2_dg_z', -179.5); S('fr2_pw_mode', 'beside'); S('fr2_pw_by', 'right'); S('fr2_pw_gap', 2.5); S('fr2_pw_edge', 'start'); S('fr2_pw_off', 0);
-    S('fr2_b2b', 7.3); S('fr2_cav_f', 1); S('fr2_fc_t', 5); S('fr2_cav_r', 21.6); S('fr2_rad_gap', 0.5); recalc(); });
+    S('fr2_b2b', 7.3); S('fr2_base_h', 12.7); S('fr2_cav_r', 24); S('fr2_cav_f', 1); S('fr2_fc_t', 5); S('fr2_rad_gap', 0.5); recalc(); });
   const N1 = await lay();
   ok('使用者的實際擺法算得出來（沒有錯誤）：PWR 在 Digital 右邊 2.5 mm、下緣對齊', !N1.blocked && !N1.err.length && N1.raw.pw.x0 === -40 && N1.raw.pw.z0 === 27.5, N1);
   ok('連接器在 RF 板左邊（跟 Digital 重疊的那一條）、RF 中線上', N1.conn && N1.conn.edge === 'left' && N1.conn.onMid && near(N1.conn.cx, 353 / 2, 1e-6) && N1.conn.across === 25, N1.conn);
@@ -496,10 +507,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('對齊背面：三片的背面在同一個面（RF 背面）', near(N6.ys.dg[0], N6.ys.rf[0]) && near(N6.ys.pw[0], N6.ys.rf[0]) && near(N6.ys.dg[1] - N6.ys.dg[0], t6.dg), N6.ys);
   ok('平對接的連接器：跨在兩片之間（RF 左邊）、RF 中線上、從背面往外凸連接器高度', N6.conn && N6.conn.edge === 'left' && N6.conn.gap === 2 && N6.conn.onMid && near(N6.conn.y1, N6.ys.rf[0]) && near(N6.conn.y1 - N6.conn.y0, 7.3), N6.conn);
   ok('小圖讀值：間隔 2 mm · 連接器跨在 RF 左邊', /RF ↔ Digital 間隔 2 mm · 連接器跨在 RF 左邊/.test(N6.rd), N6.rd);
-  await setv('fr2_flat_face', 'front');
+  // 平對接時板子照離基座高度擺（殼體不動）：離基座 21.6 → 天線面離基座 24、前蓋內面 25（後腔 24 ＋ 前腔 1）→ 天線面往上只有 1 mm
+  await setv('fr2_base_h', 21.6); await setv('fr2_flat_face', 'front');
   const N7 = await lay();
-  ok('對齊天線面：連接器在天線面那一側、前腔 1 mm 放不下 7.3 mm 的連接器 → 擋計算', N7.blocked && N7.bad.some(x => x.key === 'fr2_b2b' && /會頂到前蓋/.test(x.why)) && near(N7.ys.dg[1], 0), N7.bad);
-  await setv('fr2_flat_face', 'rear'); await setv('fr2_arch', 'dual-stack'); await setv('fr2_pw_by', 'right');
+  ok('對齊天線面：連接器在天線面那一側往外凸 7.3、頂到前蓋內面（天線面往上 1）→ 擋計算（殼體放不下：連接器）', N7.blocked && N7.bad.some(x => x.key === 'fr2_cav_r' && /連接器/.test(x.why)) && near(N7.ys.dg[1], 0), N7.bad);
+  await setv('fr2_flat_face', 'rear'); await setv('fr2_base_h', 12.7); await setv('fr2_arch', 'dual-stack'); await setv('fr2_pw_by', 'right');
   await page.evaluate(() => { document.getElementById('fr2_dg_x').value = -40; document.getElementById('fr2_dg_z').value = -179.5; recalc(); });
   // 位置欄位：對齊的選項寫出誰對誰、PWR 相對 RF 板定位、重疊時寫出怎麼分開（使用者定義 2026-12）
   await page.evaluate(() => { const S = (k, v) => { document.getElementById(k).value = v; }; S('fr2_dg_x', -40); S('fr2_dg_z', -175); fr2RelReset(); recalc(); });
@@ -595,12 +607,15 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     await cloudLoadOne('OLD');
     const L = fr2Layout(G);
     return { mode: G.fr2_pw_mode, pos: [G.fr2_dg_x, G.fr2_dg_z, G.fr2_pw_x, G.fr2_pw_z], LW: [L.L, L.W], legacyLW: [legacy.L, legacy.W], pw: L.pw, legacyPw: legacy.pw,
+      baseH: G.fr2_base_h, ys: JSON.stringify(L.ys), legacyYs: JSON.stringify(legacy.ys), cav: [G.fr2_cav_r, legacy.cavR], cavF: G.fr2_cav_f, antF: L.cavF,
       fins: ['rear', 'front'].map(k => [G['fr2_' + k + '_gap'], G['fr2_' + k + '_fin_t'], G['fr2_' + k + '_tech'], G['fr2_' + k + '_draft']].join()),
       notes: (_globalsNotes && _globalsNotes.keys) || [], dirty: projectIsDirty(), blocked: calcResults.blocked };
   });
   ok('舊 FR2 專案：照原本的快速擺法轉成座標（PWR＝自由位置），外殼大小、PWR 位置跟原本一樣', N11.mode === 'free' && N11.pos.join() === '0,-175,-80,0' && N11.LW.join() === N11.legacyLW.join() && JSON.stringify(N11.pw) === JSON.stringify(N11.legacyPw), N11);
   ok('舊 FR2 專案：兩面鰭片都用原本那一組（Gap 10、厚 1.5、Die-casting、拔模 1.5）', N11.fins.every(f => f === '10,1.5,Die-casting Fin (0.90),1.5'), N11.fins);
-  ok('轉換過的參數不列入「出廠預設」提示、不算未存修改', !N11.notes.some(k => /fr2_(dg_x|dg_z|pw_x|pw_z|pw_mode|rear_|front_|arch)/.test(k)) && !N11.dirty && !N11.blocked, N11);
+  ok('舊 FR2 專案（後腔＝基座 → RF 背面 25、前腔＝天線面 → 前蓋內面 15）→ 離基座＝25 − 連接器 10 − 板厚 1.6＝13.4、後腔＝基座 → 開口（天線面那一層）＝27.4、前腔 15；厚度方向的位置跟原本一樣',
+     near(N11.baseH, 13.4) && near(N11.cav[0], 27.4) && near(N11.cavF, 15) && N11.ys === N11.legacyYs && near(N11.antF, 15), N11);
+  ok('轉換過的參數不列入「出廠預設」提示、不算未存修改', !N11.notes.some(k => /fr2_(dg_x|dg_z|pw_x|pw_z|pw_mode|rear_|front_|arch|base_h|cav_r|cav_f)/.test(k)) && !N11.dirty && !N11.blocked, N11);
   // 敏感度分析（FR2）：兩面各自的 air gap
   await page.evaluate(() => switchTab(4)); await page.waitForTimeout(200);
   const N12 = await page.evaluate(() => ({ r: document.getElementById('sa-gap-sec-rear') && document.getElementById('sa-gap-sec-rear').textContent.slice(0, 80), f: !!document.getElementById('sa-gap-front') }));
@@ -623,11 +638,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     return { blocked: R.blocked, sinks: [...new Set(R.rows.map(r => r.Sink))], fQ: R.fr2.front.Q, fFH: R.fr2.front.FH, rQ: R.fr2.rear.Q, all: R.rows.filter(r => r.Total_W > 0).reduce((s, r) => s + r.Total_W, 0),
       plastic: R.fr2.plastic, wFront: R.fr2.weights.front, wRad: R.fr2.weights.radome, A: R.L_hsk * R.W_hsk, rad: _num(G.fr2_rad_t) * _num(G.fr2_rad_density) / 1e6, H: R.RRU_Height, hs: R.fr2.heights,
       col: th.includes('Fr2Sink'), res: window.__res(), note: document.getElementById('fr2-arch-note').textContent, rr: rruDesignResult(G, components) }; });
-  ok('單面・疊板（整片塑膠罩）：藏起熱往哪一面、前腔、前蓋厚、掃描角、前蓋鰭片；出現前蓋材質；後殼鰭片照樣在',
-     !O1.fr2_rf_sink && !O1.fr2_cav_f && !O1.fr2_fc_t && !O1.fr2_scan_az && !O1.fr2_front_gap && !O1['fr2-ar-front'] && O1.fr2_front_mat && O1.fr2_rear_gap && O1.fr2_rad_gap, O1);
+  ok('單面・疊板（整片塑膠罩）：藏起熱往哪一面、前蓋厚、掃描角、前蓋鰭片、離天線（推導值）；前腔（罩的腔）照樣要填；出現前蓋材質；後殼鰭片照樣在',
+     !O1.fr2_rf_sink && O1.fr2_cav_f && !O1.fr2_fc_t && !O1.fr2_scan_az && !O1.fr2_front_gap && !O1['fr2-ar-front'] && O1.fr2_front_mat && O1.fr2_rear_gap && !O1.fr2_rad_gap, O1);
   ok('單面：熱全部往後殼（含原本改走前蓋的元件）、前蓋不長鰭片；元件表沒有「走哪一面」', !R1.blocked && R1.sinks.join() === 'rear' && R1.fQ === 0 && R1.fFH === 0 && near(R1.rQ, R1.all) && !R1.col && /單面散熱：前蓋不散熱/.test(R1.res), R1);
-  ok('整片塑膠罩：沒有金屬前蓋的重量、天線罩＝整個前面；整機高＝後鰭片＋基板＋後腔＋RF 板＋離天線＋罩厚', R1.plastic && R1.wFront === 0 && near(R1.wRad, R1.A * R1.rad, 1e-9) &&
-     near(R1.H, R1.hs.finR + R1.hs.base + R1.hs.cavR + R1.hs.rf + R1.hs.rad), R1);
+  ok('整片塑膠罩：沒有金屬前蓋的重量、天線罩＝整個前面；整機高＝後鰭片＋基板＋後腔＋罩的腔＋罩厚（殼體決定）', R1.plastic && R1.wFront === 0 && near(R1.wRad, R1.A * R1.rad, 1e-9) &&
+     near(R1.H, R1.hs.finR + R1.hs.base + R1.hs.cavR + R1.hs.cavF + R1.hs.fc) && R1.hs.fc === R1.hs.radTop, R1);
   ok('rru_result：arch single-stack、front_mat plastic、前蓋 heat_W 0', R1.rr.arch === 'single-stack' && R1.rr.front_mat === 'plastic' && R1.rr.front.heat_W === 0 && R1.rr.board_sink.rf === 'rear', R1.rr);
   await setv('fr2_front_mat', 'metal');
   const O2 = await vis(IDS);
