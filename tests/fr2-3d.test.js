@@ -922,6 +922,50 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   ok('疊層剖面面板：殼體內部（後腔＋前腔）、每段離基座多高、離基座高度那一段、基座內面＝基準 0', /殼體內部：後腔 15/.test(U4) && /離基座 0～1\.6/.test(U4) && /PCB離下蓋內壁高/.test(U4) && /基準 0/.test(U4), U4);
   await page.evaluate(async () => { const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, ''); await cloudLoadOne('F2'); });
 
+  console.log('\n[V] 選取後按住直接拖曳（不必開「移動」）；按在沒選取的元件上照樣旋轉；側視也跟著游標（使用者要求 2026-12）');
+  await page.evaluate(() => { switchTab(3); });
+  await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().key === 'F2', null, { timeout: 90000 });
+  const vTop = async std => { await page.evaluate(s => { const D = RRU3DFR2.dbg; D.setEdit(false); const b = document.querySelector('.f3d [data-solo="dg"]'); if (b.getAttribute('aria-pressed') !== 'true') b.click();
+    document.querySelector('.f3d .vc-f[data-std="' + s + '"]').click(); D.settle(); }, std); await page.waitForTimeout(350); };
+  const fp = () => page.evaluate(() => { const D = RRU3DFR2.dbg, L = D.LAY(), o = L.inst.find(q => q.row.name === 'FPGA'), dd = L.inst.find(q => q.row.name === 'DDR' && q.i === 0);
+    return { k: 'c:' + o.key, x: o.x, z: o.z, pt: D.screenOfKey('c:' + o.key), dk: 'c:' + dd.key, dx: dd.x, dz: dd.z, dpt: D.screenOfKey('c:' + dd.key),
+      cam: D.camera.position.toArray(), sel: D.sel(), edit: D.state.edit, h: components.digital.find(c => c.Component === 'FPGA')['Height(mm)'],
+      pw: JSON.stringify((layout3dFr2 && layout3dFr2.posW || {})[components.digital.find(c => c.Component === 'FPGA')._cid] || null) }; });
+  const dragBy = async (pt, dx, dy) => { await page.mouse.move(pt.x, pt.y); await page.mouse.down(); await page.mouse.move(pt.x + dx, pt.y + dy, { steps: 10 }); await page.mouse.up(); await page.waitForTimeout(600); };
+  await page.evaluate(() => RRU3DFR2.dbg.select(null));
+  await vTop('top');
+  const V0 = await fp();
+  await dragBy(V0.pt, 60, 20);
+  const V1 = await fp();
+  ok('沒選取、沒開「移動」：按在元件上拖＝旋轉視角（元件不動、不會被選取）', !V1.edit && near(V1.x, V0.x) && near(V1.z, V0.z) && !V1.sel && V1.cam.some((c, i) => Math.abs(c - V0.cam[i]) > 1), { V0, V1 });
+  await vTop('top');
+  const V2a = await fp();
+  await page.mouse.click(V2a.pt.x, V2a.pt.y); await page.waitForTimeout(300);
+  const V2s = await fp();
+  ok('點一下＝選取（照舊）', V2s.sel === V2a.k, V2s.sel);
+  await page.mouse.move(V2a.pt.x + 1, V2a.pt.y); await page.waitForTimeout(250); await page.mouse.move(V2a.pt.x, V2a.pt.y); await page.waitForTimeout(300);
+  const cur = await page.evaluate(() => document.getElementById('f3d-cv').style.cursor);
+  ok('游標停在已選取的那一顆上＝抓取游標（grab）', cur === 'grab', cur);
+  await dragBy(V2a.pt, 40, 30);
+  await page.waitForFunction(() => RRU3DFR2.dbg.built(), null, { timeout: 90000 });
+  const V2 = await fp();
+  ok('已選取：按住拖曳＝移動（不必開「移動」），長度寫回元件相對高度／橫向寫進 posW、視角不動', !V2.edit && (Math.abs(V2.x - V2a.x) > 0.25 || Math.abs(V2.z - V2a.z) > 0.25) &&
+     (V2.h !== V2a.h || V2.pw !== V2a.pw) && V2.cam.every((c, i) => Math.abs(c - V2a.cam[i]) < 1e-6), { V2a, V2 });
+  await dragBy(V2.dpt, 50, -30);
+  const V3 = await fp();
+  ok('選取 FPGA 時按在別的元件（DDR）上拖＝旋轉：DDR 不動、FPGA 照樣選著', near(V3.dx, V2.dx) && near(V3.dz, V2.dz) && V3.sel === V2.k && V3.cam.some((c, i) => Math.abs(c - V2.cam[i]) > 1), { V2, V3 });
+  // 側視（看板子的邊）：射線跟板面幾乎平行 → 改用螢幕位移換算，元件跟著游標走
+  await vTop('front');
+  await page.evaluate(k => RRU3DFR2.dbg.select(k), V2.k); await page.waitForTimeout(200);
+  const V4a = await fp();
+  await dragBy(V4a.pt, -40, 0);
+  await page.waitForFunction(() => RRU3DFR2.dbg.built(), null, { timeout: 90000 });
+  await page.waitForTimeout(300);
+  const V4 = await fp();
+  const mv = V4.pt.x - V4a.pt.x;
+  ok('側視（前視圖）拖 −40 px：元件跟著游標往左（−30～−50 px）、沒有亂跳', isFinite(V4.x) && isFinite(V4.z) && mv < -30 && mv > -50 && Math.abs(V4.pt.y - V4a.pt.y) < 3, { V4a: V4a.pt, V4: V4.pt, mv, x: [V4a.x, V4.x], z: [V4a.z, V4.z] });
+  await page.evaluate(async () => { const D = RRU3DFR2.dbg; D.select(null); document.querySelector('.f3d [data-solo=""]').click(); await cloudLoadOne('F2'); });
+
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');
   await browser.close();

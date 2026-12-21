@@ -447,7 +447,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
   await page.evaluate(() => { window.__prompts = 0; window.prompt = () => { window.__prompts++; return null; }; window.__alerts = [];
     dbAdapter.isSharePointMode = () => false; cloudLocked = true; _applyCloudLockUI(); window.__w0 = window.__writes.length; });
   await page.click('#r3d-t-save');
-  await page.waitForSelector('#r3dUnlockModal.active', { timeout: 5000 });
+  await page.waitForFunction(() => document.getElementById('r3dUnlockModal').classList.contains('active'), null, { polling: 200, timeout: 60000 });   // 全螢幕時軟體繪圖一格畫面要好幾秒（rAF 輪詢會逾時）→ 改用計時輪詢、放寬時間
   const n3 = await page.evaluate(() => { const f = document.getElementById('r3dUnlockForm').getBoundingClientRect();
     return { top: document.getElementById('r3dUnlockForm').contains(document.elementFromPoint(f.left + f.width / 2, f.top + 30)), focus: document.activeElement.id,
       stillFs: !!document.fullscreenElement && document.querySelector('.r3d').classList.contains('r3d-fs') }; });
@@ -460,7 +460,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
   const n5 = await page.evaluate(() => ({ open: document.getElementById('r3dUnlockModal').classList.contains('active'), locked: cloudLocked, w: window.__writes.length - window.__w0, busy: document.getElementById('r3d-t-save').getAttribute('aria-busy') }));
   ok('取消 → 不解鎖、不寫入', !n5.open && n5.locked && n5.w === 0 && n5.busy === null, n5);
   await page.click('#r3d-t-save');
-  await page.waitForSelector('#r3dUnlockModal.active', { timeout: 5000 });
+  await page.waitForFunction(() => document.getElementById('r3dUnlockModal').classList.contains('active'), null, { polling: 200, timeout: 60000 });   // 全螢幕時軟體繪圖一格畫面要好幾秒（rAF 輪詢會逾時）→ 改用計時輪詢、放寬時間
   await page.fill('#r3dUnlockPwd', '0000'); await page.press('#r3dUnlockPwd', 'Enter');
   await page.waitForFunction(() => !document.getElementById('r3dToast').hidden, null, { timeout: 15000 });
   const n6 = await page.evaluate(() => ({ locked: cloudLocked, w: window.__writes.length - window.__w0, toast: document.getElementById('r3dToast').textContent, alerts: window.__alerts.length, prompts: window.__prompts,
@@ -1319,6 +1319,54 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       const gp = DEFAULT_CONFIG.global_params; ['Fin_t', 'Gap'].forEach(k => { const e = document.getElementById(k); e.value = gp[k]; e.dispatchEvent(new Event('change', { bubbles: true })); }); });
     await idle();
     await page.click('#r3d-tab-comp');
+  }
+
+  console.log('\n[V] 選取後按住直接拖曳（不必開「移動」）；按在沒選取的東西上照樣旋轉；側視也跟著游標（使用者要求 2026-12）');
+  {
+    const idle = () => page.waitForFunction(() => !RRU3D.dbg.busy(), null, { timeout: 30000 });
+    const K = 'c:Final PA#0';
+    const st = () => page.evaluate(k => { const D = RRU3D.dbg; D.settle(); const o = D.LAY().inst.find(q => 'c:' + q.key === k);
+      return { x: o.x, z: o.z, pt: D.screenOf(k), cam: D.camera.position.toArray(), sel: D.sel(), edit: D.state.edit, hgt: (components.rf.find(c => c.Component === o.row.name) || {})['Height(mm)'] }; }, K);
+    const view = async std => { await page.evaluate(() => { const D = RRU3D.dbg; D.setEdit(false); }); await page.click('#tab3 .vc-cross [data-std="' + std + '"]'); await idle(); await page.waitForTimeout(250); };
+    const dragBy = async (pt, dx, dy) => { await page.mouse.move(pt.x, pt.y); await page.mouse.down(); await page.mouse.move(pt.x + dx, pt.y + dy, { steps: 10 }); await page.mouse.up(); await idle(); await page.waitForTimeout(300); };
+    await page.click('#tab3 [data-state="asm"]'); await idle();
+    await page.click('#tab3 [data-solo="pcb"]'); await idle();
+    await page.evaluate(() => RRU3D.dbg.select(null));
+    await view('bottom');
+    const a0 = await st();
+    await dragBy(a0.pt, 50, 20);
+    const a1 = await st();
+    ok('沒選取、沒開「移動」：按在元件上拖＝旋轉視角（元件不動、不會被選取）', !a1.edit && Math.abs(a1.x - a0.x) < 1e-6 && Math.abs(a1.z - a0.z) < 1e-6 && !a1.sel && a1.cam.some((c, i) => Math.abs(c - a0.cam[i]) > 1), { a0, a1 });
+    await view('bottom');
+    const b0 = await st();
+    await page.mouse.click(b0.pt.x, b0.pt.y); await page.waitForTimeout(250);
+    const bs = await st();
+    ok('點一下＝選取（照舊）', bs.sel === K, bs.sel);
+    await page.mouse.move(b0.pt.x + 1, b0.pt.y); await page.waitForTimeout(250); await page.mouse.move(b0.pt.x, b0.pt.y); await page.waitForTimeout(300);
+    const cur = await page.evaluate(() => document.getElementById('r3d-cv').style.cursor);
+    ok('游標停在已選取的那一顆上＝抓取游標（grab）', cur === 'grab', cur);
+    await dragBy(b0.pt, -40, 0);
+    const b1 = await st();
+    const mv = Math.hypot(b1.pt.x - b0.pt.x, b1.pt.y - b0.pt.y);
+    ok('已選取：按住拖曳＝移動（不必開「移動」）、元件跟著游標、視角不動', !b1.edit && (Math.abs(b1.x - b0.x) > 0.25 || Math.abs(b1.z - b0.z) > 0.25) && mv > 25 && mv < 50 &&
+       b1.cam.every((c, i) => Math.abs(c - b0.cam[i]) < 1e-6), { b0, b1, mv });
+    let sideV = null, grabPt = null;                       // 側視：找一個看得到 Final PA 本體（沒被板邊／別的元件擋住）的側邊視圖與點
+    for (const v of ['left', 'right', 'front', 'back']) {
+      await view(v); const q = await st();
+      for (const dy of [0, -4, 4, -8, 8, -12, 12, -16, 16, -22, 22, -30, 30]) {
+        if (await page.evaluate(p => RRU3D.dbg.pick(p.x, p.y), { x: q.pt.x, y: q.pt.y + dy }) === K) { grabPt = { x: q.pt.x, y: q.pt.y + dy }; break; }
+      }
+      if (grabPt) { sideV = v; break; }
+    }
+    ok('找得到看得到 Final PA 的側邊視圖', !!sideV, sideV);
+    await page.evaluate(k => RRU3D.dbg.select(k), K); await page.waitForTimeout(200);   // 選取要在切視圖之後（view() 會關「移動」＝取消選取）
+    const c0 = await st();
+    await dragBy(grabPt || c0.pt, 40, 0);
+    const c1 = await st();
+    const mx = c1.pt.x - c0.pt.x;
+    ok('側視（' + sideV + '，看板子的邊）拖 +40 px：元件跟著游標往右（+25～+50 px）、沒有亂跳、視角不動', isFinite(c1.x) && isFinite(c1.z) && mx > 25 && mx < 50 && Math.abs(c1.pt.y - c0.pt.y) < 3 &&
+       c1.cam.every((c, i) => Math.abs(c - c0.cam[i]) < 1e-6), { c0: c0.pt, c1: c1.pt, mx, x: [c0.x, c1.x], z: [c0.z, c1.z] });
+    await page.evaluate(() => RRU3D.dbg.select(null)); await page.click('#tab3 [data-solo=""]'); await idle();
   }
 
   ok('沒有 JS 錯誤', errors.length === 0, errors);

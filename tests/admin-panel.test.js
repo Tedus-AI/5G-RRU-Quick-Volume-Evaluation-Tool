@@ -248,10 +248,11 @@ const SEED = {
   }
   ok('五種寬度都沒有按鈕被裁掉、「🛡 管理」看得到', hdr.every(x => !x.clipped.length && x.admVisible), hdr);
   ok('名稱區至少留 180px', hdr.every(x => x.nameW >= 180), hdr.map(x => [x.w, x.nameW]));
-  ok('寬的螢幕（1920）用完整標籤＋顯示 email；越窄收得越多', hdr[4].lv === 0 && hdr[4].email &&
+  ok('寬的螢幕（1920）用完整標籤；越窄收得越多', hdr[4].lv === 0 &&
      hdr.every((x, i) => i === 0 || x.lv <= hdr[i - 1].lv), hdr.map(x => [x.w, x.lv]));
+  ok('頂排一律不顯示 email（使用者要求 2026-12）', hdr.every(x => !x.email), hdr.map(x => [x.w, x.email]));
   ok('只剩圖示的按鈕都有 aria-label', hdr.every(x => !x.noLabel.length), hdr.map(x => x.noLabel));
-  ok('email 收起來時寫在 SharePoint 文字的 tooltip', hdr.filter(x => !x.email).every(x => /me@x\.com/.test(x.tip)), hdr.map(x => x.tip));
+  ok('email 寫在 SharePoint 文字的 tooltip', hdr.every(x => /me@x\.com/.test(x.tip)), hdr.map(x => x.tip));
   await page.setViewportSize({ width: 1440, height: 900 });
 
   ok('沒有頁面錯誤', errors.length === 0, errors.slice(0, 3));
