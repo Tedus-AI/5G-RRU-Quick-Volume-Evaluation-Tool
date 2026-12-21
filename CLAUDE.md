@@ -323,7 +323,7 @@ I/O 處、上方手把、對鎖／掛耳結構會吃掉一段鰭片 → 面積�
 規劃、使用者的決定與計算模型見 **`docs/FR2-PLAN.md`**（PR 1＝分路＋參數＋計算＋結果卡；PR 2＝FR2 3D `viewer3dFr2.js`／`layout3d_fr2`；PR 3＝FR2 3D 整套照 FR1＋排列看得懂；
 PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」，見下方「熱往哪一面」；PR 5＝排列通吃（座標、疊板／平對接、PWR 分板／合板、連接器）＋兩面各自的鰭片＋流阻比最佳化，見下方「排列通吃＋兩面鰭片」）。
 
-- **分路的單一判斷 `isFr2()`**（`projBandRaw === 'FR2'`；`setProjBand(raw)` 是唯一的入口：切 `body.band-fr2`、頭頂標籤 `#bandChip`、元件設定頁 `#band-banner`）。
+- **分路的單一判斷 `isFr2()`**（`projBandRaw === 'FR2'`；`setProjBand(raw)` 是唯一的入口：切 `body.band-fr2`、頭頂標籤 `#bandChip`（只寫「FR2」，使用者要求 2026-12；整機架構寫在 tooltip，`renderBandBanner` 換架構時跟著換）、元件設定頁 `#band-banner`）。
   - 讀：`cloudLoadOne`、`handleFileLoad`（**要在 `loadGlobalsForProject` 之前**：出廠預設提示依頻段過濾）；內建範例＝FR1。
   - 切回分頁（`checkProjectFreshness`）：AI-Thermal 改了頻段 → 沒有未存修改就重新載入；有就當場切換（`setProjBand`＋`recalc`）、修改保留、跳提示。
   - 不認得的值（`'FR3'`）→ 照 FR1，琥珀色標籤與橫幅寫出來（不靜默改掉）。
@@ -538,6 +538,9 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - **熱分佈**：後殼／前蓋各自均溫（`THB`）＋元件相對高度 × Slope（`rootT(k, x)`，跟 `rowTemps` 同一條）、鰭片＝1D 鰭片方程式、元件＝Tc（散熱面）→ ≈Tj、TIM＝工具的熱阻鏈。
   **三片板子＝估計**（`thermField`：同一個網格三層，各自平面 k·t、整片對自己那一面散熱器一個等效熱導、RF↔Digital 在板對板那一段連在一起；固定溫度＝發熱元件底下的 Tc 或 (Tc＋Tj)/2），
   只用來上色、不改任何計算結果；參數 `TFP` 在檔案開頭，說明（圖例 i、假設 ⑥）直接讀它。剖面：九組切面（殼體兩組、天線罩、三片板子、三組元件）。
+- **拖曳不必開「移動」**（使用者要求 2026-12，FR1、FR2 兩支 viewer 同一套）：點一下選取 → 按住那一顆拖＝移動（游標停在上面是 grab）；按在別的地方照舊旋轉、右鍵／Shift＋左鍵平移；
+  開「移動」＝按住任何元件都能拖（照舊）。拖曳平面跟視線幾乎平行（側視、前視圖看板子的邊，`|n·視線| < DRAG_EDGE_COS` 0.25）→ 射線交點會亂跳，
+  改用螢幕位移 ÷ 平面上兩個軸在螢幕上的長度換算（`dragAim`／`dragLocal`；螢幕上太短的那個軸不動）。契約測試：`tests/fr2-3d.test.js` [V]、`tests/viewer3d.test.js` [V]。
 - **調整**（`hooks.onEdit` → `r3fOnEdit`）：`{bf}`＝BF IC 排法 → `layout3d_fr2.bf`；`{posW, turn, posL}`＝側欄 ◀▶／數字、拖曳、R → `layout3d_fr2.posW／turn／posL`；
   `{hgt:{<_cid>:mm}}`＝側欄的高度格、拖曳的長度 → 寫回元件設定的 `Height(mm)`（BF IC 沒按 ✂ 的不收）。然後 `recalc()`；按「💾 儲存專案」才寫進資料庫。
   BF IC 跟著天線陣列排、不能拖（「BF IC」分頁改排法）。
@@ -767,7 +770,8 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 **登入後右側按鈕群放不下 → `hdrFit()` 逐級收合**（`hdr-c1`／`hdr-c2` 掛在 `.header` 上）：登入後右側是
 「工具說明、SharePoint｜姓名、離線、登出、email、備份、還原、管理」約 930px，17 吋筆電＋參數控制台展開時遠超過頂排寬度，
 而 `.header` 是 overflow 裁切 → 原本**最右邊的備份／還原整個看不到**（`tests/header-toolbar.test.js` 只量沒登入的狀態，量不到）。
-- 先試完整標籤；名稱區 < `HDR_NAME_MIN`（180px）或右側超出 header → `hdr-c1`：藏 email（改放在 `#db-banner-text` 的 `title`）、
+- **email 一律不顯示**（使用者要求 2026-12：`#sp-user-info` 永遠藏著；email 寫在 `#db-banner-text` 的 `title`）。
+- 先試完整標籤；名稱區 < `HDR_NAME_MIN`（180px）或右側超出 header → `hdr-c1`：
   按鈕換短標籤（每顆按鈕裡 `.hb-f` 完整／`.hb-s` 短標籤兩個 span）；還放不下 → `hdr-c2`：按鈕只留圖示、姓名截斷（160px）。
   每顆按鈕都有 `aria-label`／`title` 寫全名（只剩圖示時讀得到）。名稱區 `overflow:hidden`（再窄也不會把「專案名稱」字樣蓋到按鈕底下）。
 - 觸發：`ResizeObserver` 看頂排、右側按鈕群、版本徽章（換寬度、收合參數控制台、登入／登出、切離線、CI 戳版本號），
@@ -1294,6 +1298,8 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
     參數化外形（計算只用面積），跟著轉的話 55 mm 會橫在 8T8R 每一路約 48 mm 的寬度上、擠到隔壁通道。所以 PA 轉了以後元件佔的板面（`fpL×fpW`）
     跟轉之前一樣，TDD 專案的排法不會亂掉。`buildBody` 在元件群組轉 90° 時把底板的長寬對調（群組座標）。
   - FDD 上下排因此變寬鬆（PA 沿長度只剩 9.78 mm）：備份的「FDD B8B20B28 4T4R 480W」腔體留邊比例由 0.15 變 0.9。
+- **拖曳不必開「移動」**（使用者要求 2026-12）：點一下選取元件／I/O／天線座 → 按住那一個拖＝移動；按在別的地方照舊旋轉／平移；側視時改用螢幕位移換算
+  （`dragAim`／`dragLocal`，FR2 那支同一套，見「FR2 3D 模擬視圖」）。契約測試：`tests/viewer3d.test.js` [V]。
 - **元件相對高度在 3D 改＝寫回元件設定的 `Height(mm)` 並 `recalc()`**（`r3dOnEdit` 處理檢視器暫存的 `E.hgt` 後清空；
   layout3d 不存高度）。按住／拖曳的過程只估這一顆的溫度，放開才重算；工具在 `saveEdit()` 裡已經重算並更新畫面時，
   檢視器接下來那次重建會跳過（`SKIP_REBUILD`）。高度量到**元件中心**（跟元件設定同一個意思）。

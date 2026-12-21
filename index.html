@@ -131,7 +131,7 @@ body.sidebar-resizing{user-select:none;cursor:col-resize;}
 .header .hdr-right button{white-space:nowrap;}
 /* 登入後右側按鈕群很長（SharePoint｜姓名、email、離線、登出、備份、還原、管理），17 吋筆電＋參數控制台展開時放不下
    → hdrFit() 依實際寬度逐級收合（名稱區至少留 HDR_NAME_MIN、右側不可超出 header）：
-   hdr-c1＝藏 email（改放 SharePoint 文字的 tooltip）＋按鈕改短標籤；hdr-c2＝按鈕只留圖示（title／aria-label 寫全名）＋姓名截斷。
+   hdr-c1＝按鈕改短標籤（email 一律不顯示，寫在 SharePoint 文字的 tooltip）；hdr-c2＝按鈕只留圖示（title／aria-label 寫全名）＋姓名截斷。
    原本放不下時 header 的 overflow 把最右邊的按鈕整個裁掉（備份／還原看不到）。 */
 .header .hb-s{display:none;}
 .header.hdr-c1 .hb-f{display:none;}
@@ -1027,7 +1027,7 @@ body.band-fr2 .fr1-only{display:none!important;}
 .header .band-chip{display:inline-flex;align-items:center;margin-left:10px;padding:2px 10px;border-radius:999px;font-size:.74rem;font-weight:800;letter-spacing:.03em;white-space:nowrap;flex-shrink:0;background:#0079c8;color:#fff;cursor:help;}
 .header .band-chip[hidden]{display:none;}
 .header .hdr-name-slot .proj-name{min-width:0;flex:0 1 auto;}   /* 旁邊有頻段標籤時名稱要能縮（省略號），標籤不縮 */
-.header.hdr-c1 .band-chip .bc-f,.header.hdr-c2 .band-chip .bc-f{display:none;}   /* 頂排放不下（hdrFit 收合）→ 標籤只留「FR2」 */
+.header.hdr-c1 .band-chip .bc-f,.header.hdr-c2 .band-chip .bc-f{display:none;}   /* 頂排放不下（hdrFit 收合）→ 不認得的頻段只留名稱（FR2 本來就只寫「FR2」） */
 .header .band-chip.is-unknown{background:#fef3c7;color:#78350f;border:1px solid #f3d88f;}
 .band-banner{margin:0 0 12px;padding:9px 14px;border:1px solid #bfdbfe;background:#eff6ff;color:#1e3a5f;border-radius:10px;font-size:.84rem;line-height:1.6;}
 .band-banner.is-unknown{border-color:#f3d88f;background:#fffbeb;color:#78350f;}
@@ -1802,7 +1802,7 @@ function _updateSpHeaderSignedIn(){
   const userInfo=document.getElementById('sp-user-info');
   if(btnLogin)btnLogin.style.display='none';
   if(btnLogout)btnLogout.style.display='';
-  if(userInfo){userInfo.style.display='';userInfo.textContent=acct.email;}
+  if(userInfo){userInfo.style.display='none';userInfo.textContent='';}   // 頂排不顯示 email（使用者要求 2026-12）；滑過 SharePoint 文字的 tooltip 看得到
   recordLoginHistory();   // 記錄登入（節流），給系統管理員查近期誰登入
 }
 
@@ -3673,15 +3673,16 @@ function setProjBand(raw){
     const unk=bandUnknown();
     chip.hidden=!(isFr2()||unk);
     chip.classList.toggle('is-unknown',unk);
-    chip.innerHTML=unk?'頻段「'+_vEsc(String(projBandRaw))+'」<span class="bc-f">？照 FR1</span>':'FR2<span class="bc-f">&nbsp;'+(Fr2Calc.stackOf(G)==='flat'?'平對接':'疊板')+'・'+(fr2Single(G)?'單面':'雙面')+'散熱</span>';
-    chip.title=unk?'AI-Thermal 的專案頻段是「'+String(projBandRaw)+'」（不認得的值）→ 本工具照 FR1 計算；請到 AI-Thermal 的 EE/RF/PWR 頁條件表確認頻段'
-                  :'專案頻段＝FR2（AI-Thermal 的 EE/RF/PWR 頁條件表選的）→ 參數控制台與計算是 FR2 專用：RF 板與 Digital 板上下疊板、前蓋（上蓋）＋後殼（下方 heatsink）雙面散熱、天線前方是塑膠天線罩。要改頻段請到 AI-Thermal。';
+    chip.innerHTML=unk?'頻段「'+_vEsc(String(projBandRaw))+'」<span class="bc-f">？照 FR1</span>':'FR2';   // 只寫 FR2（使用者要求 2026-12）；架構寫在 tooltip
+    chip.title=unk?'AI-Thermal 的專案頻段是「'+String(projBandRaw)+'」（不認得的值）→ 本工具照 FR1 計算；請到 AI-Thermal 的 EE/RF/PWR 頁條件表確認頻段':'';   // FR2 的 tooltip 在 renderBandBanner 寫
   }
   renderBandBanner();
   if(typeof fr2MoveTBase==='function')fr2MoveTBase();
   if(typeof fr2MoveMargins==='function')fr2MoveMargins();
 }
 function renderBandBanner(){
+  const chip=document.getElementById('bandChip');   // 頂排標籤的 tooltip 寫目前的整機架構（換架構時跟著換）
+  if(chip&&isFr2())chip.title='專案頻段＝FR2（AI-Thermal 的 EE/RF/PWR 頁條件表選的）→ 參數控制台與計算是 FR2 專用。目前整機架構：'+fr2ArchShort(G).replace(/^FR2\s*/,'')+'（參數控制台「FR2 疊板・天線」最上面的「整機架構」改）。要改頻段請到 AI-Thermal。';
   const el=document.getElementById('band-banner');if(!el)return;
   if(bandUnknown()){el.innerHTML='<div class="band-banner is-unknown">⚠ 專案頻段是「<b>'+_vEsc(String(projBandRaw))+'</b>」（不認得的值）→ 本工具照 <b>FR1</b> 計算。請到 AI-Thermal 的 EE/RF/PWR 頁條件表確認頻段（FR1／FR2）。</div>';return;}
   if(!isFr2()){el.innerHTML='';return;}

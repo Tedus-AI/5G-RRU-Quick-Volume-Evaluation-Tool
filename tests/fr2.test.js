@@ -116,7 +116,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const B = await page.evaluate(() => {
     const vis = id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none' && el.getClientRects().length > 0; };
     return { cls: document.body.classList.contains('band-fr2'), band: projBandRaw, chip: document.getElementById('bandChip'),
-      chipTxt: document.getElementById('bandChip').textContent, chipHidden: document.getElementById('bandChip').hidden,
+      chipTxt: document.getElementById('bandChip').textContent, chipTip: document.getElementById('bandChip').title, chipHidden: document.getElementById('bandChip').hidden,
       sec: vis('fr2-section'), lpcb: vis('L_pcb'), wpcb: vis('W_pcb'), hsh: vis('H_shield'), hfi: vis('H_filter'), fd: vis('filter_density'), sd: vis('shielding_density'),
       hd: vis('h-display'), ar: vis('ar-display'), dd: vis('dim-derive'), tb: vis('t_base'), al: vis('al_density'), gap: vis('Gap'), tpcb: vis('t_PCB'),
       rgap: vis('fr2_rear_gap'), fgap: vis('fr2_front_gap'), rtech: vis('fr2_rear_tech'), ftech: vis('fr2_front_tech'), tech1: vis('fin_tech_selector_v2'),
@@ -133,7 +133,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
       tabs: [...document.querySelectorAll('#fr2-section .sb-tabs')].map(t => t.dataset.tabs + ':' + [...t.querySelectorAll('[role=tab]')].map(b => b.textContent.trim() + (b.getAttribute('aria-selected') === 'true' ? '*' : '')).join('/')),
       mgIn: !!document.getElementById('Top').closest('#fr2-margin-slot'), plan: !!document.getElementById('fr2-plan').querySelector('svg') };
   });
-  ok('band-fr2、頻段標籤「FR2 疊板・雙面散熱」', B.cls && B.band === 'FR2' && !B.chipHidden && /FR2/.test(B.chipTxt), B);
+  ok('band-fr2、頻段標籤只寫「FR2」（架構寫在 tooltip）', B.cls && B.band === 'FR2' && !B.chipHidden && B.chipTxt.trim() === 'FR2' && /疊板・雙面散熱/.test(B.chipTip), B);
   ok('FR2 參數區出現；PCB 長寬、屏蔽罩、濾波器、Filter／Shielding 密度、h／流阻比／整機長寬卡藏起來',
      B.sec && !B.lpcb && !B.wpcb && !B.hsh && !B.hfi && !B.fd && !B.sd && !B.hd && !B.ar && !B.dd, B);
   ok('兩個頻段共用的參數照樣在（基板厚、鋁密度）；PCB 板厚（t_PCB）FR2 拿掉（一律用 AI-Thermal 的板厚）', B.tb && B.al && !B.tpcb, B);

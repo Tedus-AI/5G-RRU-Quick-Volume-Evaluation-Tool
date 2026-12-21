@@ -574,7 +574,7 @@ const F3D_HTML = `
       </div>
       <section class="card" id="f3d-pn-comp" role="tabpanel" aria-labelledby="f3d-tab-comp">
         <h2>元件位置 <span class="cnt2" id="f3d-comp-cnt"></span><button type="button" class="hlp" data-hfor="f3d-comp-help" aria-label="說明：元件位置" aria-expanded="false">i</button></h2>
-        <div class="hlpc" id="f3d-comp-help"><b>元件相對高度</b>＝元件設定的同一格（FR2：距三片板子最下緣、I/O 端）：在這裡改會寫回去、重算溫度（整列共用）。<b>橫向</b>＝元件中心距那一片板子的左緣（從天線面看、I/O 端朝下），只影響 3D：◀ ▶ 移動（Shift＝10 mm），也可以直接打數字，清空＝回到自動。<b>⟳</b>＝水平轉 90°。開「移動」可以直接在 3D 上拖。<b>👁</b>＝只在 3D 隱藏（不影響計算、不存檔）。<b>BF IC</b> 跟著天線陣列排（「BF IC」分頁），不能拖。<br>元件朝哪一面：RF 元件在 RF 板<b>背面</b>（朝後殼）、Digital／PWR 元件在板子<b>正面</b>（朝前蓋）；導熱方式是 Thermal Via／Copper Coin 的放在另一面、熱穿過板子再經凸台到殼體。</div>
+        <div class="hlpc" id="f3d-comp-help"><b>元件相對高度</b>＝元件設定的同一格（FR2：距三片板子最下緣、I/O 端）：在這裡改會寫回去、重算溫度（整列共用）。<b>橫向</b>＝元件中心距那一片板子的左緣（從天線面看、I/O 端朝下），只影響 3D：◀ ▶ 移動（Shift＝10 mm），也可以直接打數字，清空＝回到自動。<b>⟳</b>＝水平轉 90°。在 3D 上點一下選取、再按住它拖曳移動（開「移動」則不必先選取，按住任何元件就能拖）。<b>👁</b>＝只在 3D 隱藏（不影響計算、不存檔）。<b>BF IC</b> 跟著天線陣列排（「BF IC」分頁），不能拖。<br>元件朝哪一面：RF 元件在 RF 板<b>背面</b>（朝後殼）、Digital／PWR 元件在板子<b>正面</b>（朝前蓋）；導熱方式是 Thermal Via／Copper Coin 的放在另一面、熱穿過板子再經凸台到殼體。</div>
         <div class="ctab" id="f3d-ctab"></div>
         <p class="note warn" id="f3d-comp-warn" hidden></p>
         <p class="note est" id="f3d-comp-est" hidden></p>
@@ -2801,7 +2801,7 @@ function refreshComp() {
       const h1 = row.querySelector('.c-h1'); if (h1 && document.activeElement !== h1) { h1.value = o.ownL ? f1(o.h3) : ''; h1.placeholder = isFinite(o.row.hgt) ? f1(o.row.hgt) : ''; h1.classList.toggle('chg', !!o.ownL); } }
   });
   const w = [], ov = [...new Set(LAY.overlaps.map(o => o.row.name))], tl = [...new Set(LAY.tall.filter(o => !o.deep).map(o => o.row.name))], dp = [...new Set(LAY.tall.filter(o => o.deep).map(o => o.row.name))], cl = [...new Set(LAY.clamped.map(o => o.row.name))];
-  if (ov.length) w.push('⚠ 跟別的元件重疊（自動排不開）：' + ov.join('、') + ' → 開「移動」拖開，或改元件相對高度');
+  if (ov.length) w.push('⚠ 跟別的元件重疊（自動排不開）：' + ov.join('、') + ' → 在 3D 上點選後拖開，或改元件相對高度');
   if (tl.length) w.push('⚠ 元件（含 TIM）頂到前蓋、凸台長不出來：' + tl.join('、') + ' → 前腔不夠深，或把「PCB離下蓋內壁高」調低');
   if (dp.length) w.push('⚠ 要在基座挖的凹槽太深（基座剩不到 ' + T_MIN + ' mm）：' + dp.join('、') + ' →「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + LAY.baseNeed) + ' mm');
   const cr = [...new Set(LAY.cross.map(o => o.row.name + '（穿過 ' + o.cross.map(k => LAYER_SHORT[k]).join('、') + '）'))], sc = [...new Set(LAY.scan.map(o => o.row.name))];
@@ -3325,7 +3325,7 @@ function selbarPaint() {
   const on = !!SELK; $('selbar').hidden = !on; $('hint').hidden = on;
   if (!on) { hidebarPlace(); return; }
   const o = LAY.inst.find(q => 'c:' + q.key === SELK);
-  const h = o ? '已選取 <b>' + esc(o.row.name) + (o.row.qty > 1 ? ' #' + (o.i + 1) : '') + '</b>' + (o.bf ? ' · BF IC 跟著天線陣列排（「BF IC」分頁）' : ' · ←→ 橫向 · ↑↓ ' + (multiOf(o) ? '3D 位置（這一顆）' : '相對高度') + ' · R 轉 90°') : '';
+  const h = o ? '已選取 <b>' + esc(o.row.name) + (o.row.qty > 1 ? ' #' + (o.i + 1) : '') + '</b>' + (o.bf ? ' · BF IC 跟著天線陣列排（「BF IC」分頁）' : ' · 按住拖曳移動 · ←→ 橫向 · ↑↓ ' + (multiOf(o) ? '3D 位置（這一顆）' : '相對高度') + ' · R 轉 90°') : '';
   $('selbar-t').innerHTML = h + ' · H 隱藏';
   const hb = $('selbar-hide'), hid = HIDEI.has(SELK); hb.textContent = hid ? '顯示' : '隱藏';
   hb.title = hid ? '這一個已在 3D 隱藏：按一下顯示回來（H）' : '在 3D 隱藏選取的這一個（H）；元件分頁的 👁 或左下「全部顯示」可以再顯示';
@@ -3339,6 +3339,29 @@ function rayLocal(e, grp) {
   ray.setFromCamera(ndc, acam());
   if (!ray.ray.intersectPlane(dragPlane, dragPt)) return null;
   return grp.worldToLocal(dragPt.clone());
+}
+/* 拖曳平面幾乎跟視線平行（側視、正視圖看板子的邊）→ 射線跟平面的交點會亂跳：改用「螢幕上的位移 ÷ 平面上兩個軸在螢幕上的長度」換算。
+   axes＝平面上的兩個局部軸（單位向量），origin＝局部座標的參考點；回傳 { edge, scr }，edge＝改用螢幕換算 */
+const DRAG_EDGE_COS = 0.25;
+function dragAim(e, grp, nLocal, origin, axes) {
+  grp.updateMatrixWorld(true);
+  const q = grp.getWorldQuaternion(new THREE.Quaternion()), n = nLocal.clone().applyQuaternion(q).normalize();
+  dragPlane.setFromNormalAndCoplanarPoint(n, grp.localToWorld(origin.clone()));
+  const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+  ray.setFromCamera(ndc, acam());
+  if (Math.abs(n.dot(ray.ray.direction)) >= DRAG_EDGE_COS) return { edge: false, axes, origin };
+  const px = v => { const w = grp.localToWorld(v.clone()).project(acam()); return [(w.x + 1) / 2 * r.width, (1 - w.y) / 2 * r.height]; };
+  const p0 = px(origin), scr = axes.map(a => { const p1 = px(origin.clone().addScaledVector(a, 10)); return [(p1[0] - p0[0]) / 10, (p1[1] - p0[1]) / 10]; });
+  return { edge: true, axes, origin, scr };
+}
+/* 拖曳中的局部座標：平面看得到 → 射線交點；幾乎平行 → 由起點的螢幕位移換算（螢幕上太短的那個軸不動） */
+function dragLocal(e, d, grp) {
+  if (!d.aim.edge) return rayLocal(e, grp);
+  const mx = e.clientX - d.x0, my = e.clientY - d.y0, sc = d.aim.scr, L = sc.map(s => Math.hypot(s[0], s[1])), Lm = Math.max(L[0], L[1]);
+  const out = d.aim.origin.clone();
+  if (!(Lm > 1e-4)) return out;
+  sc.forEach((s, i) => { if (L[i] < 0.35 * Lm) return; out.addScaledVector(d.aim.axes[i], (mx * s[0] + my * s[1]) / (L[i] * L[i])); });
+  return out;
 }
 /* 真的看得到：自己和每一層父層都是 visible（Raycaster 不管父層，單看部件時被藏起來的部件還是會被射中） */
 function shown(o) { for (let x = o; x && x !== rru; x = x.parent) if (!x.visible) return false; return true; }
@@ -3376,25 +3399,28 @@ function moveTip(e, o, nx, nz) {
   if (e) { tip.style.left = Math.min(e.clientX - sr.left + 16, sr.width - 280) + 'px'; tip.style.top = Math.max(8, e.clientY - sr.top + 14) + 'px'; }
 }
 function liveMove(o, nx, nz) { const g = findSel('c:' + o.key); if (g) g.position.set(nx, 0, nz); selBoxSync(); }
+/* 按住拖曳：「移動」模式＝按在任何元件上；沒開「移動」＝只有按在已選取的那一顆上（使用者要求 2026-12：選了就能直接拖）。
+   按在其他地方照舊：左鍵旋轉、右鍵／Shift＋左鍵平移；沒移動超過 4 px 照樣是點選；放探針中不拖；BF IC 不能拖。 */
 stage.addEventListener('pointerdown', e => {
-  if (!state.edit || THV.placing || e.button !== 0 || e.target !== canvas) return;
+  if (THV.placing || e.button !== 0 || e.target !== canvas || (!state.edit && !SELK)) return;
   const k = pickEditable(e); if (!k) return;
+  if (!state.edit && k !== SELK) return;                 // 沒開「移動」：按在別的元件上＝旋轉（放開才選取）
   const o = instAt(k); if (!o) return;
-  select(k);
+  if (state.edit) select(k);
   if (o.bf) return;                                       // BF IC 跟著天線陣列排，不能拖
   controls.enabled = false;
   canvas.setPointerCapture(e.pointerId);
-  const part = PART_OF[o.part](); part.updateMatrixWorld(true);
-  const q = part.getWorldQuaternion(new THREE.Quaternion());
-  dragPlane.setFromNormalAndCoplanarPoint(V(0, 1, 0).applyQuaternion(q), part.localToWorld(V(0, o.y0, 0)));
-  drag = { o, part, x0: e.clientX, y0: e.clientY, grab: rayLocal(e, part), moved: false, pid: e.pointerId, cur: null };
+  const part = PART_OF[o.part]();
+  const aim = dragAim(e, part, V(0, 1, 0), V(o.x, o.y0, o.z), [V(1, 0, 0), V(0, 0, 1)]);
+  drag = { o, part, aim, x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId, cur: null };
+  drag.grab = aim.edge ? aim.origin.clone() : rayLocal(e, part);
   canvas.style.cursor = 'grabbing';
 }, { capture: true });
 canvas.addEventListener('pointermove', e => {
   if (!drag) return;
   if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
   drag.moved = true;
-  const p = rayLocal(e, drag.part); if (!p || !drag.grab) return;
+  const p = dragLocal(e, drag, drag.part); if (!p || !drag.grab) return;
   const o = drag.o; let dx = p.x - drag.grab.x, dz = p.z - drag.grab.z;
   if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dz)) dz = 0; else dx = 0; }
   const nx = clampX(o, Math.round((o.x + dx) * 2) / 2), nz = clampZ(o, Math.round((o.z + dz) * 2) / 2);
@@ -3451,7 +3477,8 @@ function hoverUpdate() {
   let html = null, editable = false;
   for (const h of hits) {
     let x = h.object; while (x && x !== rru && !(x.userData && (x.userData.inst || x.userData.selKey))) x = x.parent;
-    if (x && x !== rru && x.userData.inst) { html = tipHtml(x.userData.inst, h.object.userData.what || 'comp', h); editable = !!x.userData.selKey && !x.userData.inst.bf; break; }
+    if (x && x !== rru && x.userData.inst) { html = tipHtml(x.userData.inst, h.object.userData.what || 'comp', h); let g = x; while (g && g !== rru && !(g.userData && g.userData.selKey)) g = g.parent;   // 本體網格自己也有 inst（沒有 selKey）→ 往上找到元件群組
+      editable = g && g !== rru && !x.userData.inst.bf ? g.userData.selKey : false; break; }
     const u = h.object.userData;
     if (u.ped) { html = pedTipHtml(u.ped); break; }
     if (u.what === 'wallbf') { html = '<b>HSK 分隔牆</b> <span style="color:var(--ink3)">BF IC ' + bfWallWhere() + '（H／V 極化）</span>' + trow('厚', f1(bfWallTh(LAY.wallRect)) + ' mm') + trow('高', '後殼內面 → RF 板背面前 0.3 mm'); break; }
@@ -3462,7 +3489,7 @@ function hoverUpdate() {
     if (u.what === 'radome') { html = '<b>塑膠天線罩</b>' + trow('離天線面', f1(P.lay.radGap) + ' mm') + trow('厚', f1(P.lay.radT) + ' mm') + '<div style="color:var(--ink3);font-size:0.7rem">蓋住整個塑膠窗；不在熱阻鏈上（不散熱）</div>'; break; }
     if (u.kind !== 'tim') { html = tfTip(h) || partTip(h); if (html) break; }
   }
-  canvas.style.cursor = state.edit && editable ? 'grab' : '';
+  canvas.style.cursor = editable && (state.edit || editable === SELK) ? 'grab' : '';   // 沒開「移動」：游標停在已選取的那一顆上才可以拖
   const tip = $('tip');
   if (!html) { tip.hidden = true; return; }
   tip.innerHTML = html; tip.hidden = false;
@@ -3505,7 +3532,7 @@ function tipHtml(o, what, hit) {
   if (o.pk) h += '<div style="color:var(--ink3);font-size:0.7rem">基座凹槽 ' + f1(o.pk.depth) + ' mm（板子貼近基座' + (o.pk.tim ? '，TIM 貼凹槽底' : '，讓開本體') + '）</div>';
   if (o.cross.length) h += '<div class="warn">' + '凸台或本體要穿過 ' + o.cross.map(k => PART_NAME[k]).join('、') + '（往' + SINK_NAME[o.sink] + '的路上有別的板子）</div>';
   if (o.scan) h += '<div class="warn">凸台落在天線掃描範圍（前腔裡、含塑膠窗）：會擋到天線</div>';
-  if (o.overlap) h += '<div class="warn">跟別的元件重疊（開「移動」拖開）</div>';
+  if (o.overlap) h += '<div class="warn">跟別的元件重疊（點選後在 3D 上拖開）</div>';
   return h;
 }
 
@@ -3571,7 +3598,7 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 /* 工具列與側欄 */
-const HINTS = { view: '左鍵旋轉 · 右鍵或 Shift＋左鍵平移 · 滾輪縮放 · 右上方塊／十字鈕切正視（⟲⟳ 轉 90°）· 游標停在元件上看數據', edit: '移動模式：拖曳元件＝長度＋橫向（放開寫回元件設定；Shift 只動一個方向）· R 轉 90° · 方向鍵微調 · BF IC 跟著天線陣列排、不能拖 · 點空白處或 Esc 取消選取' };
+const HINTS = { view: '左鍵旋轉 · 右鍵或 Shift＋左鍵平移 · 滾輪縮放 · 右上方塊／十字鈕切正視（⟲⟳ 轉 90°）· 游標停在元件上看數據 · 點選元件後按住它可以拖曳移動', edit: '移動模式：拖曳元件＝長度＋橫向（放開寫回元件設定；Shift 只動一個方向）· R 轉 90° · 方向鍵微調 · BF IC 跟著天線陣列排、不能拖 · 點空白處或 Esc 取消選取' };
 ROOT.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => frame(b.dataset.view)));
 /* 自己轉／平移過 → 畫面已經不是那個預設視角：按鈕不再亮（再按一次就回正）；轉場還在跑就中斷，不跟使用者搶鏡頭 */
 controls.addEventListener('start', () => { camTween = null; });
