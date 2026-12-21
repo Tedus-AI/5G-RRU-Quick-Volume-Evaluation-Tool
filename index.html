@@ -1308,12 +1308,12 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
     <div class="sb-tabpane" role="tabpanel" data-pane="mg" id="fr2-margin-slot"><div class="fr2-xy-hint">Top／Bottom＝Y（上下）、Left／Right＝X（左右）</div></div>
     <label class="sb-sub" title="厚度方向：RF 板的天線面往前蓋（上）、背面往後殼（下）">疊構</label>
     <label title="fr2_b2b：板對板連接器配好之後的高度。疊板＝RF 板到 Digital／PWR 板的距離（RF 在上：RF 背面 → Digital 正面；Digital 在上：RF 天線面 → Digital 背面），連接器在兩片重疊的那一條 RF 板邊；平對接＝連接器在對齊的那一面往外凸多高（跨在兩片之間）。都在 RF 板的中線上">連接器高度 (mm)</label><input type="number" id="fr2_b2b" step="0.1" min="0" onchange="recalc()">
-    <label title="fr2_base_h：板子的基準點＝後殼基座內面（0）。最底下那片板子的背面離基座多高：0＝貼基座（背面的元件在基座挖凹槽讓開），其他板子照疊構跟著連動；跟殼體尺寸（後腔、前腔）無關">離基座高度 (mm)</label><input type="number" id="fr2_base_h" step="0.5" min="0" onchange="recalc()">
-    <label title="fr2_cav_r：後殼的腔（殼體尺寸）＝後殼基座內面 → 後殼開口（跟前蓋合起來的那一面）。板子照離基座高度擺在裡面，殼體放不下板子就擋計算">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" min="0" onchange="recalc()">
+    <label title="fr2_base_h：PCB 離下蓋（後殼）內壁多高＝板子的基準點是後殼基座內面（0）。最底下那片板子的背面離基座多高：0＝貼基座（背面的元件在基座挖凹槽讓開），其他板子照疊構跟著連動；跟殼體尺寸（後腔、前腔）無關。單位 mm">PCB離下蓋內壁高</label><input type="number" id="fr2_base_h" step="0.5" min="0" onchange="recalc()">
+    <label title="fr2_cav_r：後殼的腔（殼體尺寸）＝後殼基座內面 → 後殼開口（跟前蓋合起來的那一面）。板子照「PCB離下蓋內壁高」擺在裡面，殼體放不下板子就擋計算">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" min="0" onchange="recalc()">
     <label title="fr2_cav_f：前蓋的腔（殼體尺寸）＝前蓋開口 → 前蓋內面；整片塑膠罩＝天線罩開口 → 罩內面。天線面到前蓋內面是推導值（寫在下面）；熱往前蓋的元件經凸台＋TIM 貼前蓋">前腔深度 (mm)</label><input type="number" id="fr2_cav_f" step="0.5" min="0" onchange="recalc()">
-    <label class="fr2-fmetal-only" title="fr2_fc_t：前蓋（前鰭片的基板）厚度">前蓋厚度 (mm)</label><input type="number" id="fr2_fc_t" class="fr2-fmetal-only" step="0.5" onchange="recalc()">
-    <div class="fr2-base-read" id="fr2-base-read" aria-live="polite"></div>
+    <label class="fr2-fmetal-only" title="fr2_fc_t：前蓋基座（前鰭片的基板）厚度">前蓋基座厚 (mm)</label><input type="number" id="fr2_fc_t" class="fr2-fmetal-only" step="0.5" onchange="recalc()">
     <span id="fr2-tbase-slot" hidden></span>
+    <div class="fr2-base-read" id="fr2-base-read" aria-live="polite"></div>
     <div class="sb-tabs" role="tablist" aria-label="天線、天線罩" data-tabs="ant">
       <button type="button" role="tab" data-tab="ant" title="天線陣列（天線禁置區）與掃描角">天線</button><button type="button" role="tab" data-tab="rad" title="塑膠天線罩：離天線、罩厚、罩的延伸（機構）">天線罩</button>
     </div>
@@ -3991,7 +3991,7 @@ function renderFr2Base(lay){
   el.innerHTML='板子背面離基座：'+rows.map(r=>r[0]+' <b>'+f1(r[1])+'</b>').join('、')+
     '<br>天線面 <b>'+f1(up(0))+'</b> · 後殼開口 <b>'+f1(up(ys.rim))+'</b> · '+(plastic?'罩內面':'前蓋內面')+' <b>'+f1(up(ys.frontIn))+'</b>'+
     '<br>'+(plastic?'天線罩離天線':'天線面到前蓋內面')+' <b>'+f1(lay.cavF)+'</b>（推導）';
-  el.title='基準 0＝後殼基座內面。板子照「離基座高度」擺（最底下那片板子的背面離基座多高，其他板子照疊構跟著連動）；'+
+  el.title='基準 0＝後殼基座內面（下蓋內壁）。板子照「PCB離下蓋內壁高」擺（最底下那片板子的背面離下蓋內壁多高，其他板子照疊構跟著連動）；'+
     '殼體照「後腔」（基座 → 後殼開口）＋「前腔」（'+(plastic?'天線罩開口 → 罩內面':'前蓋開口 → 前蓋內面')+'）。'+
     (plastic?'天線罩離天線':'天線面到前蓋內面（前蓋外表面離天線多高 → 塑膠窗、窗旁鰭片斜切都用它）')+'是推導值。';
 }
@@ -4053,7 +4053,7 @@ function fr2MoveTBase(){
   const row=document.getElementById('t_base_row'),slot=document.getElementById(isFr2()?'fr2-tbase-slot':'t_base_home'),lab=document.getElementById('t_base_lab');
   if(!row||!slot)return;
   if(row.nextElementSibling!==slot)slot.parentNode.insertBefore(row,slot);
-  if(lab){lab.textContent=isFr2()?'後殼基板厚 (mm)':'散熱器基板厚 (mm)';lab.title=isFr2()?'t_base：後殼（下方 heatsink）的基板厚度；後殼鰭片從這一面往下長':'t_base：散熱器基板厚度';}
+  if(lab){lab.textContent=isFr2()?'後殼基座厚 (mm)':'散熱器基板厚 (mm)';lab.title=isFr2()?'t_base：後殼（下方 heatsink）的基座厚度；後殼鰭片從這一面往下長、內面＝下蓋內壁（板子的基準 0）':'t_base：散熱器基板厚度';}
 }
 
 /* 參數控制台「排列」底下的平面排列小圖＋讀值（使用者回報 2026-12：看不出怎麼擺；排列要通吃）：
@@ -5659,8 +5659,8 @@ function fr2CompData(R){
   // 殼體決定整機高（使用者定義 2026-12）：板子照離基座高度擺在殼體裡面，不佔高度
   const h=R.fr2.heights,pl=R.fr2.plastic,finTop=h.fc+h.finF>=h.radTop-1e-9;
   const height=[
-    {label:'後殼鰭片', v:h.finR, thermal:true},{label:'後殼基板', v:h.base},{label:'後腔（基座 → 後殼開口）', v:h.cavR},{label:pl?'天線罩的腔（開口 → 罩內面）':'前腔（前蓋開口 → 前蓋內面）', v:h.cavF}
-  ].concat(pl?[{label:'塑膠天線罩（罩厚）', v:h.fc}]:finTop?[{label:'前蓋', v:h.fc},{label:'前蓋鰭片', v:h.finF, thermal:true}]
+    {label:'後殼鰭片', v:h.finR, thermal:true},{label:'後殼基座', v:h.base},{label:'後腔（基座 → 後殼開口）', v:h.cavR},{label:pl?'天線罩的腔（開口 → 罩內面）':'前腔（前蓋開口 → 前蓋內面）', v:h.cavF}
+  ].concat(pl?[{label:'塑膠天線罩（罩厚）', v:h.fc}]:finTop?[{label:'前蓋基座', v:h.fc},{label:'前蓋鰭片', v:h.finF, thermal:true}]
                 :[{label:'塑膠天線罩（比前蓋鰭片高）', v:h.radTop}]).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
   const w=R.fr2.weights;
   const weight=[
@@ -5715,9 +5715,9 @@ function fr2ResultHtml(R,g,st){
     const x=R.fr2.heights,f1=v=>(+v).toFixed(1);
     h+='<div class="vr-chain"><div class="vr-chain-t">兩面散熱怎麼決定的<span>'+_vEsc(fr2RouteTxt(g,R.rows))+'，各自依自己的瓶頸設計；兩面不互相傳熱</span></div>'+
       '<div class="vr-fr2-sinks">'+fr2SinkStepsHtml(R.fr2.rear,R,g)+fr2SinkStepsHtml(R.fr2.front,R,g)+'</div>'+
-      '<div class="vr-fr2-h">整機高 H ＝ 後殼鰭片 '+f1(x.finR)+' ＋ 後殼基板 '+vrN(x.base)+' ＋ 後腔 '+vrN(x.cavR)+' ＋ '+(R.fr2.plastic?'天線罩的腔 ':'前腔 ')+vrN(x.cavF)+
-        (R.fr2.plastic?' ＋ 罩厚 '+vrN(x.fc):' ＋ max(前蓋 '+vrN(x.fc)+' ＋ 前蓋鰭片 '+f1(x.finF)+'，天線罩高出前蓋內面 '+f1(x.radTop)+')')+' ＝ <b>'+f1(R.RRU_Height)+' mm</b>　·　體積 ＝ L × W × H'+
-        '<br><span class="vr-fr2-hs">板子照離基座高度擺在殼體裡面（最底下那片離基座 '+f1(x.baseH)+'，'+(R.fr2.plastic?'天線罩離天線 ':'天線面到前蓋內面 ')+f1(x.antF)+'，推導）</span></div></div>';
+      '<div class="vr-fr2-h">整機高 H ＝ 後殼鰭片 '+f1(x.finR)+' ＋ 後殼基座 '+vrN(x.base)+' ＋ 後腔 '+vrN(x.cavR)+' ＋ '+(R.fr2.plastic?'天線罩的腔 ':'前腔 ')+vrN(x.cavF)+
+        (R.fr2.plastic?' ＋ 罩厚 '+vrN(x.fc):' ＋ max(前蓋基座 '+vrN(x.fc)+' ＋ 前蓋鰭片 '+f1(x.finF)+'，天線罩高出前蓋內面 '+f1(x.radTop)+')')+' ＝ <b>'+f1(R.RRU_Height)+' mm</b>　·　體積 ＝ L × W × H'+
+        '<br><span class="vr-fr2-hs">板子照「PCB離下蓋內壁高」擺在殼體裡面（最底下那片離下蓋內壁 '+f1(x.baseH)+'，'+(R.fr2.plastic?'天線罩離天線 ':'天線面到前蓋內面 ')+f1(x.antF)+'，推導）</span></div></div>';
   }
   return h+'</section>';
 }

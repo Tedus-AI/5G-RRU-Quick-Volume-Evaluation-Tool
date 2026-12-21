@@ -541,7 +541,7 @@ console.log('\n[U] 殼體與基準點：後腔＝基座→後殼開口、前腔�
   const L5 = F.layout(Q({ fr2_base_h: 5 }), T);
   ok('離基座 5：板子全部往上 5（RF 背面離基座 17）、殼體不動（開口、前蓋內面離基座照舊）→ 天線面到前蓋內面少 5', near(L5.rfUp, 17) && near(L5.ys.rim - L5.ys.rearIn, 15) && near(L5.ys.frontIn - L5.ys.rearIn, 29) && near(L5.cavF, 10), { ys: L5.ys, cavF: L5.cavF });
   ok('離基座 5：前蓋外表面離天線面近了 → 塑膠窗跟著變（掃描範圍從前蓋外表面那一層算）', near(L5.h0, L0.h0 - 5) && L5.A_win <= L0.A_win + 1e-6, { a: L5.A_win, b: L0.A_win });
-  ok('殼體放不下：離基座 16 → RF 天線面離基座 30 ＞ 後腔 15 ＋ 前腔 14 ＝ 29 → err（後腔那一格）', F.layout(Q({ fr2_base_h: 16 }), T).err.some(x => x.key === 'fr2_cav_r' && /RF 天線面離基座 30/.test(x.why) && /29/.test(x.why)));
+  ok('殼體放不下：離基座 16 → RF 天線面離基座 30 ＞ 後腔 15 ＋ 前腔 14 ＝ 29 → err（後腔那一格）', F.layout(Q({ fr2_base_h: 16 }), T).err.some(x => x.key === 'fr2_cav_r' && /RF 天線面離下蓋內壁 30/.test(x.why) && /29/.test(x.why)));
   ok('lowDepth：RF 在上＝連接器＋板厚（PWR 比較厚就用 PWR 的、合板不看 PWR）', near(F.lowDepth(Q(), T), 12) && near(F.lowDepth(Q(), { rf: 2, dg: 2, pw: 3 }), 13) && near(F.lowDepth(Q({ fr2_pw_mode: 'merged' }), { rf: 2, dg: 2, pw: 3 }), 12));
   ok('lowDepth：Digital 在上＝0（RF 最底下）、平對接背面對齊＝0、天線面對齊＝最厚那片比 RF 厚多少', near(F.lowDepth(Q({ fr2_arch: 'dual-stack-dg' }), T), 0) && near(F.lowDepth(Q({ fr2_arch: 'dual-flat', fr2_flat_face: 'rear' }), { rf: 2, dg: 2.4 }), 0) &&
      near(F.lowDepth(Q({ fr2_arch: 'dual-flat', fr2_flat_face: 'front' }), { rf: 2, dg: 2.4, pw: 1.6 }), 0.4));
