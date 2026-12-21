@@ -915,11 +915,11 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().stack.tBase === 3.5 && RRU3DFR2.dbg.P().stack.baseH === 0, null, { timeout: 90000 });
   await page.waitForTimeout(300);
   const U3 = await scanU();
-  ok('基座 3.5（只能挖 0.5）→ DDR 的凹槽太深：不挖、元件分頁提醒「離基座高度至少 … mm」', U3.dd.every(o => o.deep && o.tall) && /凹槽太深/.test(U3.warn) && /離基座高度至少/.test(U3.warn), { dd: U3.dd, w: U3.warn });
+  ok('基座 3.5（只能挖 0.5）→ DDR 的凹槽太深：不挖、元件分頁提醒「離基座高度至少 … mm」', U3.dd.every(o => o.deep && o.tall) && /凹槽太深/.test(U3.warn) && /PCB離下蓋內壁高」至少/.test(U3.warn), { dd: U3.dd, w: U3.warn });
   // 疊層剖面：逐段寫離基座多高
   const U4 = await page.evaluate(() => { document.getElementById('t_base').value = 7; recalc(); return new Promise(r => setTimeout(() => { const D = RRU3DFR2.dbg; document.querySelector('.f3d #f3d-t-sec').click();
     setTimeout(() => { const t = document.getElementById('f3d-stackup').textContent; document.querySelector('.f3d #f3d-t-sec').click(); r(t); }, 400); }, 1200)); });
-  ok('疊層剖面面板：殼體內部（後腔＋前腔）、每段離基座多高、離基座高度那一段、基座內面＝基準 0', /殼體內部：後腔 15/.test(U4) && /離基座 0～1\.6/.test(U4) && /離基座高度/.test(U4) && /基準 0/.test(U4), U4);
+  ok('疊層剖面面板：殼體內部（後腔＋前腔）、每段離基座多高、離基座高度那一段、基座內面＝基準 0', /殼體內部：後腔 15/.test(U4) && /離基座 0～1\.6/.test(U4) && /PCB離下蓋內壁高/.test(U4) && /基準 0/.test(U4), U4);
   await page.evaluate(async () => { const i = components.digital.findIndex(x => x.Component === 'DDR'); fr2SinkSet('digital', i, ''); await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);

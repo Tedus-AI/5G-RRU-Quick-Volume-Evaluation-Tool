@@ -353,13 +353,13 @@
     var ys = { rf: [-tRf, 0], dg: ysLow(tDg), pw: merged ? null : ysLow(tPw), rearIn: -(tRf + rfUp), rim: rimY, frontIn: cavF };
     out.ys = ys; out.cavR = cavR; out.cavFin = cavFin; out.cavF = cavF; out.baseH = hB; out.rfUp = rfUp; out.lowDepth = rfUp - hB; out.legacyStack = legacyStack; out.radGap = radGap;
     if (!(b2b >= 0)) err.push({ key: 'fr2_b2b', why: '須 ≥ 0' });
-    if (!(hB >= 0)) err.push({ key: 'fr2_base_h', why: legacyStack ? '舊的後腔深度 ' + round(cavR - tRf, 2) + ' mm 放不下最底下那片板子（要 ' + round(rfUp - hB, 2) + ' mm 以上）' : '須 ≥ 0（0＝最底下那片板子貼基座）' });
+    if (!(hB >= 0)) err.push({ key: 'fr2_base_h', why: legacyStack ? '舊的後腔深度 ' + round(cavR - tRf, 2) + ' mm 放不下最底下那片板子（要 ' + round(rfUp - hB, 2) + ' mm 以上）' : '須 ≥ 0（0＝最底下那片 PCB 貼下蓋內壁）' });
     if (!plasticFront && !(radGap >= 0)) err.push({ key: 'fr2_rad_gap', why: '須 ≥ 0' });
     // 殼體放不放得下板子：最上面的東西（RF 天線面、Digital 在上時的 Digital／PWR 板、天線面那一側的連接器）要低過前蓋內面（整片塑膠罩＝罩內面）
     if (cavR > 0 && cavFin >= 0 && hB >= 0) {
       var tops = [[0, 'RF 天線面']].concat(ys.dg ? [[ys.dg[1], 'Digital 板正面']] : [], ys.pw ? [[ys.pw[1], 'PWR 板正面']] : [], (!flat && upper === 'dg') || (flat && face === 'front') ? [[b2b, '連接器']] : []);
       var hi = tops.reduce(function (a, b) { return b[0] > a[0] ? b : a; });
-      if (!(cavF > hi[0] + 1e-6)) err.push({ key: 'fr2_cav_r', why: '殼體放不下板子：' + hi[1] + '離基座 ' + round(hi[0] - ys.rearIn, 2) + ' mm，後腔 ' + cavR + ' ＋ ' + (plasticFront ? '天線罩的腔 ' : '前腔 ') + cavFin + ' ＝ ' + round(cavR + cavFin, 2) + ' mm（要比它大；或把離基座高度調低）' });
+      if (!(cavF > hi[0] + 1e-6)) err.push({ key: 'fr2_cav_r', why: '殼體放不下板子：' + hi[1] + '離下蓋內壁 ' + round(hi[0] - ys.rearIn, 2) + ' mm，後腔 ' + cavR + ' ＋ ' + (plasticFront ? '天線罩的腔 ' : '前腔 ') + cavFin + ' ＝ ' + round(cavR + cavFin, 2) + ' mm（要比它大；或把「PCB離下蓋內壁高」調低）' });
     }
     var low = [['dg', 'Digital', tDg]].concat(merged ? [] : [['pw', 'PWR', tPw]]);
     if (!flat && upper === 'dg') {

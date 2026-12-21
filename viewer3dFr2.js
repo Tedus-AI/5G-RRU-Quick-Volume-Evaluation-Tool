@@ -1899,8 +1899,8 @@ function finDimPlace(st, T0) {
 /* 攤開時：直接在部件上標出「這個尺寸是哪個參数」 */
 function dimsPart(k) {
   const g = new THREE.Group(), st = P.stack, lay = P.lay, L = lay.L, W = lay.W;
-  if (k === 'rear') { tagAt(g, V(L * 0.5, LAY.yCavR + 1, LAY.wall + 14), '基準 0＝基座內面<em>後殼基板 t_base ' + st.tBase + ' · 板子離基座從這裡量</em>'); tagAt(g, V(L * 0.25, LAY.yRim, W - LAY.wall - 8), '後腔 ' + f1(st.cavR) + '<em>fr2_cav_r：基座 → 後殼開口 · 外框牆 ' + f1(LAY.wall) + '</em>'); }
-  else if (k === 'front') tagAt(g, V(L * 0.5, LAY.yFC, LAY.wall + 14), plasticFront() ? '塑膠天線罩 ' + f1(lay.radT) + '<em>單面散熱 · 罩的腔 ' + f1(st.cavFin) + ' · 離天線 ' + f1(lay.radGap) + '（推導）</em>' : '前蓋 ' + st.fcT + '<em>fr2_fc_t · 前腔 ' + f1(st.cavFin) + '（開口 → 前蓋內面）' + (isSingle() ? ' · 單面散熱：不散熱' : '') + '</em>');
+  if (k === 'rear') { tagAt(g, V(L * 0.5, LAY.yCavR + 1, LAY.wall + 14), '基準 0＝下蓋內壁<em>後殼基座 t_base ' + st.tBase + ' · PCB 離下蓋內壁從這裡量</em>'); tagAt(g, V(L * 0.25, LAY.yRim, W - LAY.wall - 8), '後腔 ' + f1(st.cavR) + '<em>fr2_cav_r：基座 → 後殼開口 · 外框牆 ' + f1(LAY.wall) + '</em>'); }
+  else if (k === 'front') tagAt(g, V(L * 0.5, LAY.yFC, LAY.wall + 14), plasticFront() ? '塑膠天線罩 ' + f1(lay.radT) + '<em>單面散熱 · 罩的腔 ' + f1(st.cavFin) + ' · 離天線 ' + f1(lay.radGap) + '（推導）</em>' : '前蓋基座 ' + st.fcT + '<em>fr2_fc_t · 前腔 ' + f1(st.cavFin) + '（開口 → 前蓋內面）' + (isSingle() ? ' · 單面散熱：不散熱' : '') + '</em>');
   else { const b = LAY.boards[k]; if (!b) return g; const r = b.r; tagAt(g, V((r.x0 + r.x1) / 2, b.y1 + 1, (r.z0 + r.z1) / 2), PART_NAME[k] + ' ' + f0(r.x1 - r.x0) + '×' + f0(r.z1 - r.z0) + '×' + f2(b.t) + (k === 'dg' ? (isFlat() ? '<em>跟 RF 同一層（平對接）</em>' : '<em>離 RF 板 ' + f1(lay.b2b) + '（板對板）</em>') : k === 'rf' ? '<em>天線面 y＝0</em>' : '<em>跟 Digital 同一水平</em>')); }
   return g;
 }
@@ -1962,7 +1962,7 @@ function rebuild(projKey, keepView) {
     t.element.style.setProperty('--bc', BOARD_CSS[k] || '#9fb4c8'); t.userData.part = k; t.userData.noCenter = true; t.userData.none = k === 'pw' && !r; return t;
   });
   {   // 基準 0 的標籤（跟板子名稱標籤同一套：標籤鈕＋爆炸／透視時顯示）
-    const t = tagAt(PM.rear, V(P.lay.L * 0.5, LAY.yCavR + 0.3, LAY.wall + 6), '基準 0<small>後殼基座內面 · 板子離基座從這裡量（離基座高度 ' + f1(P.stack.baseH) + '）</small>', 'btag');
+    const t = tagAt(PM.rear, V(P.lay.L * 0.5, LAY.yCavR + 0.3, LAY.wall + 6), '基準 0<small>下蓋內壁（後殼基座內面）· PCB 離下蓋內壁 ' + f1(P.stack.baseH) + ' mm</small>', 'btag');
     t.element.style.setProperty('--bc', '#d99a1e'); t.userData.part = 'rear'; t.userData.noCenter = true; t.userData.datum = true; btags.push(t);
   }
   dimsA = dimsAssembled();
@@ -2630,13 +2630,13 @@ function fillStackup() {
     inner.push([it.k, it.n, it.v, '板厚 · ' + rng(it.y0, it.y1), 'param']);
     yy = it.y0;
   });
-  if (yy - LAY.yCavR > 0.01 || st.baseH >= 0) inner.push(['', '離基座高度', f1(yy - LAY.yCavR), 'fr2_base_h · 最底下那片板子 → 基座（基準 0）' + (LAY.pockets && LAY.pockets.length ? ' · 基座凹槽 ' + LAY.pockets.length + ' 個' : ''), 'param']);
+  if (yy - LAY.yCavR > 0.01 || st.baseH >= 0) inner.push(['', 'PCB離下蓋內壁高', f1(yy - LAY.yCavR), 'fr2_base_h · 最底下那片板子 → 下蓋內壁（基準 0）' + (LAY.pockets && LAY.pockets.length ? ' · 基座凹槽 ' + LAY.pockets.length + ' 個' : ''), 'param']);
   const rows = [
     ['alF', plasticFront() ? '塑膠天線罩' : '前蓋鰭片', plasticFront() ? f1(lay.radT) : f1(F.FH), plasticFront() ? '單面散熱 · 罩厚' : '計算結果 · 窗旁斜切', 'param'],
-    ...(plasticFront() ? [] : [['alF', '前蓋', st.fcT, 'fr2_fc_t · 塑膠窗開口', 'param']]),
+    ...(plasticFront() ? [] : [['alF', '前蓋基座', st.fcT, 'fr2_fc_t · 塑膠窗開口', 'param']]),
     ['', '── 殼體內部：後腔 ' + f1(st.cavR) + '（基座 → 開口）＋ ' + (plasticFront() ? '罩的腔 ' : '前腔 ') + f1(st.cavFin) + '（開口 → 內面）', '', '後殼開口離基座 ' + f1(up(LAY.yRim)), 'param'],
     ...inner,
-    ['alR', '後殼基板', st.tBase, 't_base · 基座內面＝基準 0', 'param'],
+    ['alR', '後殼基座', st.tBase, 't_base · 內面＝下蓋內壁（基準 0）', 'param'],
     ['alR', '後殼鰭片', f1(R.FH), '計算結果', 'param']];
   if (state.pflip) rows.reverse();
   $('stackup').innerHTML = '<h3>疊層（上 → 下' + (state.pflip ? '，翻轉中' : '') + '）</h3>' + rows.map(([k, n, v, src, t]) =>
@@ -2802,8 +2802,8 @@ function refreshComp() {
   });
   const w = [], ov = [...new Set(LAY.overlaps.map(o => o.row.name))], tl = [...new Set(LAY.tall.filter(o => !o.deep).map(o => o.row.name))], dp = [...new Set(LAY.tall.filter(o => o.deep).map(o => o.row.name))], cl = [...new Set(LAY.clamped.map(o => o.row.name))];
   if (ov.length) w.push('⚠ 跟別的元件重疊（自動排不開）：' + ov.join('、') + ' → 開「移動」拖開，或改元件相對高度');
-  if (tl.length) w.push('⚠ 元件（含 TIM）頂到前蓋、凸台長不出來：' + tl.join('、') + ' → 前腔不夠深，或把離基座高度調低');
-  if (dp.length) w.push('⚠ 要在基座挖的凹槽太深（基座剩不到 ' + T_MIN + ' mm）：' + dp.join('、') + ' → 離基座高度至少 ' + f1(P.stack.baseH + LAY.baseNeed) + ' mm');
+  if (tl.length) w.push('⚠ 元件（含 TIM）頂到前蓋、凸台長不出來：' + tl.join('、') + ' → 前腔不夠深，或把「PCB離下蓋內壁高」調低');
+  if (dp.length) w.push('⚠ 要在基座挖的凹槽太深（基座剩不到 ' + T_MIN + ' mm）：' + dp.join('、') + ' →「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + LAY.baseNeed) + ' mm');
   const cr = [...new Set(LAY.cross.map(o => o.row.name + '（穿過 ' + o.cross.map(k => LAYER_SHORT[k]).join('、') + '）'))], sc = [...new Set(LAY.scan.map(o => o.row.name))];
   if (cr.length) w.push('⚠ 凸台或本體要穿過另一片板子：' + cr.join('、') + ' → 移開重疊的位置，或在元件設定改走另一面');
   if (sc.length) w.push('⚠ 熱往前蓋的凸台落在天線掃描範圍（含塑膠窗）：' + sc.join('、') + ' → 離天線陣列遠一點，或改走後殼');
@@ -3138,7 +3138,7 @@ function renderStk() {
     (hasPw() ? '<dt title="跟 Digital 同一水平">PWR 板位置</dt><dd>' + esc(posTxt('pw')) + '</dd>' : '<dt>PWR</dt><dd>跟 Digital 合板</dd>') +
     '<dt title="疊板＝RF 板跟 Digital 板重疊的那一條邊；平對接＝跨在兩片之間；都在 RF 板的中線上；高＝連接器高度">板對板連接器</dt><dd>' + esc(connTxt()) + '</dd></dl>';
   h += '<div class="stk-h">疊層剖面 · 前蓋在上、後殼在下（照比例；板子至少畫成看得見的厚度）</div>' + stkSideSvg();
-  h += '<dl class="kv kvw"><dt>連接器高度' + (isFlat() ? '（對齊的那一面往外凸）' : dgTop() ? '（RF 天線面到 Digital／PWR）' : '（RF 背面到 Digital／PWR）') + '</dt><dd>' + f1(lay.b2b) + ' mm</dd><dt>後腔／' + (plasticFront() ? '罩的腔' : '前腔') + '（殼體）</dt><dd>' + f1(st.cavR) + '／' + f1(st.cavFin) + ' mm</dd><dt>離基座高度（最底下那片板子）</dt><dd>' + f1(st.baseH) + ' mm</dd>' +
+  h += '<dl class="kv kvw"><dt>連接器高度' + (isFlat() ? '（對齊的那一面往外凸）' : dgTop() ? '（RF 天線面到 Digital／PWR）' : '（RF 背面到 Digital／PWR）') + '</dt><dd>' + f1(lay.b2b) + ' mm</dd><dt>後腔／' + (plasticFront() ? '罩的腔' : '前腔') + '（殼體）</dt><dd>' + f1(st.cavR) + '／' + f1(st.cavFin) + ' mm</dd><dt>PCB離下蓋內壁高（最底下那片板子）</dt><dd>' + f1(st.baseH) + ' mm</dd>' +
     '<dt>板厚 RF／Digital' + (hasPw() ? '／PWR' : '') + '</dt><dd>' + f2(P.th.rf) + '／' + f2(LAY.boards.dg.t) + (hasPw() ? '／' + f2(LAY.boards.pw.t) : '') + '</dd></dl>';
   h += '<p class="note">要改整機架構（疊板誰在上／平對接）、板子位置、PWR 分板／合板、熱方向、連接器高度：參數控制台「FR2 疊板・天線」。哪一面有熱進來，那一面才長鰭片（計算也照它）。</p>';
   (P.warn || []).filter(w => /伸進|塑膠窗|重疊|掃描範圍|熱往前蓋|連接器|平對接|間隔/.test(w)).forEach(w => { h += '<div class="warn">⚠ ' + esc(w) + '</div>'; });
@@ -3190,7 +3190,7 @@ function refreshAsm() {
   const st = P.stack, lay = P.lay, L = LAY;
   asmSet('stk', orderTxt() + ' · 後殼 ← ' + esc(sinkShort('rear')) + ' · 前蓋 ← ' + esc(sinkShort('front')),
     '由上往下：塑膠天線罩（離天線面 ' + f1(lay.radGap) + '、厚 ' + f1(lay.radT) + '）→ 前蓋＝上蓋（' + st.fcT + '）→ 殼體內部（後腔 ' + f1(st.cavR) + '＝基座 → 後殼開口、前腔 ' + f1(st.cavFin) + '＝開口 → 前蓋內面）：' +
-    (dgTop() ? 'Digital 板＋PWR 板（RF 天線面往上 ' + f1(lay.b2b) + '）→ RF 板' : isFlat() ? 'RF＋Digital 板同一層' : 'RF 板 → 板對板 ' + f1(lay.b2b) + ' → Digital 板＋PWR 板（同一水平）') + '，最底下那片板子離基座 ' + f1(st.baseH) + ' → 後殼基板 ' + st.tBase + '＝下方 heatsink（基座內面＝基準 0）。' +
+    (dgTop() ? 'Digital 板＋PWR 板（RF 天線面往上 ' + f1(lay.b2b) + '）→ RF 板' : isFlat() ? 'RF＋Digital 板同一層' : 'RF 板 → 板對板 ' + f1(lay.b2b) + ' → Digital 板＋PWR 板（同一水平）') + '，最底下那片 PCB 離下蓋內壁 ' + f1(st.baseH) + ' → 後殼基座 ' + st.tBase + '＝下方 heatsink（基座內面＝基準 0）。' +
     '<br>熱往後殼：' + esc(sinkWho('rear')) + '；熱往前蓋：' + esc(sinkWho('front')) + '（參數控制台「熱往哪一面」、元件設定「走哪一面」）。元件放在朝它那一面的板面；導熱方式是 Thermal Via／Copper Coin 的放在板子另一面，熱穿過板子再經凸台到殼體（同 FR1）。');
   const cl = [...new Set(L.clamped.map(o => o.row.name))];
   asmSet('ref', cl.length ? '⚠ 超出那一片板子、擺在板邊：<b>' + esc(cl.join('、')) + '</b>' : '距三片板子最下緣（I/O 端）· 量到元件中心',
@@ -3203,8 +3203,8 @@ function refreshAsm() {
   asmSet('ped', tl.length ? (dpk ? '⚠ 基座凹槽太深：' : '⚠ 頂到前蓋：') + '<b>' + esc(tl.join('、')) + '</b>' : L.connDeep > 0 ? '⚠ 連接器要在基座挖的凹槽太深' : crs.length ? '⚠ 凸台穿過別的板子：<b>' + esc(crs.join('、')) + '</b>' : scs.length ? '⚠ 凸台在天線掃描範圍：<b>' + esc(scs.join('、')) + '</b>'
       : '凸台從這顆走的那一面長到元件，中間是 TIM（計算用的填縫厚度）',
     '每顆元件一個凸台：從它走的那一面（前蓋或後殼）的內面長到 TIM，TIM 厚＝計算用的填縫厚度（TIM_t；沒有型號時是參數控制台的 t_Pad／t_Putty／t_Grease）；凸台四周比接觸面大 1 mm。接觸面＝工具算 R_TIM 用的同一個面積。' +
-    '<br>板子貼基座（離基座高度小）時，板子背面的元件／TIM／連接器低過基座內面 → 在基座挖凹槽（四周比接觸面大 ' + PK_C + ' mm；熱往後殼的 TIM 貼凹槽底）' + (npk ? '：目前 ' + npk + ' 個' : '') + '；凹槽底到鰭片側至少留 ' + T_MIN + ' mm，不夠就提醒把離基座高度加大。' +
-    (tl.length ? '<br><b>' + (dpk ? '基座凹槽太深' : '元件（含 TIM）頂到前蓋、凸台長不出來') + '</b>：' + esc(tl.join('、')) + (dpk ? ' → 離基座高度至少 ' + f1(P.stack.baseH + L.baseNeed) + ' mm。' : ' → 前腔不夠深，或把離基座高度調低。') : '') +
+    '<br>板子貼基座（「PCB離下蓋內壁高」小）時，板子背面的元件／TIM／連接器低過基座內面 → 在基座挖凹槽（四周比接觸面大 ' + PK_C + ' mm；熱往後殼的 TIM 貼凹槽底）' + (npk ? '：目前 ' + npk + ' 個' : '') + '；凹槽底到鰭片側至少留 ' + T_MIN + ' mm，不夠就提醒把「PCB離下蓋內壁高」加大。' +
+    (tl.length ? '<br><b>' + (dpk ? '基座凹槽太深' : '元件（含 TIM）頂到前蓋、凸台長不出來') + '</b>：' + esc(tl.join('、')) + (dpk ? ' →「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + L.baseNeed) + ' mm。' : ' → 前腔不夠深，或把「PCB離下蓋內壁高」調低。') : '') +
     (crs.length ? '<br><b>凸台或本體要穿過另一片板子</b>：' + esc(crs.join('、')) + '（例：RF 板背面的元件落在跟 Digital 重疊的那一段、Digital 的元件往前蓋走卻在 RF 板底下）→ 移開，或在元件設定改走另一面。' : '') +
     (scs.length ? '<br><b>熱往前蓋的凸台落在天線掃描範圍</b>（前腔裡離天線陣列太近；塑膠窗範圍內前蓋根本沒有金屬）：' + esc(scs.join('、')) + '。' : ''), pb);
   asmSet('bf', (L.pl ? 'BF IC ' + L.pl.r + ' × ' + L.pl.c + (L.pl.split ? ' · ' + (L.pl.axis === 'tb' ? '上下' : '左右') + '各半（H／V）＋分隔牆' : '') : '沒有 BF IC 排法'),
@@ -3287,7 +3287,7 @@ function fillPanels() {
   $('src').innerHTML = [
     ['整機長 L', f1(lay.L), '板子 ' + f0(lay.Lb) + ' + 上 ' + g.Top + ' + 下 ' + g.Btm],
     ['整機寬 W', f1(lay.W), '板子 ' + f0(lay.Wb) + ' + 左 ' + g.Left + ' + 右 ' + g.Right],
-    ['整機高 H', f1(H), '後殼鰭片 ' + f1(P.rear.FH) + ' + 基板 ' + st.tBase + ' + 後腔 ' + f1(st.cavR) + ' + ' + (plasticFront() ? '罩的腔 ' + f1(st.cavFin) + ' + 罩厚 ' + f1(lay.radT) : '前腔 ' + f1(st.cavFin) + ' + max(前蓋 ' + st.fcT + ' + 前蓋鰭片 ' + f1(P.front.FH) + ', 天線罩)') + '（殼體決定；板子照離基座高度擺在裡面）'],
+    ['整機高 H', f1(H), '後殼鰭片 ' + f1(P.rear.FH) + ' + 後殼基座 ' + st.tBase + ' + 後腔 ' + f1(st.cavR) + ' + ' + (plasticFront() ? '罩的腔 ' + f1(st.cavFin) + ' + 罩厚 ' + f1(lay.radT) : '前腔 ' + f1(st.cavFin) + ' + max(前蓋基座 ' + st.fcT + ' + 前蓋鰭片 ' + f1(P.front.FH) + ', 天線罩)') + '（殼體決定；板子照「PCB離下蓋內壁高」擺在裡面）'],
     [isFlat() ? '平對接' : '疊板', orderTxt(), (isFlat() ? 'Digital 跟 RF 同一層（' + (P.lay.face === 'front' ? '天線面' : '背面') + '對齊；' : dgTop() ? 'Digital 在 RF 天線面前面（' : 'Digital 在 RF 板底下（') + '左下角離 RF 板左下角 ' + posTxt('dg') + '）；' + (hasPw() ? 'PWR 跟 Digital 同一水平（' + posTxt('pw') + '）' : 'PWR 跟 Digital 合板') + '；板對板連接器：' + connTxt() +
       '；熱往後殼：' + sinkWho('rear') + '，熱往前蓋：' + sinkWho('front')],
     ['塑膠窗', lay.win ? f0(lay.win.x1 - lay.win.x0) + '×' + f0(lay.win.z1 - lay.win.z0) + (lay.wins && lay.wins.length > 1 ? '（十字形）' : '') : '—', '天線禁置區＋掃描範圍（水平、垂直都以每組 H／V 極化的中心為軸心，各 ±(掃描角＋餘裕)），取前蓋外表面那一層'],
@@ -3500,7 +3500,7 @@ function tipHtml(o, what, hit) {
     if (state.mode === 'therm' && hit) { const part = partOf(hit.object), lp = part.worldToLocal(hit.point.clone()), T = compTempAt(o, lp.y); if (isFinite(T)) h += trow('游標處 ≈', f1(T) + ' °C（散熱面 Tc → 另一面 ≈Tj 內插）'); }
   } else h += trow('功耗', '不發熱');
   h += trow('本體', f1(o.body.L) + ' × ' + f1(o.body.W) + ' × ' + (o.body.h == null ? '?' : f1(o.body.h)) + ' mm') + '<div style="color:var(--ink3);font-size:0.7rem">' + esc(o.body.sizeSrc + ' · 高：' + o.body.hSrc) + '</div>';
-  if (o.deep) h += '<div class="warn">要在基座挖 ' + f1(o.pkNeed) + ' mm 的凹槽，基座剩不到 ' + T_MIN + ' mm → 離基座高度至少 ' + f1(P.stack.baseH + o.pkNeed - LAY.pkMax) + ' mm</div>';
+  if (o.deep) h += '<div class="warn">要在基座挖 ' + f1(o.pkNeed) + ' mm 的凹槽，基座剩不到 ' + T_MIN + ' mm →「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + o.pkNeed - LAY.pkMax) + ' mm</div>';
   else if (o.tall) h += '<div class="warn">元件（含 TIM）頂到前蓋：凸台長不出來</div>';
   if (o.pk) h += '<div style="color:var(--ink3);font-size:0.7rem">基座凹槽 ' + f1(o.pk.depth) + ' mm（板子貼近基座' + (o.pk.tim ? '，TIM 貼凹槽底' : '，讓開本體') + '）</div>';
   if (o.cross.length) h += '<div class="warn">' + '凸台或本體要穿過 ' + o.cross.map(k => PART_NAME[k]).join('、') + '（往' + SINK_NAME[o.sink] + '的路上有別的板子）</div>';
@@ -3934,10 +3934,10 @@ const PDF_LAYERS = () => {
   const st = P.stack, th = P.th;
   return [
     { n: '後殼鰭片', t: P.rear.FH, col: '#e2e7ec', txt: PC.ink, note: P.rear.FH > 0 ? finN(P.rear) + ' · ' + finSpecTxt('rear') : '不需要' },
-    { n: '後殼基板', t: st.tBase, col: '#9aa8b5', txt: PC.ink, note: 't_base' },
+    { n: '後殼基座', t: st.tBase, col: '#9aa8b5', txt: PC.ink, note: 't_base' },
     { n: '後腔', t: st.cavR, col: '#f3f5f7', txt: PC.ink2, note: '基座 → 後殼開口 · 板子在裡面（最底下離基座 ' + f1(st.baseH) + '）' },
     { n: plasticFront() ? '罩的腔' : '前腔', t: st.cavFin, col: '#f3f5f7', txt: PC.ink2, note: plasticFront() ? '開口 → 罩內面' : '開口 → 前蓋內面' },
-    { n: plasticFront() ? '塑膠天線罩' : '前蓋', t: plasticFront() ? P.lay.radT : st.fcT, col: '#9aa8b5', txt: PC.ink, note: plasticFront() ? '整片塑膠罩' : '塑膠窗' },
+    { n: plasticFront() ? '塑膠天線罩' : '前蓋基座', t: plasticFront() ? P.lay.radT : st.fcT, col: '#9aa8b5', txt: PC.ink, note: plasticFront() ? '整片塑膠罩' : '塑膠窗' },
     { n: '前蓋鰭片', t: Math.max(P.front.FH, 0), col: '#e2e7ec', txt: PC.ink, note: P.front.FH > 0 ? finN(P.front) + ' · 窗旁斜切' : '不需要' },
   ].filter(q => q.t > 0);
 };

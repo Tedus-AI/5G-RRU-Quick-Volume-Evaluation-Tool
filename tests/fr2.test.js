@@ -121,6 +121,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
       hd: vis('h-display'), ar: vis('ar-display'), dd: vis('dim-derive'), tb: vis('t_base'), al: vis('al_density'), gap: vis('Gap'), tpcb: vis('t_PCB'),
       rgap: vis('fr2_rear_gap'), fgap: vis('fr2_front_gap'), rtech: vis('fr2_rear_tech'), ftech: vis('fr2_front_tech'), tech1: vis('fin_tech_selector_v2'),
       tbIn: !!document.getElementById('t_base').closest('#fr2-section'), tbLab: document.getElementById('t_base_lab').textContent,
+      tbOrder: (() => { const fc = document.getElementById('fr2_fc_t'), tb = document.getElementById('t_base'), rd = document.getElementById('fr2-base-read');
+        return !!(fc.compareDocumentPosition(tb) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(tb.compareDocumentPosition(rd) & Node.DOCUMENT_POSITION_FOLLOWING); })(),
+      stackLabs: ['fr2_base_h', 'fr2_cav_r', 'fr2_cav_f', 'fr2_fc_t'].map(id => document.getElementById(id).previousElementSibling.textContent.trim()).join('|'),
       fr2: !!calcResults.fr2, blocked: calcResults.blocked, banner: document.getElementById('band-banner').textContent,
       gone: ['fr2-res', 'fr2-derive', 'fr2-order', 'fr2_hp_n', 'fr2_hp_qmax'].filter(id => document.getElementById(id)),
       hcard: vis('fr2-h-rear') && vis('fr2-h-front'), hTxt: document.getElementById('fr2-h-rear-val').textContent, hSub: document.getElementById('fr2-h-rear-sub').textContent,
@@ -135,7 +138,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
      B.sec && !B.lpcb && !B.wpcb && !B.hsh && !B.hfi && !B.fd && !B.sd && !B.hd && !B.ar && !B.dd, B);
   ok('兩個頻段共用的參數照樣在（基板厚、鋁密度）；PCB 板厚（t_PCB）FR2 拿掉（一律用 AI-Thermal 的板厚）', B.tb && B.al && !B.tpcb, B);
   ok('鰭片：FR1 的單一組（Air Gap、製程）藏起來，後殼／前蓋各自一組製程＋Air Gap', !B.gap && !B.tech1 && B.rgap && B.fgap && B.rtech && B.ftech, B);
-  ok('基板厚搬到「疊構」、改叫「後殼基板厚」', B.tbIn && /後殼基板厚/.test(B.tbLab), { tbIn: B.tbIn, lab: B.tbLab });
+  ok('基座厚搬到「疊構」、改叫「後殼基座厚」，排在前蓋基座厚下面、讀值上面', B.tbIn && /後殼基座厚/.test(B.tbLab) && B.tbOrder, { tbIn: B.tbIn, lab: B.tbLab, order: B.tbOrder });
+  ok('疊構標籤：PCB離下蓋內壁高、前蓋基座厚', B.stackLabs === 'PCB離下蓋內壁高|後腔深度 (mm)|前腔深度 (mm)|前蓋基座厚 (mm)', B.stackLabs);
   ok('計算走 FR2、沒有被擋', B.fr2 && !B.blocked, B);
   ok('元件設定頂部說明 FR2、BF IC 與還不支援的頁面', /FR2 專案/.test(B.banner) && /BF IC/.test(B.banner) && /敏感度分析只有 ① air gap（兩面各自）；機構圖定位與 PDF 報告還不支援 FR2/.test(B.banner), B.banner);
   ok('側欄拿掉：熱管、整機長寬卡、兩面散熱的結果卡、疊的順序（說明併進整機架構底下一行）', !B.gone.length, B.gone);
