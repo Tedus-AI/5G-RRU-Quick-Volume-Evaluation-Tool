@@ -467,6 +467,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     stillFs: !!document.fullscreenElement && document.querySelector('.r3d').classList.contains('r3d-fs'), lockBtn: document.getElementById('cloudLockBtn').textContent, alertBack: String(window.alert).includes('__alerts') }));
   ok('密碼對 → 解除保護（工具列的保護鈕同步）並接著儲存專案（寫入一次）', !n6.locked && n6.w === 1 && /關閉/.test(n6.lockBtn), n6);
   ok('存檔訊息在畫面內提示、不跳原生 alert／prompt（全螢幕不會被瀏覽器退出），之後 alert 還原', /已儲存/.test(n6.toast) && n6.alerts === 0 && n6.prompts === 0 && n6.stillFs && n6.alertBack, n6);
+  // 這是第一次存進資料庫的新專案 → AI-Thermal 還沒設 PCB 板厚、計算被擋下（3D 收起來）；模擬到 AI-Thermal 設好
+  await page.evaluate(() => { const d = window.__db.projects[currentProjectId]; d.pcb_thickness = { RF: 2, Digital: 2, PWR: 2 }; setProjPcbThickness(d.pcb_thickness); recalc(); renderTab3(true); });
   await page.evaluate(() => { window.__w0 = window.__writes.length; document.getElementById('r3dToast').hidden = true; });
   await page.click('#r3d-t-save');
   await page.waitForFunction(() => !document.getElementById('r3dToast').hidden, null, { timeout: 15000 });
@@ -1089,8 +1091,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     await page.fill('#r3d-cut-len', '20'); await page.press('#r3d-cut-len', 'Enter'); await idle();
     // 按住連續：只重畫鰭片，放開才存
     const hold = await page.evaluate(async () => { const b = document.querySelector('#r3d-pn-fin [data-cutk="len"] [data-hold="1"]'), r = b.getBoundingClientRect(), o = { bubbles: true, button: 0, clientX: r.left + 5, clientY: r.top + 5, pointerId: 1 };
-      const l0 = layout3d.cut.len; b.dispatchEvent(new PointerEvent('pointerdown', o)); await new Promise(res => setTimeout(res, 1000));
-      const mid = { cfg: RRU3D.dbg.cutCfg().len, saved: layout3d.cut.len }; window.dispatchEvent(new PointerEvent('pointerup', o)); await new Promise(res => setTimeout(res, 50));
+      const l0 = layout3d.cut.len; b.dispatchEvent(new PointerEvent('pointerdown', o)); const t0 = performance.now(), len = () => RRU3D.dbg.cutCfg().len;
+      await new Promise(res => setTimeout(res, 1000)); while (len() <= l0 + 4 && performance.now() - t0 < 15000) await new Promise(res => setTimeout(res, 200));   // 軟體繪圖每一步要重畫鰭片、連發變慢 → 等到走了 3 步以上（沒有連發就會逾時、照樣失敗）
+      const mid = { cfg: len(), saved: layout3d.cut.len, ms: Math.round(performance.now() - t0) }; window.dispatchEvent(new PointerEvent('pointerup', o)); await new Promise(res => setTimeout(res, 50));
       return { l0, mid, after: layout3d.cut.len, cfg: RRU3D.dbg.cutCfg().len }; });
     await idle();
     ok('按住「＋」→ 連續加長（第一下立刻動、之後連發）；按住時只重畫鰭片，放開才寫回 layout3d', hold.mid.cfg > hold.l0 + 4 && hold.mid.saved === hold.l0 && hold.after === hold.cfg && hold.after >= hold.mid.cfg, hold);

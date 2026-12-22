@@ -861,26 +861,69 @@ function thermSync() {
 /* 散熱器／鰭片：頂點屬性 tv＝溫度（建模時算好）；全部共用這一個材質、一支著色器程式 */
 const TV_COMPILE = function (sh) {
   thermUni(sh);
-  sh.vertexShader = 'attribute float tv;\nvarying float vRth;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRth = tv;');
-  sh.fragmentShader = THERM_GLSL + 'varying float vRth;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = rthRGB( vRth );');
+  Object.assign(sh.uniforms, this.userData.sp);   // 基座擴散：每一點比整片平均熱多少（spMap，座標＝部件座標 x、z ÷ 外殼長寬）× spw（基座 1；鰭片＝往鰭尖衰減）
+  sh.vertexShader = 'attribute float tv;\nattribute float spw;\nuniform vec2 spLW;\nvarying float vRth;\nvarying float vSpw;\nvarying vec2 vSpUv;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRth = tv; vSpw = spw; vSpUv = position.xz / spLW;');
+  sh.fragmentShader = THERM_GLSL + 'uniform sampler2D spMap;\nvarying float vRth;\nvarying float vSpw;\nvarying vec2 vSpUv;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb = rthRGB( vRth + vSpw * texture2D( spMap, vSpUv ).r );');
 };
+const SP_ZERO = new THREE.DataTexture(new Uint16Array([0]), 1, 1, THREE.RedFormat, THREE.HalfFloatType); SP_ZERO.needsUpdate = true;
+const SP_U = { rear: { spMap: { value: SP_ZERO }, spLW: { value: new THREE.Vector2(1, 1) } }, front: { spMap: { value: SP_ZERO }, spLW: { value: new THREE.Vector2(1, 1) } } };
 MAT.therm = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 });
-MAT.therm.onBeforeCompile = TV_COMPILE; MAT.therm.customProgramCacheKey = () => 'rru3dfr2-tv-1';
+MAT.therm.onBeforeCompile = TV_COMPILE; MAT.therm.customProgramCacheKey = () => 'rru3dfr2-tv-2'; MAT.therm.userData.sp = SP_U.rear;
+MAT.thermF = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0 });   // 前蓋：同一支著色器程式，只差擴散貼圖
+MAT.thermF.onBeforeCompile = TV_COMPILE; MAT.thermF.customProgramCacheKey = MAT.therm.customProgramCacheKey; MAT.thermF.userData.sp = SP_U.front;
 
 
 let P = null;                                  // 目前的專案（工具餵的資料）
 /* ── 兩面散熱器（sink：'rear' 後殼、'front' 前蓋）的溫度 ──
    基板溫度＝工具的 THB（兩面各自均溫：後殼靠熱管、前蓋本身）＋元件相對高度 × Slope（跟 rowTemps 的 T_hsk_eff 同一條），
    沿長度方向線性上升（只在三片板子的長度範圍內有定義：x − Btm 夾在 0～Lb）。 */
-function rootT(k, x) { const s = P[k]; return s.THB + Math.min(Math.max(x - P.g.Btm, 0), P.lay.Lb) * P.g.Slope; }
+function rootT(k, x, z) { const s = P[k]; return s.THB + Math.min(Math.max(x - P.g.Btm, 0), P.lay.Lb) * P.g.Slope + (z == null ? 0 : spAt(k, x, z)); }
+/* 基座擴散（使用者定義 2026-12；參數控制台「基座擴散」）：工具解出來的基座每一點比整片平均熱多少（°C）。沒選＝0（整片同溫，原本的樣子） */
+function spAt(k, x, z) {
+  const q = P[k].spread; if (!q) return 0;
+  const u = x / P.lay.L * q.nx - 0.5, v = z / P.lay.W * q.nz - 0.5, i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+  const at = (a, b) => q.T[Math.min(q.nz - 1, Math.max(0, b)) * q.nx + Math.min(q.nx - 1, Math.max(0, a))];
+  return (at(i, j) * (1 - fu) + at(i + 1, j) * fu) * (1 - fv) + (at(i, j + 1) * (1 - fu) + at(i + 1, j + 1) * fu) * fv;
+}
+/* 換資料時：塑膠窗那幾格（沒有金屬）補成旁邊的值（取樣、貼圖邊緣才不會破洞），做成貼圖給著色器 */
+function spPrep() {
+  ['rear', 'front'].forEach(k => {
+    const q = P[k].spread, U = SP_U[k]; if (U.spMap.value !== SP_ZERO) { U.spMap.value.dispose(); U.spMap.value = SP_ZERO; }
+    U.spLW.value.set(P.lay.L, P.lay.W); if (!q) return;
+    const T = q.T = Float32Array.from(q.T), n = T.length;
+    for (let pass = 0; pass < q.nx + q.nz; pass++) {
+      const add = []; for (let c = 0; c < n; c++) if (!(T[c] === T[c])) { let s = 0, m = 0; const i = c % q.nx; [i > 0 ? c - 1 : -1, i < q.nx - 1 ? c + 1 : -1, c - q.nx, c + q.nx].forEach(d => { if (d >= 0 && d < n && T[d] === T[d]) { s += T[d]; m++; } }); if (m) add.push([c, s / m]); }
+      if (!add.length) break; add.forEach(a => { T[a[0]] = a[1]; });
+    }
+    const h = new Uint16Array(n); for (let c = 0; c < n; c++) h[c] = THREE.DataUtils.toHalfFloat(T[c] === T[c] ? T[c] : 0);
+    const t = new THREE.DataTexture(h, q.nx, q.nz, THREE.RedFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.spMap.value = t;
+  });
+}
+/* 一顆元件底下的基座溫度：擴散用工具算的那一顆（r.spreadCh）→ 最熱的那一顆跟工具的 Tc 完全一致；拖曳中先用貼圖的值 */
+const spOf = o => { const c = o.row.spreadCh; return c && typeof c[o.i] === 'number' ? c[o.i] : spAt(o.sink, o.x, o.z); };
+const rootO = o => rootT(o.sink, o.x) + spOf(o);
+const rootShift = o => rootO(o) - rootT(o.sink, P.g.Btm + o.row.hgt) - (o.row.spread || 0);   // 這一顆比「工具算的那一列」熱多少
+/* 基座（或離基座 s 的鰭片）最冷～最熱：{ lo, hi, x, z（最熱的位置） } */
+function sinkRange(k, s) {
+  const q = P[k].spread, x1 = P.g.Btm + P.lay.Lb, f = (x, z) => s == null ? rootT(k, x, z) : finT(k, x, s, z);
+  if (!q) return { lo: f(0), hi: f(x1), x: x1, z: null };
+  const r = { lo: Infinity, hi: -Infinity };
+  for (let j = 0; j < q.nz; j++) for (let i = 0; i < q.nx; i++) { const x = (i + 0.5) / q.nx * P.lay.L, z = (j + 0.5) / q.nz * P.lay.W, t = f(x, z); if (t < r.lo) r.lo = t; if (t > r.hi) { r.hi = t; r.x = x; r.z = z; } }
+  return r;
+}
 /* 鰭片計算用的厚度：Die-casting 跟 computeAll 一樣用平均厚度 */
 function finTf(k) { const s = P[k]; return s.isDC && s.T_root > s.fin_t ? (s.fin_t + s.T_root) / 2 : s.fin_t; }   // 每一面各自的鰭片厚度（上蓋、下殼可能不同製程）
 /* 1D 鰭片方程式：θ(s)/θb = cosh(m(Lc−s)) / cosh(m·Lc)，m = √(2h / (k·t)) */
-function finT(k, x, s) {
-  const q = P[k], tf = finTf(k);
-  if (!(q.h > 0 && q.k_fin > 0 && q.FH > 0)) return rootT(k, x);
+function finDec(k, s) {                          // 離基座 s 的鰭片：θ ÷ θb
+  const q = P[k], tf = finTf(k); if (!(q.h > 0 && q.k_fin > 0 && q.FH > 0)) return 1;
   const m = Math.sqrt(2 * q.h / (q.k_fin * tf / 1000)), Lc = (q.FH + tf / 2) / 1000;
-  return P.g.T_amb + (rootT(k, x) - P.g.T_amb) * Math.cosh(m * (Lc - Math.min(Math.max(s, 0), q.FH) / 1000)) / Math.cosh(m * Lc);
+  return Math.cosh(m * (Lc - Math.min(Math.max(s, 0), q.FH) / 1000)) / Math.cosh(m * Lc);
+}
+function finT(k, x, s, z) {
+  const q = P[k], tf = finTf(k);
+  if (!(q.h > 0 && q.k_fin > 0 && q.FH > 0)) return rootT(k, x, z);
+  const m = Math.sqrt(2 * q.h / (q.k_fin * tf / 1000)), Lc = (q.FH + tf / 2) / 1000;
+  return P.g.T_amb + (rootT(k, x, z) - P.g.T_amb) * Math.cosh(m * (Lc - Math.min(Math.max(s, 0), q.FH) / 1000)) / Math.cosh(m * Lc);
 }
 const SINK_NAME = { rear: '後殼', front: '前蓋' };
 const LAYER_SHORT = { rf: 'RF', dg: 'Digital', pw: 'PWR' };
@@ -914,10 +957,11 @@ let T_LO = 45, T_HI = 100;
 function paintX(geo, k) {                      // 依 x（長度方向）的溫度：基板、外框牆、凸台、分隔牆、熱管
   const pos = geo.attributes.position, tv = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) tv[i] = rootT(k, pos.getX(i));
-  geo.userData.tv = tv; return thermAttr(geo);
+  geo.userData.tv = tv; geo.userData.spw = null; geo.userData.sinkK = k; return thermAttr(geo);
 }
 /* 頂點屬性 tv＝每個頂點的溫度（建模時算好）；顏色在著色器裡算（TV_COMPILE） */
-function thermAttr(geo) { geo.setAttribute('tv', new THREE.BufferAttribute(geo.userData.tv, 1)); return geo; }
+function thermAttr(geo) { geo.setAttribute('tv', new THREE.BufferAttribute(geo.userData.tv, 1));
+  geo.setAttribute('spw', new THREE.BufferAttribute(geo.userData.spw || new Float32Array(geo.userData.tv.length).fill(1), 1)); return geo; }
 
 /* ── 三片板子的熱分佈（估）：RF、Digital、PWR ──
    工具的計算是 1D 熱阻鏈（元件 → R_jc → R_int → R_TIM → 散熱器基板 → 鰭片 → 環境），板子不在鏈上。
@@ -936,7 +980,7 @@ function tfFix() {
   (LAY ? LAY.inst : []).forEach(o => {
     const r = o.row; if (!(r.W > 0) || !isFinite(r.Tc)) return;
     const T0 = o.side === 'near' && isFinite(r.Tj) ? (r.r2 && r.r2.on && r.r2.Tpcb != null ? r.r2.Tpcb : (r.Tc + r.Tj) / 2) : r.Tc;   // 2R：焊盤處的板子溫度由工具算
-    out.push({ o, l: LAYERS.indexOf(o.part), T: T0 + rootT(o.sink, o.x) - rootT(o.sink, P.g.Btm + r.hgt), x0: o.x - o.bL / 2, x1: o.x + o.bL / 2, z0: o.z - o.bW / 2, z1: o.z + o.bW / 2 });
+    out.push({ o, l: LAYERS.indexOf(o.part), T: T0 + rootShift(o), x0: o.x - o.bL / 2, x1: o.x + o.bL / 2, z0: o.z - o.bW / 2, z1: o.z + o.bW / 2 });
   });
   return out;
 }
@@ -963,10 +1007,10 @@ function tfRange() {
   const V = v0.any ? v0 : Object.assign({}, v0, { rbase: true, rtip: P.rear.FH > 0, fbase: true, ftip: P.front.FH > 0, tim: true, comp: true, rf: true, dg: true, pw: hasPw(), cs: hotComps(), ts: LAY.inst.filter(hasTim) });
   const lo0 = [], hi0 = [], put = (a, b) => { if (isFinite(a) && isFinite(b)) { lo0.push(Math.min(a, b)); hi0.push(Math.max(a, b)); } };
   const x1 = g.Btm + P.lay.Lb;
-  if (V.rbase) put(rootT('rear', 0), rootT('rear', x1));
-  if (V.rtip) put(finT('rear', 0, P.rear.FH), finT('rear', x1, P.rear.FH));
-  if (V.fbase) put(rootT('front', 0), rootT('front', x1));
-  if (V.ftip) put(finT('front', 0, P.front.FH), finT('front', x1, P.front.FH));
+  if (V.rbase) { const q = sinkRange('rear'); put(q.lo, q.hi); }
+  if (V.rtip) { const q = sinkRange('rear', P.rear.FH); put(q.lo, q.hi); }
+  if (V.fbase) { const q = sinkRange('front'); put(q.lo, q.hi); }
+  if (V.ftip) { const q = sinkRange('front', P.front.FH); put(q.lo, q.hi); }
   if (V.tim && V.ts.length) { const tf = V.ts.map(o => timFaces(o)); put(Math.min(...tf.map(f => f.Ta)), Math.max(...tf.map(f => f.Tb))); }
   if (V.comp) { const ta = V.cs.map(o => compFaces(o).Ta).filter(isFinite); if (ta.length) put(Math.min(...ta), Math.max(...ta)); }
   LAYERS.forEach((k, l) => {
@@ -1003,7 +1047,7 @@ function tfSolve(nx, nz, fixes, C) {
   const ins = (q, x, z) => q && x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1;
   for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
     const c = j * nx + i, x = (i + 0.5) * dx, z = (j + 0.5) * dz;
-    B3.forEach((bd, l) => { if (!bd || !ins(bd.r, x, z)) return; const p = l * NC + c; act[p] = 1; const gs = H3[l] * A; dg[p] += gs; b[p] += gs * rootT(bd.sink, x); });
+    B3.forEach((bd, l) => { if (!bd || !ins(bd.r, x, z)) return; const p = l * NC + c; act[p] = 1; const gs = H3[l] * A; dg[p] += gs; b[p] += gs * rootT(bd.sink, x, z); });
     if (ins(ov, x, z) && act[c] && act[NC + c]) v01[c] = TFP.hB2B * A;
   }
   fixes.forEach(f => {
@@ -1027,7 +1071,7 @@ function tfSolve(nx, nz, fixes, C) {
     if (j > 0) link(p - nx, GZ[l]); if (j < nz - 1) link(p + nx, GZ[l]);
     if (l === 0) link(NC + c, v01[c]); else if (l === 1) link(c, v01[c]);
     const gs = C && C.V[l] ? tfSample(C, l, (i + 0.5) * dx, (j + 0.5) * dz) : NaN;
-    D[k] = d; B[k] = s; X[k] = isFinite(gs) ? gs : rootT(B3[l].sink, (i + 0.5) * dx);
+    D[k] = d; B[k] = s; X[k] = isFinite(gs) ? gs : rootT(B3[l].sink, (i + 0.5) * dx, (j + 0.5) * dz);
   }
   const R = new Float64Array(nF), Z = new Float64Array(nF), Pd = new Float64Array(nF), AP = new Float64Array(nF);
   const mv = (x, y) => { for (let k = 0; k < nF; k++) { let s = D[k] * x[k]; const o = k * 5; for (let m = 0; m < 5; m++) { const q = NB[o + m]; if (q < 0) break; s -= WG[o + m] * x[q]; } y[k] = s; } };
@@ -1092,7 +1136,7 @@ function compFaces(o) {
   const r = o.row, h = o.body.h == null ? GHOST_H : o.body.h, y0 = o.y0, s = o.away;
   const ya = o.side === 'near' ? y0 + s * h : y0, yb = o.side === 'near' ? y0 : y0 + s * h;
   if (r.W > 0 && isFinite(r.Tc)) {
-    const d = rootT(o.sink, o.x) - rootT(o.sink, P.g.Btm + r.hgt), Ta = r.Tc + d;
+    const d = rootShift(o), Ta = r.Tc + d;
     return { Ta, Tb: r.r2 && r.r2.on ? r.r2.Tc2 + d : isFinite(r.Tj) ? r.Tj + d : Ta, ya, yb, calc: true };   // 2R：另一面也有熱流出去 → 那一面的 Tc（Tj − q × θJC）
   }
   const T = tfAt(LAYERS.indexOf(o.part), o.x, o.z); return { Ta: T, Tb: T, ya, yb, calc: false };
@@ -1118,7 +1162,7 @@ function compMatOf(m, o) { const f = compFaces(o); return isFinite(f.Ta) ? ctMat
 /* TIM（熱介面材料）的溫度＝工具的 1D 熱阻鏈：貼散熱器（凸台）那一面＝基板溫度（3D 位置的 rootT），
    貼元件（或板子）那一面＝基板溫度＋P×R_TIM。不發熱的元件（或沒有 R_TIM）兩面都是基板溫度 */
 function timFaces(o) {
-  const r = o.row, Th = rootT(o.sink, o.x), d = r.W > 0 && isFinite(r.P1 * r.Rtim) ? r.P1 * r.Rtim : 0;
+  const r = o.row, Th = rootO(o), d = r.W > 0 && isFinite(r.P1 * r.Rtim) ? r.P1 * r.Rtim : 0;
   return { Ta: Th, Tb: Th + d, ya: o.timY[0], yb: o.timY[1], calc: r.W > 0 && isFinite(r.Rtim) };
 }
 function timTempAt(o, y) {
@@ -1167,12 +1211,12 @@ function tfMatOf(o, l) {
 /* 說明（圖例 i、假設 ⑥ 共用）：怎麼估、用了哪些值、哪裡偏保守 */
 function tfHelpHtml() {
   const F = TFLD, B = LAY ? LAY.boards : null;
-  return '<p><b>後殼、前蓋、鰭片、元件</b>＝工具的計算（1D 熱阻鏈；兩面散熱器各自均溫（），基板溫度沿長度依 Slope 上升，鰭片依 1D 鰭片方程式遞減；元件本體：工具算的 <b>Tc</b> 是貼著導熱路徑那一面（散熱面），另一面沒有熱流出去 → 接近 Tj（估，上限），中間線性內插；<b>TIM</b>：貼凸台那一面＝基板溫度、貼元件那一面＝＋單顆功耗 × R_TIM）。</p>' +
+  return '<p><b>後殼、前蓋、鰭片、元件</b>＝工具的計算（1D 熱阻鏈；兩面散熱器各自均溫，參數控制台有選「基座擴散」時再加上每一點比平均熱多少；基板溫度沿長度依 Slope 上升，鰭片依 1D 鰭片方程式遞減；元件本體：工具算的 <b>Tc</b> 是貼著導熱路徑那一面（散熱面），另一面沒有熱流出去 → 接近 Tj（估，上限），中間線性內插；<b>TIM</b>：貼凸台那一面＝基板溫度、貼元件那一面＝＋單顆功耗 × R_TIM）。</p>' +
     '<p><b>RF／Digital／PWR 板</b>不在那條熱阻鏈上 → 以工具算好的溫度當邊界，做平面熱傳導的估計（只用來上色，不改任何計算結果）：</p>' +
     '<p>• 發熱元件本體底下的板子＝工具算的 <b>Tc</b>（Thermal Via／Copper Coin）；朝散熱器散熱的元件（IC top 等）取 <b>(Tc＋Tj)/2</b>。</p>' +
     '<p>• 板子平面 k ' + TFP.kPcb + ' W/m·K × 板厚（RF ' + (B ? f2(B.rf.t) : '—') + '、Digital ' + (B ? f2(B.dg.t) : '—') + '、PWR ' + (B && B.pw ? f2(B.pw.t) : '（合板）') + ' mm）；' +
     '整片對自己那一面散熱器（參數控制台「熱往哪一面」）：RF↔' + (B ? SINK_NAME[B.rf.sink] : '—') + ' ' + TFP.hRF + '、Digital↔' + (B ? SINK_NAME[B.dg.sink] : '—') + ' ' + TFP.hDG + (B && B.pw ? '、PWR↔' + SINK_NAME[B.pw.sink] + ' ' + TFP.hPW : '') + ' W/m²K（腔內空氣＋支撐柱）；' + (isFlat() ? 'RF、Digital 平對接（只靠連接器接起來，熱不互通）。' : 'RF↔Digital 在板對板連接器那一段 ' + TFP.hB2B + ' W/m²K。') + '</p>' +
-    '<p class="pw">• 塑膠天線罩、天線面那一側不散熱（跟工具同一個假設：熱全部從兩面鰭片出去）→ 板子偏保守。基板底下的擴散熱阻（凸台正下方的熱點）工具沒算，這裡也沒有。</p>' +
+    '<p class="pw">• 塑膠天線罩、天線面那一側不散熱（跟工具同一個假設：熱全部從兩面鰭片出去）→ 板子偏保守。' + (P && (P.rear.spread || P.front.spread) ? '基座擴散：' + ['rear', 'front'].map(k => SINK_NAME[k] + (P[k].spread ? ' 等效 K ' + f0(P[k].spread.k) : ' 不計（整片同溫）')).join('、') + '。' : '「基座擴散」沒選 → 基座整片同溫，看不到熱源正下方的熱點。') + '</p>' +
     (F ? '<p style="color:var(--ink3)">網格 ' + F.nx + ' × ' + F.nz + '（' + f1(F.dx) + ' mm）· 固定溫度元件 ' + F.nFix + ' 顆 · ' + F.it + ' 次疊代 · ' + Math.round(F.ms) + ' ms</p>' : '');
 }
 /* 游標提示：熱分佈模式下指到板子、殼體、鰭片時寫出那一點的溫度 */
@@ -1186,8 +1230,8 @@ function tfTip(h) {
   if (l >= 0 && TFLD && TFLD.V[l]) return one(LAYER_NAME[part.name], '熱分佈 · 估計', tfAt(l, lp.x, lp.z)) + est;
   if (part.name === 'rear' || part.name === 'front') {
     const k = part.name;
-    if (u.kind === 'fin') { const s = k === 'rear' ? LAY.yBase0 - lp.y : lp.y - LAY.yFC1; return one(SINK_NAME[k] + '鰭片', '工具的計算', finT(k, lp.x, s)) + trow('離基板', f1(Math.max(0, s)) + ' mm'); }
-    if (u.therm === 'x') return one(SINK_NAME[k], '工具的計算', rootT(k, lp.x)) + '<div style="color:var(--ink3);font-size:0.7rem">基板溫度＝T_base（' + SINK_NAME[k] + '）＋ 元件相對高度 × Slope（沿長度方向）</div>';
+    if (u.kind === 'fin') { const s = k === 'rear' ? LAY.yBase0 - lp.y : lp.y - LAY.yFC1; return one(SINK_NAME[k] + '鰭片', '工具的計算', finT(k, lp.x, s, lp.z)) + trow('離基板', f1(Math.max(0, s)) + ' mm'); }
+    if (u.therm === 'x') return one(SINK_NAME[k], '工具的計算', rootT(k, lp.x, lp.z)) + (P[k].spread ? trow('基座擴散', (spAt(k, lp.x, lp.z) >= 0 ? '+' : '−') + f1(Math.abs(spAt(k, lp.x, lp.z))) + ' °C（比整片平均）') : '') + '<div style="color:var(--ink3);font-size:0.7rem">基板溫度＝T_base（' + SINK_NAME[k] + '）＋ 元件相對高度 × Slope（沿長度方向）' + (P[k].spread ? '＋ 基座擴散' : '') + '</div>';
   }
   return null;
 }
@@ -1669,8 +1713,8 @@ function pedMesh(o) {
   return m;
 }
 /* 鰭片的溫度：每個頂點照 x（基板溫度）與離基板的距離 s（1D 鰭片方程式） */
-function paintFin(geo, k, sOf) { const pos = geo.attributes.position, tv = new Float32Array(pos.count);
-  for (let i = 0; i < pos.count; i++) tv[i] = finT(k, pos.getX(i), sOf(pos.getY(i))); geo.userData.tv = tv; return thermAttr(geo); }
+function paintFin(geo, k, sOf) { const pos = geo.attributes.position, tv = new Float32Array(pos.count), sw = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) { const q = sOf(pos.getY(i)); tv[i] = finT(k, pos.getX(i), q); sw[i] = finDec(k, q); } geo.userData.tv = tv; geo.userData.spw = sw; geo.userData.sinkK = k; return thermAttr(geo); }
 /* ── 後殼：基板（鰭片側烤漆、腔體側壓鑄面）＋外框牆（到前蓋）＋鰭片＋凸台＋BF IC 分隔牆＋熱管 ── */
 function buildRear() {
   const grp = new THREE.Group(); grp.name = 'rear';
@@ -2282,7 +2326,7 @@ function applyModeTo(root) {
     const u = o.userData, k = u.kind, real = u.mat || o.material;
     let mat = real;
     if (m === 'therm') {
-      if (k === 'fin' || u.therm === 'x') mat = o.geometry && o.geometry.attributes.tv ? MAT.therm : MAT.grey;
+      if (k === 'fin' || u.therm === 'x') mat = o.geometry && o.geometry.attributes.tv ? (o.geometry.userData.sinkK === 'front' ? MAT.thermF : MAT.therm) : MAT.grey;
       else if (k === 'comp' || k === 'ghost') {
         if (THV.comp === 'temp') mat = u.inst ? compMatOf(o, u.inst) : MAT.grey;
         else { const lv = marginLevel(u.inst && u.inst.row.margin); mat = lv ? LV_MAT[MARGIN_LEVELS.indexOf(lv)] : MAT.grey; }
@@ -2321,11 +2365,12 @@ function applyMode() {
 /* 各部件的溫度範圍（圖例每一列，也給測試讀）：{ k, label, min, max, est, off } */
 function thermParts() {
   const g = P.g, F = TFLD, st = F ? F.st : [null, null, null], out = [], v = thermVis(), x1 = g.Btm + P.lay.Lb;
+  const sr = (k, s) => { const q = sinkRange(k, s); return [q.lo, q.hi]; };
   const add = (k, label, a, b, est, vis) => out.push({ k, label, min: Math.min(a, b), max: Math.max(a, b), est: !!est, off: !vis });
-  add('rbase', '後殼基板 底→頂', rootT('rear', 0), rootT('rear', x1), false, v.rbase);
-  if (P.rear.FH > 0) add('rtip', '後殼鰭尖 底→頂', finT('rear', 0, P.rear.FH), finT('rear', x1, P.rear.FH), false, v.rtip);
-  add('fbase', '前蓋 底→頂', rootT('front', 0), rootT('front', x1), false, v.fbase);
-  if (P.front.FH > 0) add('ftip', '前蓋鰭尖 底→頂', finT('front', 0, P.front.FH), finT('front', x1, P.front.FH), false, v.ftip);
+  add('rbase', '後殼基板 底→頂', ...sr('rear'), false, v.rbase);
+  if (P.rear.FH > 0) add('rtip', '後殼鰭尖 底→頂', ...sr('rear', P.rear.FH), false, v.rtip);
+  add('fbase', '前蓋 底→頂', ...sr('front'), false, v.fbase);
+  if (P.front.FH > 0) add('ftip', '前蓋鰭尖 底→頂', ...sr('front', P.front.FH), false, v.ftip);
   if (v.ts.length) { const tf = v.ts.map(o => timFaces(o)); add('tim', 'TIM 介面', Math.min(...tf.map(f => f.Ta)), Math.max(...tf.map(f => f.Tb)), false, v.tim); }
   const cf = v.cs.map(compFaces).filter(f => isFinite(f.Ta));
   if (cf.length) {
@@ -2410,10 +2455,10 @@ function thermEval(q) {
     const o = LAY.inst.find(i => i.key === q.ck);
     if (o && hasTim(o)) { const f = timFaces(o), s = Math.abs(f.yb - f.ya) > 1e-4 ? Math.min(1, Math.max(0, (y - f.ya) / (f.yb - f.ya))) : 0;
       return { T: timTempAt(o, y), name: o.row.name + (o.row.qty > 1 ? ' #' + (o.i + 1) : '') + ' TIM', sub: (s < 0.05 ? '貼凸台那一面' : s > 0.95 ? '貼元件那一面' : '凸台→元件 ' + Math.round(s * 100) + '%') + ' · 工具的計算', est: false }; }
-    return { T: rootT(q.part === 'front' ? 'front' : 'rear', x), name: 'TIM', sub: '元件已不在這裡 · 基板溫度', est: false };
+    return { T: rootT(q.part === 'front' ? 'front' : 'rear', x, z), name: 'TIM', sub: '元件已不在這裡 · 基板溫度', est: false };
   }
-  if (q.k === 'fin') { const s = q.part === 'rear' ? LAY.yBase0 - y : y - LAY.yFC1; return { T: finT(q.part, x, s), name: SINK_NAME[q.part] + '鰭片', sub: '離基板 ' + f1(Math.max(0, s)) + ' mm · 工具的計算', est: false }; }
-  if (q.k === 'base') return { T: rootT(q.part, x), name: SINK_NAME[q.part], sub: '距底端 ' + f1(x - g.Btm) + ' mm · 工具的計算', est: false };
+  if (q.k === 'fin') { const s = q.part === 'rear' ? LAY.yBase0 - y : y - LAY.yFC1; return { T: finT(q.part, x, s, z), name: SINK_NAME[q.part] + '鰭片', sub: '離基板 ' + f1(Math.max(0, s)) + ' mm · 工具的計算', est: false }; }
+  if (q.k === 'base') return { T: rootT(q.part, x, z), name: SINK_NAME[q.part], sub: '距底端 ' + f1(x - g.Btm) + ' mm · 工具的計算', est: false };
   const l = LAYERS.indexOf(q.k);
   return { T: TFLD && l >= 0 && TFLD.V[l] ? tfAt(l, x, z) : NaN, name: LAYER_NAME[q.k] || q.k, sub: '估計', est: true };
 }
@@ -2425,8 +2470,9 @@ function thermMax() {
   vis.cs.forEach(o => { const f = compFaces(o); if (isFinite(f.Tb) && (!best || f.Tb > best.f.Tb)) best = { o, f }; });
   if (best) { const o = best.o, fc = faceOf(o);
     out.push({ k: 'comp', name: o.row.name + (o.row.qty > 1 ? ' #' + (o.i + 1) : ''), T: best.f.Tb, sub: (best.f.Tb - best.f.Ta > 0.05 ? fc.far + (best.o.row.r2 && best.o.row.r2.on ? '（2R）' : ' ≈Tj（估）') + '· Tc ' + fc.l + ' ' + f1(best.f.Ta) : 'Tc ' + fc.l + '（Rjc＝0：兩面一樣）'), est: best.f.Tb - best.f.Ta > 0.05, part: o.part, pos: V(o.x, best.f.yb, o.z), off: !vis.comp }); }
-  out.push({ k: 'rbase', name: '後殼基板', T: rootT('rear', x1), sub: '頂端（離 I/O 最遠）· 工具的計算', est: false, part: 'rear', pos: V(x1, LAY.yCavR, P.lay.W / 2), off: !vis.rbase });
-  out.push({ k: 'fbase', name: '前蓋', T: rootT('front', x1), sub: '頂端（離 I/O 最遠）· 工具的計算', est: false, part: 'front', pos: V(x1, LAY.yFC1, LAY.wall + 4), off: !vis.fbase });
+  const br = sinkRange('rear'), bf = sinkRange('front'), at = q => q.z == null ? '頂端（離 I/O 最遠）' : '最熱的熱源下方（含基座擴散）';
+  out.push({ k: 'rbase', name: '後殼基板', T: br.hi, sub: at(br) + '· 工具的計算', est: false, part: 'rear', pos: V(br.x, LAY.yCavR, br.z == null ? P.lay.W / 2 : br.z), off: !vis.rbase });
+  out.push({ k: 'fbase', name: '前蓋', T: bf.hi, sub: at(bf) + '· 工具的計算', est: false, part: 'front', pos: V(bf.x, LAY.yFC1, bf.z == null ? LAY.wall + 4 : bf.z), off: !vis.fbase });
   const F = TFLD && TFLD.seq === TF_SEQ ? TFLD : null;
   if (F) LAYERS.forEach((k, l) => {
     const v = F.T[l]; if (!v) return;
@@ -2658,11 +2704,11 @@ const CAP_PART = { alR: 'rear', alF: 'front', rad: 'front', pcbrf: 'rf', pcbdg: 
 const CAP_COMPILE = function (sh) {
   const u = this.userData.cap; thermUni(sh); Object.assign(sh.uniforms, u);
   sh.vertexShader = 'varying vec3 vCapW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCapW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz;');
-  sh.fragmentShader = THERM_GLSL + 'uniform float capMode;\nuniform float capSg;\nuniform mat4 capToPart;\nuniform sampler2D capMap;\nuniform vec4 capRect;\nuniform float capOff;\nuniform vec4 capH0;\nuniform vec4 capH1;\nuniform vec4 capU;\nvarying vec3 vCapW;\n' +
+  sh.fragmentShader = THERM_GLSL + 'uniform float capMode;\nuniform float capSg;\nuniform mat4 capToPart;\nuniform sampler2D capMap;\nuniform vec4 capRect;\nuniform float capOff;\nuniform vec4 capH0;\nuniform vec4 capH1;\nuniform vec4 capU;\nuniform sampler2D spMap;\nuniform vec2 spLW;\nvarying vec3 vCapW;\n' +
     'float capCosh( float a ) { return 0.5 * ( exp( a ) + exp( -a ) ); }\n' +
     sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' +
     '  vec3 cp = ( capToPart * vec4( vCapW, 1.0 ) ).xyz;\n  float T;\n' +
-    '  if ( capMode < 0.5 ) {\n    float tb = capH0.x + clamp( cp.x - capH0.y, 0.0, capH0.z ) * capH0.w, s = clamp( ( cp.y - capH1.w ) * capSg, 0.0, capH1.z );\n' +
+    '  if ( capMode < 0.5 ) {\n    float tb = capH0.x + clamp( cp.x - capH0.y, 0.0, capH0.z ) * capH0.w + texture2D( spMap, cp.xz / spLW ).r, s = clamp( ( cp.y - capH1.w ) * capSg, 0.0, capH1.z );\n' +
     '    T = capH1.x + ( tb - capH1.x ) * capCosh( capH1.y * ( capH1.z - s ) ) / capCosh( capH1.y * capH1.z );\n  }\n' +
     '  else if ( capMode < 1.5 ) T = texture2D( capMap, ( cp.xz - capRect.xy ) / capRect.zw ).r + capOff;\n' +
     '  else {\n    vec4 c = texture2D( capMap, vec2( ( ( capU.z > 0.5 ? cp.x : cp.z ) - capU.x ) / ( capU.y - capU.x ), 0.5 ) );\n' +
@@ -2676,8 +2722,8 @@ function capTMat(k) {
   const m = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: THREE.NotEqualStencilFunc,
     stencilFail: THREE.ReplaceStencilOp, stencilZFail: THREE.ReplaceStencilOp, stencilZPass: THREE.ReplaceStencilOp });
   m.userData.cap = { capMode: { value: 0 }, capSg: { value: 1 }, capToPart: { value: new THREE.Matrix4() }, capMap: { value: null }, capRect: { value: new THREE.Vector4(0, 0, 1, 1) }, capOff: { value: 0 },
-    capH0: { value: new THREE.Vector4() }, capH1: { value: new THREE.Vector4() }, capU: { value: new THREE.Vector4(0, 1, 0, 0) } };
-  m.onBeforeCompile = CAP_COMPILE; m.customProgramCacheKey = () => 'rru3dfr2-cap-1';
+    capH0: { value: new THREE.Vector4() }, capH1: { value: new THREE.Vector4() }, capU: { value: new THREE.Vector4(0, 1, 0, 0) }, ...SP_U[k === 'alF' || k === 'rad' ? 'front' : 'rear'] };
+  m.onBeforeCompile = CAP_COMPILE; m.customProgramCacheKey = () => 'rru3dfr2-cap-2';
   return (CAP_T[k] = m);
 }
 /* 元件切面（每一片板子一張）：沿切面水平方向 512 格，每格記切到的那一顆的 (Ta, Tb, ya, yb) */
@@ -2769,7 +2815,7 @@ function renderComp() {
         (bf ? '<span></span><span></span>' : '<button type="button" class="ibtn c-rot" aria-pressed="false" aria-label="' + n + ' 水平轉 90°">⟳</button>' +
           '<button type="button" class="ibtn c-r" title="橫向回到自動、轉向回到預設' + (multi ? '、每一顆的 3D 長度位置回到跟著元件相對高度' : '') + '" aria-label="重設 ' + n + '">↺</button>') + '</div>';
       if (multi && !bf) list.forEach((o, i) => { h += '<div class="cr sub crow" data-row="' + key + '" data-i="' + i + '" hidden><span class="cn">' + eyeBtn('c-eye1', n + ' 第 ' + (i + 1) + ' 顆') + '<b>#' + (i + 1) + '</b><small></small></span>' +
-        '<input class="fld c-h1" type="number" step="1" inputmode="decimal" title="這一顆在 3D 的長度位置（距三片板子最下緣）。只改 3D：溫度照元件設定的元件相對高度算。空白＝跟著元件相對高度" aria-label="' + n + ' 第 ' + (i + 1) + ' 顆的 3D 長度位置 (mm)，空白＝跟著元件相對高度">' +
+        '<input class="fld c-h1" type="number" step="1" inputmode="decimal" title="這一顆在 3D 的長度位置（距三片板子最下緣）。局部環溫（高度 × 0.03）照元件設定的元件相對高度算；參數控制台有選「基座擴散」時，擴散照這個位置算。空白＝跟著元件相對高度" aria-label="' + n + ' 第 ' + (i + 1) + ' 顆的 3D 長度位置 (mm)，空白＝跟著元件相對高度">' +
         stepHtml(r.key + '#' + i, n + ' 第 ' + (i + 1) + ' 顆') + '<button type="button" class="ibtn c-rot1" aria-pressed="false" aria-label="' + n + ' 第 ' + (i + 1) + ' 顆水平轉 90°">⟳</button>' +
         '<button type="button" class="ibtn c-r1" title="這一顆：橫向回到自動、轉向回到預設、3D 長度位置回到跟著元件相對高度" aria-label="重設 ' + n + ' 第 ' + (i + 1) + ' 顆">↺</button></div>'; });
     });
@@ -3157,6 +3203,7 @@ function renderFin() {
       '<dt>h · η_fin</dt><dd>' + f2(s.h) + ' W/m²K · ' + (isFinite(s.eta) ? s.eta.toFixed(3) : '—') + '</dd>' +
       '<dt>熱負載（實際）</dt><dd>' + f1(s.Q) + ' W</dd>' +
       '<dt>基板溫度 T_base</dt><dd>' + f1(s.THB) + ' °C</dd>' +
+      '<dt title="參數控制台「基座擴散」：瓶頸元件正下方的基座比整片平均熱多少">基座擴散</dt><dd>' + (s.spread ? 'K ' + f0(s.spread.k) + ' · 瓶頸下方 ' + (s.spread.bn >= 0 ? '+' : '−') + f1(Math.abs(s.spread.bn)) + ' °C' : '不計（整片同溫）') + '</dd>' +
       '<dt>瓶頸</dt><dd>' + esc(s.bn || '—') + '</dd></dl>';
     if (k === 'front' && s.capShare > 0) h += '<p class="note">塑膠窗旁 <b>' + Math.round(s.capShare * 100) + '%</b> 的鰭片照掃描角斜切（面積已計入計算）；3D 每片每 ' + f1(P.lay.L / Math.max(40, Math.min(600, Math.round(P.lay.L / 2)))) + ' mm 取一點。</p>';
     return h;
@@ -3392,10 +3439,10 @@ function commitMove(o, nx, nz) {
 function moveTip(e, o, nx, nz) {
   const r = o.row, hh = nx - P.g.Btm, dh = hh - r.hgt, dT = r.W > 0 ? dh * P.g.Slope : 0, tip = $('tip'), sr = stage.getBoundingClientRect(), mu = multiOf(o);
   tip.innerHTML = '<b>' + esc(r.name) + '</b>' + (r.qty > 1 ? ' <span style="color:var(--ink3)">第 ' + (o.i + 1) + '/' + r.qty + ' 顆</span>' : '') +
-    (mu ? trow('3D 位置（這一顆）', f1(hh) + ' mm') + trow('元件相對高度', f1(r.hgt) + ' mm（溫度照這個算）')
+    (mu ? trow('3D 位置（這一顆）', f1(hh) + ' mm') + trow('元件相對高度', f1(r.hgt) + ' mm（' + (P[o.sink].spread ? '局部環溫' : '溫度') + '照這個算）')
       : trow('元件相對高度', f1(hh) + ' mm' + (Math.abs(dh) > 0.01 ? '（原 ' + f1(r.hgt) + '）' : ''))) + trow('橫向（距板子左緣）', f1(nz - o.bd.r.z0) + ' mm') +
     (!mu && r.W > 0 && Math.abs(dh) > 0.01 ? trow('估計溫度', (dT >= 0 ? '+' : '') + f2(dT) + ' °C → ' + r.ref + ' ' + f1(r.Tref + dT)) : '') +
-    '<div style="color:var(--ink3);font-size:0.7rem;margin-top:3px">' + (mu ? '一列多顆：長度只改 3D 這一顆的位置（計算用的元件相對高度不變）· ' : '放開＝寫回元件設定 · ') + 'Shift 只動一個方向</div>';
+    '<div style="color:var(--ink3);font-size:0.7rem;margin-top:3px">' + (mu ? '一列多顆：長度只改 3D 這一顆的位置（計算用的元件相對高度不變' + (P[o.sink].spread ? '，基座擴散照新位置算' : '') + '）· ' : '放開＝寫回元件設定 · ') + 'Shift 只動一個方向</div>';
   tip.hidden = false;
   if (e) { tip.style.left = Math.min(e.clientX - sr.left + 16, sr.width - 280) + 'px'; tip.style.top = Math.max(8, e.clientY - sr.top + 14) + 'px'; }
 }
@@ -3510,7 +3557,7 @@ function partTip(h) {
 }
 function pedTipHtml(o) {
   return '<b>凸台</b> <span style="color:var(--ink3)">' + SINK_NAME[o.sink] + ' → ' + esc(o.row.name) + (o.row.qty > 1 ? ' #' + (o.i + 1) : '') + '</span>' + trow('高', f1(o.pedH) + ' mm') + trow('接觸面', f1(o.fx) + ' × ' + f1(o.fz) + ' mm（' + esc(o.ct.label) + '）') +
-    (state.mode === 'therm' ? trow('溫度', f1(rootT(o.sink, o.x)) + ' °C（基板溫度）') : '');
+    (state.mode === 'therm' ? trow('溫度', f1(rootO(o)) + ' °C（基板溫度）') : '');
 }
 function tipHtml(o, what, hit) {
   const r = o.row, lv = marginLevel(r.margin), fc = faceOf(o);
@@ -3520,7 +3567,7 @@ function tipHtml(o, what, hit) {
   h += trow('位置', PART_NAME[o.part] + ' · ' + sideTxt(o));
   if (o.bf) h += trow('BF IC 陣列', '第 ' + (o.bf.row + 1) + ' 列、第 ' + (o.bf.col + 1) + ' 行') +
     (o.bf.grp != null ? trow('分組', ((P.bf.plan.groups || []).find(g => g.grp === o.bf.grp) || {}).side + '半那一組（H／V 極化各一半）') : '') + trow('3D 位置', f1(o.x - P.g.Btm) + ' mm（溫度用最上面那一列 ' + f1(r.hgt) + ' mm 算）');
-  else h += trow('元件相對高度', f1(r.hgt) + ' mm' + (o.clamped ? '（超出板子，擺在板邊）' : '')) + (o.ownL ? trow('3D 位置（這一顆）', f1(o.h3) + ' mm（只改 3D；溫度照元件相對高度算）') : '') +
+  else h += trow('元件相對高度', f1(r.hgt) + ' mm' + (o.clamped ? '（超出板子，擺在板邊）' : '')) + (o.ownL ? trow('3D 位置（這一顆）', f1(o.h3) + ' mm（' + (P[o.sink].spread ? '基座擴散照這個位置算；局部環溫照元件相對高度' : '只改 3D；溫度照元件相對高度算') + '）') : '') +
     trow('橫向（距板子左緣）', f1(o.z - o.bd.r.z0) + ' mm' + (o.auto ? '（自動）' : ''));
   if (r.W > 0) {
     h += trow('單顆功耗', f2(r.P) + ' W') + (r.r2 ? '<div style="color:' + (r.r2.on ? 'var(--ink2)' : '#9a5b06') + ';font-size:0.7rem">' + esc(r.r2.txt) + '</div>' : '') + trow('Tc（' + fc.l + '）', f1(r.Tc) + ' °C') + trow('Tj', f1(r.Tj) + ' °C') + trow('限溫 ' + esc(r.ref || ''), f1(r.lim) + ' °C') +
@@ -4229,7 +4276,7 @@ function update(data, hooks) {
   DB_SPECS = data.specs || {}; ROLE_REF_CACHE.clear();
   const newProj = !P || P.key !== data.key;
   HOST.E = normEdit(data.edit);
-  P = Object.assign({}, data); P.r = Object.assign({}, (data.edit && data.edit.r) || {}); delete P.specs; delete P.edit;   // P.r＝3D 的圓角（layout3d_fr2.r）
+  P = Object.assign({}, data); P.r = Object.assign({}, (data.edit && data.edit.r) || {}); delete P.specs; delete P.edit; spPrep();   // P.r＝3D 的圓角（layout3d_fr2.r）
   if (newProj) { SELK = null; CEXP.clear(); THV.probes = []; PRB_N = 0; if (THV.placing) probePlacing(false); if (!onScreen()) REFRAME = true; }
   $('loading').hidden = true; gate(null);
   // 合板（沒有 PWR 板）：工具列「部件」的 PWR 鈕藏起來、複選裡拿掉它
