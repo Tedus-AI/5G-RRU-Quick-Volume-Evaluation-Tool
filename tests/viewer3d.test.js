@@ -1091,8 +1091,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
     await page.fill('#r3d-cut-len', '20'); await page.press('#r3d-cut-len', 'Enter'); await idle();
     // 按住連續：只重畫鰭片，放開才存
     const hold = await page.evaluate(async () => { const b = document.querySelector('#r3d-pn-fin [data-cutk="len"] [data-hold="1"]'), r = b.getBoundingClientRect(), o = { bubbles: true, button: 0, clientX: r.left + 5, clientY: r.top + 5, pointerId: 1 };
-      const l0 = layout3d.cut.len; b.dispatchEvent(new PointerEvent('pointerdown', o)); await new Promise(res => setTimeout(res, 1000));
-      const mid = { cfg: RRU3D.dbg.cutCfg().len, saved: layout3d.cut.len }; window.dispatchEvent(new PointerEvent('pointerup', o)); await new Promise(res => setTimeout(res, 50));
+      const l0 = layout3d.cut.len; b.dispatchEvent(new PointerEvent('pointerdown', o)); const t0 = performance.now(), len = () => RRU3D.dbg.cutCfg().len;
+      await new Promise(res => setTimeout(res, 1000)); while (len() <= l0 + 4 && performance.now() - t0 < 15000) await new Promise(res => setTimeout(res, 200));   // 軟體繪圖每一步要重畫鰭片、連發變慢 → 等到走了 3 步以上（沒有連發就會逾時、照樣失敗）
+      const mid = { cfg: len(), saved: layout3d.cut.len, ms: Math.round(performance.now() - t0) }; window.dispatchEvent(new PointerEvent('pointerup', o)); await new Promise(res => setTimeout(res, 50));
       return { l0, mid, after: layout3d.cut.len, cfg: RRU3D.dbg.cutCfg().len }; });
     await idle();
     ok('按住「＋」→ 連續加長（第一下立刻動、之後連發）；按住時只重畫鰭片，放開才寫回 layout3d', hold.mid.cfg > hold.l0 + 4 && hold.mid.saved === hold.l0 && hold.after === hold.cfg && hold.after >= hold.mid.cfg, hold);
