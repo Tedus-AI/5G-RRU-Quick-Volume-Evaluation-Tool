@@ -290,7 +290,7 @@ function tfFix() {
   const g = P.g, out = [];
   (LAY ? LAY.inst : []).forEach(o => {
     const r = o.row; if (!(r.W > 0) || !isFinite(r.Tc)) return;
-    const top = o.side !== 'filter', T0 = top && isFinite(r.Tj) ? (r.Tc + r.Tj) / 2 : r.Tc;
+    const top = o.side !== 'filter', T0 = top && isFinite(r.Tj) ? (r.r2 && r.r2.on && r.r2.Tpcb != null ? r.r2.Tpcb : (r.Tc + r.Tj) / 2) : r.Tc;   // 2R：焊盤處的板子溫度由工具算
     out.push({ o, T: T0 + rootT(o.x) - rootT(g.Btm + r.hgt), top, x0: o.x - o.bL / 2, x1: o.x + o.bL / 2, z0: o.z - o.bW / 2, z1: o.z + o.bW / 2 });
   });
   return out;
@@ -464,7 +464,7 @@ function compFaces(o) {
   const ya = up ? tP + h : 0, yb = up ? tP : -h;
   if (r.W > 0 && isFinite(r.Tc)) {
     const d = rootT(o.x) - rootT(P.g.Btm + r.hgt), Ta = r.Tc + d;
-    return { Ta, Tb: isFinite(r.Tj) ? r.Tj + d : Ta, ya, yb, calc: true };
+    return { Ta, Tb: r.r2 && r.r2.on ? r.r2.Tc2 + d : isFinite(r.Tj) ? r.Tj + d : Ta, ya, yb, calc: true };   // 2R：另一面也有熱流出去 → 那一面的 Tc（Tj − q × θJC）
   }
   const T = tfAt(0, o.x, o.z); return { Ta: T, Tb: T, ya, yb, calc: false };
 }
@@ -490,7 +490,7 @@ function compMatOf(m, o) { const f = compFaces(o); return isFinite(f.Ta) ? ctMat
    貼元件那一面＝基板溫度＋P×R_TIM（P＝單顆功耗、R_TIM＝工具算的介面熱阻）。IC top／Metal Face／None 的元件那一面就是工具的 Tc（R_int＝0）；
    Copper Coin／Thermal Via 再往上經過銅塊／導熱孔（R_int）才到 Tc。不發熱的元件（或沒有 R_TIM）兩面都是基板溫度 */
 function timFaces(o, m) {
-  const r = o.row, Th = rootT(o.x), y = (m && m.userData.timY) || timY(o), d = r.W > 0 && isFinite(r.P * r.Rtim) ? r.P * r.Rtim : 0;
+  const r = o.row, Th = rootT(o.x), y = (m && m.userData.timY) || timY(o), d = r.W > 0 && isFinite(r.P1 * r.Rtim) ? r.P1 * r.Rtim : 0;
   return { Ta: Th, Tb: Th + d, ya: y[0], yb: y[1], calc: r.W > 0 && isFinite(r.Rtim) };
 }
 function timTempAt(o, y, m) {
@@ -2504,7 +2504,7 @@ function thermEval(q) {
       const f = compFaces(o), fc = faceOf(o), nm = o.row.name + (o.row.qty > 1 ? ' #' + (o.i + 1) : '');
       if (!f.calc) return { T: f.Ta, name: nm, sub: '不發熱：底下 PCB 的估計', est: true };
       const s = Math.abs(f.yb - f.ya) > 1e-4 ? Math.min(1, Math.max(0, (y - f.ya) / (f.yb - f.ya))) : 0;
-      return { T: compTempAt(o, y), name: nm, sub: s < 0.05 ? 'Tc ' + fc.l + '（工具的計算）' : s > 0.95 ? fc.far + ' ≈Tj（估）' : '本體 ' + fc.l + '→' + fc.far + ' ' + Math.round(s * 100) + '%（估）', est: s >= 0.05 };
+      return { T: compTempAt(o, y), name: nm, sub: s < 0.05 ? 'Tc ' + fc.l + '（工具的計算）' : s > 0.95 ? fc.far + (o.row.r2 && o.row.r2.on ? '（2R，工具的計算）' : ' ≈Tj（估）') : '本體 ' + fc.l + '→' + fc.far + ' ' + Math.round(s * 100) + '%（估）', est: s >= 0.05 };
     }
     return { T: tfAt(0, x, z), name: 'PCB', sub: '元件已不在這裡 · 估計', est: true };
   }
@@ -2527,7 +2527,7 @@ function thermMax() {
   let best = null;
   vis.cs.forEach(o => { const f = compFaces(o); if (isFinite(f.Tb) && (!best || f.Tb > best.f.Tb)) best = { o, f }; });
   if (best) { const o = best.o, fc = faceOf(o);
-    out.push({ k: 'comp', name: o.row.name + (o.row.qty > 1 ? ' #' + (o.i + 1) : ''), T: best.f.Tb, sub: (best.f.Tb - best.f.Ta > 0.05 ? fc.far + ' ≈Tj（估）· Tc ' + fc.l + ' ' + f1(best.f.Ta) : 'Tc ' + fc.l + '（Rjc＝0：兩面一樣）'), est: best.f.Tb - best.f.Ta > 0.05, part: 'pcb', pos: V(o.x, best.f.yb, o.z), off: !vis.comp }); }
+    out.push({ k: 'comp', name: o.row.name + (o.row.qty > 1 ? ' #' + (o.i + 1) : ''), T: best.f.Tb, sub: (best.f.Tb - best.f.Ta > 0.05 ? fc.far + (best.o.row.r2 && best.o.row.r2.on ? '（2R）' : ' ≈Tj（估）') + '· Tc ' + fc.l + ' ' + f1(best.f.Ta) : 'Tc ' + fc.l + '（Rjc＝0：兩面一樣）'), est: best.f.Tb - best.f.Ta > 0.05, part: 'pcb', pos: V(o.x, best.f.yb, o.z), off: !vis.comp }); }
   out.push({ k: 'base', name: '散熱器基板', T: rootT(g.Btm + g.L_pcb), sub: '頂端（離 I/O 最遠）· 工具的計算', est: false, part: 'hsk', pos: V(g.Btm + g.L_pcb, LAY.yTop, P.r.W / 2), off: !vis.base });
   const F = TFLD && TFLD.seq === TF_SEQ ? TFLD : null;
   if (F) [[0, 'pcb', 'PCB', 'pcb'], [1, 'shd', '屏蔽罩', 'shield'], [2, 'fil', '濾波器', 'filter']].forEach(([l, k, name, part]) => {
@@ -3838,17 +3838,17 @@ const trow = (k, v) => '<div class="row"><span>' + k + '</span><span>' + v + '</
 function tipHtml(o, what, hit) {
   const r = o.row, em = estMargin(r), lv = marginLevel(em), pk = o.pocket, est = r.W > 0 && Math.abs(dHgt(r)) > 0.01, fc = faceOf(o);
   let h = '<b>' + esc(r.name) + '</b> <span style="color:var(--ink3)">' + r.cat + (r.qty > 1 ? ' · 第 ' + (o.i + 1) + '/' + r.qty + ' 顆' : '') + '</span>';
-  h += trow('單顆功耗', f2(r.P) + ' W') + trow('判定溫度', r.ref + (r.ref === 'Tc' ? '（' + fc.l + '）' : '') + ' ' + f1(r.Tref + dTemp(r)) + ' °C' + (est ? '（估）' : '') + ' / 限溫 ' + r.lim);
+  h += trow('單顆功耗', f2(r.P) + ' W') + (r.r2 ? '<div style="color:' + (r.r2.on ? 'var(--ink2)' : '#9a5b06') + ';font-size:0.7rem">' + esc(r.r2.txt) + '</div>' : '') + trow('判定溫度', r.ref + (r.ref === 'Tc' ? '（' + fc.l + '）' : '') + ' ' + f1(r.Tref + dTemp(r)) + ' °C' + (est ? '（估）' : '') + ' / 限溫 ' + r.lim);
   h += trow('裕度', f1(em) + ' °C' + (lv ? '<span class="lv" style="background:' + lv.mk + '">' + lv.label + '</span>' : ''));
   if (state.mode === 'therm' && hit && hit.object.userData.kind === 'tim') {   // 熱分佈：TIM＝貼散熱器那一面（基板溫度）→ 貼元件那一面（＋P×R_TIM）
     const f = timFaces(o, hit.object), y = partOf(hit.object).worldToLocal(hit.point.clone()).y;
     h += trow('TIM 散熱器面', f1(f.Ta) + ' °C（基板溫度）') + trow('TIM 元件面', f1(f.Tb) + ' °C' + (f.calc ? '（＋' + f2(f.Tb - f.Ta) + '）' : '（不發熱）')) +
       trow('游標處', f1(timTempAt(o, y, hit.object)) + ' °C') + '<div style="color:var(--ink3);font-size:0.7rem">工具的計算：溫升組成的「介面」那一段' +
-      (f.calc ? '＝P×R_TIM＝' + f2(r.P) + ' W × ' + (+r.Rtim).toFixed(3) + ' °C/W' : '') + '</div>';
+      (f.calc ? '＝P×R_TIM＝' + f2(r.P1) + ' W × ' + (+r.Rtim).toFixed(3) + ' °C/W' : '') + '</div>';
   } else if (state.mode === 'therm' && THV.comp === 'temp') {   // 熱分佈：本體的顏色＝散熱面 Tc → 另一面 ≈Tj
     const f = compFaces(o);
     if (f.calc) {
-      h += trow('Tc ' + fc.l, f1(f.Ta) + ' °C（工具的計算）') + trow(fc.far.replace(/（.*$/, ''), '≈ ' + f1(f.Tb) + ' °C（估，接近 Tj）');
+      h += trow('Tc ' + fc.l, f1(f.Ta) + ' °C（工具的計算）') + trow(fc.far.replace(/（.*$/, ''), (r.r2 && r.r2.on ? f1(f.Tb) + ' °C（2R，工具的計算）' : '≈ ' + f1(f.Tb) + ' °C（估，接近 Tj）'));
       if (hit) { const y = partOf(hit.object).worldToLocal(hit.point.clone()).y; h += trow('游標處', '≈ ' + f1(compTempAt(o, y)) + ' °C'); }
     } else h += trow('顏色', isFinite(f.Ta) ? f1(f.Ta) + ' °C（不發熱：取底下 PCB 的估計）' : '—');
   }

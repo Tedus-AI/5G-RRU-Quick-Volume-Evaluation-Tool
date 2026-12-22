@@ -1082,6 +1082,7 @@ body.band-fr2.fr2-single .sidebar .fr2-dual-only,body.band-fr2:not(.fr2-single) 
 .sidebar .fr2-ar .rd-title{color:var(--sb-label);}
 /* FR2：銅塊、錫片只在有 Copper Coin 元件時出現（使用者要求：FR2 用不到就拿掉） */
 body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
+body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：有「另一面散到空氣」的元件才出現 */
 .fr2-na{padding:14px 16px;border:1px solid #cbd5e1;background:#f8fafc;color:#334155;border-radius:10px;font-size:.88rem;line-height:1.65;}
 .fr2-na b{color:#0f1b2d;}
 .vr-fr2-sinks{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;}
@@ -1095,6 +1096,10 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
 .vr-fr2-warn{margin:0;padding:8px 14px 8px 30px;background:#fffbeb;border-top:1px solid #f3d88f;color:#78350f;font-size:.8rem;line-height:1.6;}
 .an-sink{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;border:1px solid #cbd5e1;color:#334155;font-size:.68rem;font-weight:700;line-height:1.5;white-space:nowrap;}
 .an-sink.is-ovr{border-color:#0f766e;color:#0f5f58;background:#e8f7f4;}
+/* 2R（兩條熱路徑）的標籤：分析表、元件表、卡片共用；琥珀＝選了兩面但算不出來（照單一路徑算） */
+.r2-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;border:1px solid #7fb2dc;background:#eef6fd;color:#0b4f86;font-size:.68rem;font-weight:700;line-height:1.5;white-space:nowrap;}
+.r2-tag.is-warn{border-color:#e0b04c;background:#fffbeb;color:#7a4a05;}
+.via-k-note .r2-tag{margin-left:0;}
 /* FR2 元件設定「走哪一面」：改過的列整列淡青綠底（跟分類色、裕度色、紅色錯誤都分得開），那一格框線加深 */
 .comp-table th[data-col="Fr2Sink"]{width:172px;}
 .comp-table td.fr2-sink-cell select{width:100%;min-width:150px;max-width:180px;}   /* 選項文字最長 8 個字（跟著板子（前蓋））要整個看得到 */
@@ -1111,6 +1116,8 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
 <!-- Thermal Via 逐顆等效 K（與 AI-Thermal 逐字相同的共用檔）：Board_Type = Thermal Via 的基板熱阻 R_int -->
 <script src="viaCalc.js?v=__APP_VERSION__"></script>
 <script src="fr2Calc.js?v=__APP_VERSION__"></script>
+<!-- 2R（兩條熱路徑）：另一面經 via 到 PCB 散到空氣，或再接 TIM＋另一面的散熱器 -->
+<script src="twoR.js?v=__APP_VERSION__"></script>
 <!-- 3D 模擬視圖（viewer3d.js）用的 three.js：importmap 一定要在 module script 之前 -->
 <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }</script>
 </head>
@@ -1396,6 +1403,7 @@ body.band-fr2:not(.fr2-coin-on) .sidebar .fr2-coin{display:none!important;}
   <div class="section-body">
     <div class="row2"><div><label title="導熱方式＝Thermal Via 的元件，AI-Thermal「Thermal Via 計算」有完整的 via 設計時改用逐顆 K_eff；抓不到（沒有設計、資料不完整、暫不納入熱流評估、via 面積超過焊盤）才用這個通用值">Via K（通用值）</label><input type="number" id="K_Via" step="1" onchange="recalc()"></div><div><label title="只套用在通用值 K_Via：R_int ＝ 板厚 ÷ (K_Via × 擴散面積) ÷ 製程係數。逐顆 K_eff 已經算進銅壁、塞孔與 FR4 的比例，不再除這個係數">Via 製程係數</label><input type="number" id="Via_Eff" step="0.05" onchange="recalc()"></div></div>
     <div class="via-k-hint" title="導熱方式＝Thermal Via 的元件，AI-Thermal「Thermal Via 計算」有完整的 via 設計時改用它的 K_eff（元件設定的導熱方式底下會寫用哪一個）；抓不到才用這兩個通用值。">抓不到逐顆 K<sub>eff</sub> 時才用這兩個值</div>
+    <label class="r2-only" title="h_PCB：2R（另一面經 via 到 PCB）元件用。機殼裡 PCB 表面對空氣的 h，對流＋輻射、每一面；密閉機殼多半 5～12。PCB 等效 K 與板厚在 AI-Thermal 的 EE/RF/PWR 頁設定">PCB 表面 h (W/m²K)</label><input class="r2-only" type="number" id="h_PCB" step="0.5" min="0" onchange="recalc()">
     <label class="sb-sub">熱介面材料 TIM</label>
     <button class="tim-lib-btn" onclick="timLibViewOpen()" title="檢視全工具共用的 TIM 型號庫（k 值與填縫厚度）。本工具唯讀，新增／修改請到 AI-Thermal">TIM 型號庫</button>
     <div class="tim-lib-hint" title="每顆元件的 k 與填縫厚度由它選用的型號決定（型號在 AI-Thermal 的元件清單選；型號、k、廠商可參照 TIM 管理工具）。本工具只能檢視，新增／修改型號請到 AI-Thermal。">唯讀檢視；修改請到 AI-Thermal</div>
@@ -2191,6 +2199,7 @@ const DEFAULT_CONFIG = {
     "Fin_t": 1.2,
     "K_Via": 30.0,
     "Via_Eff": 0.9,
+    "h_PCB": 8,
     "K_Putty": 9.1,
     "t_Putty": 0.5,
     "K_Pad": 7.5,
@@ -2513,7 +2522,7 @@ const BUDGET_SEGS = [
   {key:'jc',  label:'Rjc',    color:'#0d366b', tip:'單顆功耗 × Rjc（以 Tc 判定的元件不含這段）'}
 ];
 function tempBudget(r,R,g){
-  const P=_num(r['Power(W)']);
+  const P=r.P_main!=null?r.P_main:_num(r['Power(W)']);   // 2R：主散熱路徑帶走的那一部分
   const v={h:_num(r['Height(mm)'])*g.Slope, hsk:(r.T_sink!=null?r.T_sink:R.T_hsk_base)-g.T_amb,/* FR2：前蓋／後殼各自的溫度 */ tim:P*r.R_TIM, int:P*r.R_int, jc:r.Temp_Label==='Tc'?0:P*r.R_jc};
   const segs=BUDGET_SEGS.map(s=>Object.assign({},s,{v:v[s.key]}));
   return {segs, ok:segs.every(s=>isFinite(s.v))&&isFinite(r.T_ref), tAmb:g.T_amb, limit:_num(r['Limit(C)']), tRef:r.T_ref, label:r.Temp_Label};
@@ -2999,7 +3008,7 @@ function init() {
   applyFinCustomUI();
   projectIdentitySet(null,'');
   setProjBand(undefined);   // 內建範例＝FR1
-  setProjPcbThickness(DEFAULT_CONFIG.pcb_thickness);   // 內建範例自帶板厚（真正的專案一律讀 AI-Thermal 的 pcb_thickness）
+  setProjPcbThickness(DEFAULT_CONFIG.pcb_thickness,DEFAULT_CONFIG.pcb_k);   // 內建範例自帶板厚（真正的專案一律讀 AI-Thermal 的 pcb_thickness）
   initSidebarLayout();
   migrateThickGlobals(gp);
   document.getElementById('loading').style.display='none';
@@ -3116,7 +3125,7 @@ function toggleSection(el){el.classList.toggle('collapsed');el.nextElementSiblin
 
 function readGlobals(){
   const empty=[];
-  ['T_amb','Margin','L_pcb','W_pcb','t_base','H_shield','H_filter','Top','Btm','Left','Right','Coin_L_Setting','Coin_W_Setting','Coin_T_Setting','K_Coin','Gap','Fin_t','K_Via','Via_Eff','K_Solder','t_Solder','Voiding','al_density','filter_density','shielding_density','pcb_surface_density','Draft_Angle','fin_ko_pct'].concat(FR2_NUM_KEYS).forEach(id=>{let el=document.getElementById(id);if(el&&el.tagName!=='SELECT'){G[id]=parseFloat(el.value)||0;if(String(el.value).trim()==='')empty.push(id);}});
+  ['T_amb','Margin','L_pcb','W_pcb','t_base','H_shield','H_filter','Top','Btm','Left','Right','Coin_L_Setting','Coin_W_Setting','Coin_T_Setting','K_Coin','Gap','Fin_t','K_Via','Via_Eff','h_PCB','K_Solder','t_Solder','Voiding','al_density','filter_density','shielding_density','pcb_surface_density','Draft_Angle','fin_ko_pct'].concat(FR2_NUM_KEYS).forEach(id=>{let el=document.getElementById(id);if(el&&el.tagName!=='SELECT'){G[id]=parseFloat(el.value)||0;if(String(el.value).trim()==='')empty.push(id);}});
   FR2_SELECT_KEYS.forEach(id=>{const el=document.getElementById(id);if(el)G[id]=el.value;});
   G._emptyIds=empty;   // 清空的欄位（parseFloat('')||0 會變 0，看不出是沒填）→ listBadGlobals 用
   G.fin_tech_selector_v2=document.getElementById('fin_tech_selector_v2').value;G.Slope=0.03;
@@ -3465,7 +3474,7 @@ function setProjThermalSpecs(ts){projThermalSpecs=(ts&&typeof ts==='object')?ts:
    Thermal Via 元件的板厚＝它所屬分類的這個值（ViaCalc.pcbOf）。**沒有退路**（使用者 2026-12：一律先在 AI-Thermal 填好板厚再計算；
    原本沒設定才用參數控制台的 t_PCB，那一格已拿掉）→ 有發熱的 Thermal Via 元件、它的分類沒設定 → 擋計算（listBadGlobals 的 pcb_thickness）。
    Copper Coin（銅塊厚度）不受影響。 */
-function setProjPcbThickness(p){projPcbThickness=(p&&typeof p==='object'&&!Array.isArray(p))?CompMerge.clone(p):{};}
+function setProjPcbThickness(p,k){const o=v=>(v&&typeof v==='object'&&!Array.isArray(v))?CompMerge.clone(v):{};projPcbThickness=o(p);projPcbK=o(k);}   // k＝pcb_k（PCB 等效 K，2R 用；同一個來源、同一個生命週期）
 const PCB_CAT_LABEL={rf:'RF',digital:'Digital',pwr:'PWR'};
 function pcbCatKey(cat){return String(cat||'').toLowerCase().replace(/_data$/,'');}
 /* 這顆元件的板厚該吃哪個值：{v, from:'pcb'|'global'|null, label}；不穿板 → v 0。
@@ -3481,7 +3490,7 @@ function thickWant(row,cat,pcb){
 }
 /* FR1 3D 的 PCB 板厚（只畫圖）：AI-Thermal 的 RF → Digital → PWR 板厚，都沒設定 → 2 mm（示意） */
 function pcbT3d(){for(const c of ['RF','Digital','PWR']){const v=ViaCalc.pcbOf(projPcbThickness,c);if(v>0)return v;}return 2;}
-function pcbThickSig(){return CompMerge.canon(projPcbThickness||{});}
+function pcbThickSig(){return CompMerge.canon([projPcbThickness||{},projPcbK||{}]);}
 function viaKOf(row){
   const key=JSON.stringify([row.Component,row._renamed_from,row.TV_Qty,row.TV_ID_mil,row.Board_Type,row._pad_from,row.Pad_L,row.Pad_W]);
   let r=viaKCache.get(key);
@@ -3557,8 +3566,113 @@ function calcThermalResistance(row0,g){
 
 function emptyCalcResult(){return{Total_Power:0,Min_dT_Allowed:50,Bottleneck_Name:"None",Area_req:0,Fin_Height:0,Volume_L:0,total_weight_kg:0,h_value:0,h_conv:0,h_rad:0,Bottleneck_Tj_Margin:0,Fin_Count:0,rows:[],drc_failed:false,drc_msg:"",drc_warn:"",L_hsk:0,W_hsk:0,RRU_Height:0,aspect_ratio:0,hs_weight_kg:0,shield_weight_kg:0,filter_weight_kg:0,shielding_weight_kg:0,pcb_weight_kg:0,eff:0,eta_fin:0,T_hsk_base:0,T_root:0,G_root:0};}
 /* 每顆元件的溫度鏈（computeAll 與敏感度分析共用）：散熱器基座 THB → ＋高度 × 斜率 → Tc（＋P×(R_int+R_TIM)）→ Tj（＋P×R_jc）；
+   2R（兩條熱路徑）的元件：P＝走主散熱路徑的那一部分 P_main（apply2R）。
    判定溫度 T_ref 依限溫對象 Temp_Label（calcThermalResistance 決定）。 */
-function rowTemps(r,THB,p){r.T_hsk_eff=THB+r['Height(mm)']*p.Slope;r.Tc=r.T_hsk_eff+r['Power(W)']*(r.R_int+r.R_TIM);r.Tj=r.Tc+r['Power(W)']*r.R_jc;r.T_ref=r.Temp_Label==='Tc'?r.Tc:r.Tj;r.Tj_Margin=r['Limit(C)']-r.T_ref;return r;}
+function rowTemps(r,THB,p){const P=r.P_main!=null?r.P_main:r['Power(W)'];r.T_hsk_eff=THB+r['Height(mm)']*p.Slope;r.Tc=r.T_hsk_eff+P*(r.R_int+r.R_TIM);r.Tj=r.Tc+P*r.R_jc;r.T_ref=r.Temp_Label==='Tc'?r.Tc:r.Tj;r.Tj_Margin=r['Limit(C)']-r.T_ref;return r;}
+/* ── 2R（兩條熱路徑，使用者 2026-12）────────────────────────────────────
+   使用者在 AI-Thermal 的 TH/ME 頁逐顆選「另一面」（thermal_specs[元件].path2；ViaCalc.path2Of 判斷資料夠不夠）：
+     'air' 另一面經 via 到 PCB，由板子兩面散到機殼裡的空氣（同一片板子上的 2R 元件互相加熱 → TwoR.solveAir 一起解）；
+     'tim' 另一面再過 TIM 到另一面的散熱器（FR2 雙面散熱才有；分到的瓦數算進另一面 → computeAllFr2 兩面一起解）。
+   寫進每一列：P_main（走主散熱路徑的單顆瓦數）、r2 { on, to, q（另一面的瓦數）, theta, Rvia, … }；Drop／Allowed_dT 用 P_main 重算。
+   資料不夠（缺 θJC、沒打 via、沒設定 PCB 等效 K／板厚…）→ r2 { on:false, warn }，照單一路徑算（Tj 偏高＝保守）。 */
+var r2Cache=new Map();
+function r2Info(r,p){
+  const sf=ViaCalc.specFor(r,projThermalSpecs).spec||{};if(!sf.path2)return null;
+  const pi=ViaCalc.path2Of(r,projThermalSpecs);
+  if(!pi.want)return null;
+  const bad=t=>({on:false,to:pi.to,warn:t});
+  if(!pi.on)return bad(pi.text);
+  if(!(r.Total_W>0))return null;
+  const out={on:true,to:pi.to,face:pi.face,theta:pi.theta,Rvia:0,area:0};
+  if(pi.to==='tim'&&(!r.Sink||fr2Single(p)))return bad(r.Sink?'單面散熱：另一面沒有散熱器':'FR1 只有一顆散熱器，另一面沒有散熱器可以接');
+  if(pi.face==='bot'){
+    const t=ViaCalc.pcbOf(projPcbThickness,r._src),d=ViaCalc.resolve(r,sf,{}).d,pa=ViaCalc.padArea(d);
+    if(!(t>0))return bad('AI-Thermal 還沒設定 '+(PCB_CAT_LABEL[pcbCatKey(r._src)]||'')+' 的 PCB 板厚');
+    if(!(pa>0))return bad('AI-Thermal 還沒填 E-PAD 大小');
+    const s=Math.sqrt(pa),ba=d.shape==='circle'?(s+t)*(s+t):(d.L+t)*(d.W+t);
+    out.area=ba;out.t=t;
+    if(pi.via&&pi.via.ok)out.Rvia=ViaCalc.rint(pi.via,t);
+    else{if(!(_num(p.K_Via)>0&&_num(p.Via_Eff)>0))return bad('參數控制台的 Via K／Via 製程係數沒填');out.Rvia=t/(_num(p.K_Via)*Math.sqrt(pa*ba))*1000/_num(p.Via_Eff);out.viaNote=ViaCalc.reasonText(pi.via);}
+    out.viaK=pi.via&&pi.via.ok?pi.via.keff:_num(p.K_Via);
+  }else{
+    const lw=ViaCalc.parseLW(sf.heatSourceSize);
+    if(!lw||!(lw.L*lw.W>0))return bad('AI-Thermal 還沒填元件大小（頂面 TIM 的接觸面積）');
+    out.area=lw.L*lw.W;
+  }
+  if(pi.to==='air'){
+    const pk=ViaCalc.pcbKOf(projPcbK,projPcbThickness,r._src),nm=PCB_CAT_LABEL[pcbCatKey(r._src)]||'';out.k=pk&&pk.k;out.kTxt=pk&&pk.text;out.h=_num(p.h_PCB);
+    if(!(out.k>0))return bad(pk?nm+' 的 PCB 等效 K 算不出來：'+pk.why+'（AI-Thermal 的 EE/RF/PWR 頁）':'AI-Thermal 的 EE/RF/PWR 頁還沒設定 '+nm+' 的 PCB 等效 K');
+    if(!(out.h>0))return bad('參數控制台的「PCB 表面 h」沒填');
+  }else{
+    const type=String(sf.path2Tim||'');
+    if(!type||type==='None')return bad('AI-Thermal 還沒選另一面的 TIM');
+    const ti=resolveTim({TIM_Type:type,TIM_Model:sf.path2Model},p);
+    if(!(ti.k>0&&ti.t>0))return bad('另一面的 TIM（'+type+'）沒有 k 或填縫厚度');
+    out.Rtim=ti.t/(ti.k*out.area)*1000;out.timLabel=type+(sf.path2Model?' '+sf.path2Model:'');out.timWarn=ti.warn||'';
+  }
+  return out;
+}
+/* 這一列每一顆在自己那片板子上的位置（mm，板子座標）：BF IC 照天線陣列的排法；其他＝元件相對高度＋3D 的橫向位置（沒調過＝平均排） */
+function r2Chips(r,p,bd,x0){
+  const n=Math.max(1,Math.floor(_num(r.Qty))||1),bp=r.Board?bfPlanNow:null,q=bp&&bp.plan&&bp.plan.ok&&bp.rows.find(w=>w.cid?w.cid===r._cid:w.comp.Component===r.Component);
+  if(q&&q.chips.length&&bp.lay[r.Board])return q.chips.map(c=>({x:c.x-bp.lay[r.Board].x0,z:c.z-bp.lay[r.Board].z0}));
+  const L=r.Board?layout3dFr2:layout3d,pw=((L&&L.posW)||{})[r._cid]||[];
+  return Array.from({length:n},(_,i)=>({x:_num(r['Height(mm)'])+x0,z:typeof pw[i]==='number'?pw[i]:(i+0.5)/n*bd.W}));
+}
+function r2Set(r,Pm){   // 主散熱路徑帶走 Pm 瓦 → 內部溫降、允許溫升
+  r.P_main=Pm;r.r2.q=_num(r['Power(W)'])-Pm;
+  r.Drop=Pm*((r.Temp_Label==='Tc'?0:_num(r.R_jc))+r.R_int+r.R_TIM);r.Allowed_dT=_num(r['Limit(C)'])-r.Drop-r.Loc_Amb;
+}
+function apply2R(rows,p){
+  const G2=new Map();
+  rows.forEach(r=>{
+    const q=r2Info(r,p);if(!q)return;
+    r.r2=q;if(!q.on)return;
+    q.RA=_num(r.R_jc)+r.R_int+r.R_TIM;
+    if(q.to==='tim'){q.RB=q.theta+q.Rvia+q.Rtim;return;}
+    const key=(r.Board||'pcb')+'|'+q.k+'|'+q.t;if(!G2.has(key))G2.set(key,[]);G2.get(key).push(r);
+  });
+  if(!G2.size)return rows;
+  const lay=rows.some(r=>r.Board)?fr2Layout(p):null;
+  G2.forEach(list=>{
+    const b=list[0].Board,rc=b&&lay?lay[b]:null,bd=rc?{L:rc.x1-rc.x0,W:rc.z1-rc.z0}:{L:_num(p.L_pcb),W:_num(p.W_pcb)},x0=rc?_num(p.Btm)-rc.x0:0,q0=list[0].r2,src=[];
+    list.forEach((r,i)=>r2Chips(r,p,bd,x0).forEach(c=>src.push({i,P:_num(r['Power(W)']),RA:r.r2.RA,RB0:r.r2.theta+r.r2.Rvia,a:Math.sqrt(r.r2.area/Math.PI),x:c.x,z:c.z})));
+    const key=JSON.stringify([src,bd,q0.k,q0.t,q0.h]);let sol=r2Cache.get(key);
+    if(!sol){if(r2Cache.size>300)r2Cache.clear();sol=TwoR.solveAir(src,bd,q0.k,q0.t,q0.h);r2Cache.set(key,sol);}   // 敏感度分析一次算幾十次：PCB 這一段跟鰭片無關，記住
+    list.forEach((r,i)=>{   // 一列取最熱的那一顆（往 PCB 走得最少）
+      let w=null;src.forEach((s,j)=>{if(s.i===i&&(!w||sol[j].q<w.q))w=sol[j];});
+      Object.assign(r.r2,{Rself:w.self,pre:w.pre,board:w.board});r2Set(r,_num(r['Power(W)'])-w.q);
+    });
+  });
+  return rows;
+}
+/* 參數控制台的「PCB 表面 h」只在有元件選了「另一面散到空氣」時出現 */
+function r2SideSync(){
+  const on=['rf','digital','pwr'].some(cat=>(components[cat]||[]).some(c=>c&&!c._excluded&&(ViaCalc.specFor(c,projThermalSpecs).spec||{}).path2==='air'));
+  document.body.classList.toggle('r2-on',on);
+}
+/* 2R 的文字（分析表標籤、展開列、元件表、PDF、3D 共用） */
+function r2Tag(r){
+  const q=r&&r.r2;if(!q)return '';
+  if(!q.on)return '<span class="r2-tag is-warn" title="'+_vEsc('AI-Thermal 選了「另一面也散熱」，但資料不夠 → 照單一路徑算（Tj 偏高、偏保守）：'+q.warn)+'">⚠ 2R 未算</span>';
+  return '<span class="r2-tag" title="'+_vEsc(r2Lines(r).join('\n'))+'">2R '+r2Pct(r)+'</span>';
+}
+function r2Pct(r){const P=_num(r['Power(W)']),a=Math.round(r.P_main/P*100);return a+'/'+(100-a)+'%';}
+function r2Lines(r){
+  const q=r.r2;if(!q)return [];
+  if(!q.on)return ['⚠ 2R 未算（照單一路徑，偏保守）：'+q.warn];
+  const f=v=>(+v).toFixed(2),f3=v=>(+v).toFixed(3),main=r.Board_Type==='IC top'?'頂面':'底面',oth=q.face==='bot'?'底面':'頂面';
+  const out=['兩條熱路徑：'+main+'（主散熱路徑）'+f(r.P_main)+' W、'+oth+' '+f(q.q)+' W（單顆 '+fmtW(_num(r['Power(W)']))+' W'+(_num(r.Qty)>1&&q.to==='air'?'，取最熱的那一顆':'')+'）'];
+  const via=q.face==='bot'?' ＋ 穿板 '+f3(q.Rvia)+'（'+(q.viaNote?'通用值 K_Via':'K_eff')+' '+(+q.viaK).toFixed(1)+'）':'';
+  if(q.to==='air'){
+    out.push(oth+'：θJC '+f3(q.theta)+via+' ＋ PCB 攤開 '+f3(q.Rself)+' °C/W → 板子散到空氣（等效 K '+(+q.k).toFixed(1)+' W/m·K'+(q.kTxt?'＝'+q.kTxt:'')+'、板厚 '+(+q.t).toFixed(2)+' mm、每面 h '+(+q.h).toFixed(1)+' W/m²K）');
+    out.push('焊盤處的板子比基座高 '+q.board.toFixed(1)+' °C，其中 '+q.pre.toFixed(1)+' °C 是同一片板子上別的元件加熱的');
+  }else out.push(oth+'：θJC '+f3(q.theta)+via+' ＋ TIM '+f3(q.Rtim)+'（'+q.timLabel+'）→ '+FR2_SINK_FULL[r.Sink==='rear'?'front':'rear']+(q.timWarn?'　⚠ '+q.timWarn:''));
+  if(q.viaNote)out.push('穿板用通用值：'+q.viaNote);
+  if(q.q<0)out.push('⚠ 另一面比這顆還熱 → 熱倒流進來');
+  return out;
+}
+
 function computeAll(params,comps){
   if(isFr2())return computeAllFr2(params,comps);   // FR2（疊板＋雙面散熱）走自己的計算；下面是 FR1，一行都不動
   let p={...params};let all=[];
@@ -3567,7 +3681,7 @@ function computeAll(params,comps){
   if(missing.length||badGlobals.length)return Object.assign(emptyCalcResult(),{blocked:true,missing,badGlobals});
   ['rf','digital','pwr'].forEach(cat=>(comps[cat]||[]).forEach(c=>{if(!c._excluded)all.push({...c,_src:cat.toUpperCase()});}));
   if(!all.length)return emptyCalcResult();
-  let rows=all.map(c=>{let tr=calcThermalResistance(c,p);return{...c,...tr};});
+  let rows=apply2R(all.map(c=>{let tr=calcThermalResistance(c,p);return{...c,...tr};}),p);   // 2R：另一面經 via 到 PCB 散到空氣的元件（沒有就原封不動）
   let valid=rows.filter(r=>r.Total_W>0);let TWS=valid.reduce((s,r)=>s+r.Total_W,0);
   let MDA=50,BN="None",bti=-1;
   if(valid.length){let mi=0;valid.forEach((r,i)=>{if(r.Allowed_dT<valid[mi].Allowed_dT)mi=i;});MDA=Math.max(valid[mi].Allowed_dT,0);BN=valid[mi].Component;bti=mi;}
@@ -3898,6 +4012,20 @@ function fr2SolveSink(kind,Q,MDA,p,lay){   // p＝fr2SinkP(…, kind)：這一�
   return out;
 }
 
+/* 兩面都接散熱器的元件（2R 'tim'）：分流跟兩面的溫度差有關、兩面的溫度又由各自的瓶頸決定 → 一起解（TwoR.balance）。
+   每一面先看只走單一路徑（或散到空氣）的元件，再把比較高的那一面往下壓，直到兩面都接的元件都不超過限溫。
+   → { rear, front（允許溫升 θ）, dQ（每一面因為分流多／少幾瓦）, bn（把 θ 往下壓的那一顆；沒有＝null）}；並把每顆的 P_main／Drop／Allowed_dT 寫好 */
+function fr2Balance2R(rows,p){
+  const T=rows.filter(r=>r.r2&&r.r2.on&&r.r2.to==='tim');if(!T.length)return null;
+  const D={rear:Infinity,front:Infinity},oth=k=>k==='rear'?'front':'rear',M={rear:fr2SinkP(p,'rear').Margin,front:fr2SinkP(p,'front').Margin};
+  rows.forEach(r=>{if(r.Total_W>0&&!T.includes(r)&&r.Allowed_dT<D[r.Sink])D[r.Sink]=Math.max(r.Allowed_dT,0);});
+  const set=th=>T.forEach(r=>{const a=r.Sink,b=oth(a);r2Set(r,TwoR.splitTim(_num(r['Power(W)']),r.r2.RA,r.r2.RB,th[b]/M[b]-th[a]/M[a]));});
+  const one=(r,th)=>r.Allowed_dT-th[r.Sink],slack=th=>{set(th);return Math.min(...T.map(r=>one(r,th)));};
+  const th=TwoR.balance(D,slack);set(th);
+  const dQ={rear:0,front:0};T.forEach(r=>{const q=r.r2.q*_num(r.Qty);dQ[r.Sink]-=q;dQ[oth(r.Sink)]+=q;});
+  return {rear:th.rear,front:th.front,dQ,bn:th.bind?T.slice().sort((x,y)=>one(x,th)-one(y,th))[0]:null};
+}
+
 /* FR2 整機計算：元件的熱阻／允許溫升與 FR1 同一支 calcThermalResistance；RF → 後殼、Digital＋PWR → 前蓋，各自依自己的瓶頸設計。
    回傳的欄位與 FR1 相容（rows、Volume_L、L_hsk…；Fin_Height 等單一散熱器的欄位放後殼的值），FR2 的細節在 R.fr2。 */
 function computeAllFr2(params,comps){
@@ -3910,12 +4038,20 @@ function computeAllFr2(params,comps){
   // 每顆的熱算進它實際走的那一面：元件設定的覆寫 → 板子的熱源朝向（參數控制台）
   const rows=all.map(c=>{const tr=calcThermalResistance(c,p),ovr=fr2SinkOvr(c),bd=Fr2Calc.boardOfCat(c._src,p);return {...c,...tr,Board:bd,Sink:ovr||Fr2Calc.boardSink(p,bd),SinkOvr:!!ovr};});
   const lay=fr2Layout(p),th=fr2Thick(p),fe=finEffective(fr2SinkP(p,'rear'));
+  apply2R(rows,p);
+  const bal=fr2Balance2R(rows,p);   // 有元件兩面都接散熱器 → 兩面的允許溫升一起解（沒有 → null，各自獨立）
   const sinks={};
   ['rear','front'].forEach(k=>{
     const hot=rows.filter(r=>r.Sink===k&&r.Total_W>0).sort((a,b)=>a.Allowed_dT-b.Allowed_dT);
-    const Q=hot.reduce((s,r)=>s+r.Total_W,0),bn=hot[0]||null,MDA=bn?Math.max(bn.Allowed_dT,0):0;
+    let Q=hot.reduce((s,r)=>s+r.Total_W,0),bn=hot[0]||null,MDA=bn?Math.max(bn.Allowed_dT,0):0,min=bn?bn.Allowed_dT:Infinity,via2=false;
+    if(bal){   // 兩面都接散熱器的元件：熱量照分流算；這一面的允許溫升用一起解出來的
+      Q=Math.max(0,Q+bal.dQ[k]);
+      if(bal.bn&&bal[k]<min-1e-6){via2=true;bn=bal.bn;min=bal[k];}   // 這一面是被「另一面主導的元件」限制住
+      MDA=Math.max(min,0);
+    }
+    if(!isFinite(MDA))MDA=0;
     const sk=fr2SolveSink(k,Q,MDA,fr2SinkP(p,k),lay);
-    sk.bn=bn;sk.next=hot[1]||null;sk.hot=hot.length;sk.minAllowed=bn?bn.Allowed_dT:Infinity;
+    sk.bn=bn;sk.next=(via2?hot[0]:hot[1])||null;sk.hot=hot.length;sk.minAllowed=min;sk.via2=via2;sk.Q2=bal?bal.dQ[k]:0;
     sinks[k]=sk;
   });
   rows.forEach(r=>{const sk=sinks[r.Sink];r.T_sink=sk.THB;rowTemps(r,sk.THB,p);});
@@ -4480,7 +4616,7 @@ function bfHgtRelock(cat,i){
 // =====================================================
 // MAIN RECALC
 // =====================================================
-function recalc(){readGlobals();applyThickFromGlobals();applyBfHeightsFr2();calcResults=computeAll(G,components);koRefreshAll();updateHDisplay();renderDimDerive();renderFr2Side();renderTab0();renderTab1();renderTab2();renderTab3();scheduleTab4();renderTab5();}
+function recalc(){readGlobals();applyThickFromGlobals();applyBfHeightsFr2();calcResults=computeAll(G,components);r2SideSync();koRefreshAll();updateHDisplay();renderDimDerive();renderFr2Side();renderTab0();renderTab1();renderTab2();renderTab3();scheduleTab4();renderTab5();}
 
 function updateHDisplay(){
   let FH_disp=(calcResults&&calcResults.Fin_Height>0)?calcResults.Fin_Height:70;let{h_value,h_conv,h_rad}=calcHValue(G.Gap,FH_disp);let el=document.getElementById('h-val');
@@ -5007,10 +5143,11 @@ function boardTypeCellHtml(row,category,i,dis){
 /* Thermal Via 元件：這顆的基板熱阻用哪個 K、從哪來（每個數字都要回答得出「哪來的」）。
    逐顆 K_eff 是 AI-Thermal 的值 → 沿用「AI-Thermal 推導值」的樣式（左側藍邊＋tooltip）；這裡不給改（編輯入口只在 AI-Thermal）。 */
 function viaKNoteHtml(row){
-  const vi=viaKInfo(row,G);if(!vi)return '';
+  const rr=calcResults&&calcResults.rows&&calcResults.rows.find(q=>q._cid?q._cid===row._cid:q.Component===row.Component),tw=rr&&rr.r2?'<div class="via-k-note">'+r2Tag(rr)+'</div>':'';
+  const vi=viaKInfo(row,G);if(!vi)return tw;
   const cls='via-k-note'+(vi.src==='keff'?' via-k-eff':'')+(vi.warn?' via-k-warn':'');
   return '<div class="'+cls+'" title="'+_vEsc(vi.detail)+'"><span class="via-k-lbl">'+(vi.warn?'⚠ ':'')+_vEsc(vi.label)+'</span>'+
-         (vi.src==='keff'?'':'<span class="via-k-src">'+viaKSegHtml(viaWhyShort(vi.why))+'</span>')+'</div>';
+         (vi.src==='keff'?'':'<span class="via-k-src">'+viaKSegHtml(viaWhyShort(vi.why))+'</span>')+'</div>'+tw;
 }
 /* 表格裡顯示的原因：拿掉開頭的「AI-Thermal「Thermal Via 計算」」（每一列都一樣、佔一整行，把列撐高）；
    完整的句子在 tooltip（vi.detail）與詳細分析的展開列。其餘原因（暫不納入、還缺什麼、超過焊盤）照原字。 */
@@ -5396,7 +5533,7 @@ function renderTab1(){
         th+='<td class="an-name" data-col="Component"><button type="button" class="an-exp" aria-expanded="'+open+'" aria-controls="'+did+'" data-key="'+_vEsc(key)+'"'+
             ' title="'+(open?'收合':'展開')+'溫升組成" aria-label="'+(open?'收合':'展開')+' '+_vEsc(r.Component)+' 的溫升組成" onclick="tab1ToggleExp(this.dataset.key)">'+AN_CHEVRON+'</button>'+(rank>=0?'<span class="an-rank r'+(rank+1)+'" title="'+(R.fr2?'上方卡片第 '+(rank+1)+' 張（FR2：先列前蓋、後殼各自的瓶頸）':'允許溫升第 '+(rank+1)+' 小（與上方卡片同序）')+'">#'+(rank+1)+'</span>':'')+_vEsc(r.Component)
           +(cold?'<span class="an-tag" title="0 瓦／0 顆：不發熱，不參與瓶頸判斷">不發熱</span>':'')
-          +(r.Sink?'<span class="an-sink'+(r.SinkOvr?' is-ovr':'')+'" title="'+_vEsc('FR2：這顆的熱由'+FR2_SINK_FULL[r.Sink]+'散掉'+(r.SinkOvr?'（元件設定改走這一面）':'（跟著板子：'+fr2RouteTxt(G)+'）'))+'">'+FR2_SINK_SHORT[r.Sink]+(r.SinkOvr?'*':'')+'</span>':'')+'</td>';
+          +(r.Sink?'<span class="an-sink'+(r.SinkOvr?' is-ovr':'')+'" title="'+_vEsc('FR2：這顆的熱由'+FR2_SINK_FULL[r.Sink]+'散掉'+(r.SinkOvr?'（元件設定改走這一面）':'（跟著板子：'+fr2RouteTxt(G)+'）'))+'">'+FR2_SINK_SHORT[r.Sink]+(r.SinkOvr?'*':'')+'</span>':'')+r2Tag(r)+'</td>';
         return;
       }
       let f=tab2Cell(r,c),cls='an-num'+(f.na?' an-na':''),inner=f.text,tip=f.tip;
@@ -5440,12 +5577,13 @@ function renderTab1(){
 function budgetDetailHtml(r,R,g){
   const b=tempBudget(r,R,g),bar=budgetBarHtml(b);
   if(!bar)return '<div class="an-bd-na">算不出溫升組成（缺限溫、元件高度或功耗）。</div>';
-  const lv=marginLevel(r.Tj_Margin),P=_num(r['Power(W)']),f3=v=>(+v).toFixed(3);
+  const lv=marginLevel(r.Tj_Margin),two=r.r2&&r.r2.on,P=two?+r.P_main.toFixed(3):_num(r['Power(W)']),f3=v=>(+v).toFixed(3);
   const terms=(r.Temp_Label==='Tc'?[]:['Rjc '+f3(r.R_jc)]).concat(['基板 '+f3(r.R_int),'介面 '+f3(r.R_TIM)]);
   return '<div class="an-bd"><div class="an-bd-bar">'+bar+'</div><div class="an-bd-sum">'+
     '<div>'+r.Temp_Label+(r.Temp_Label==='Tc'?'（'+tcFace(r.Board_Type).l+'）':'')+' <b>'+r.T_ref.toFixed(1)+' °C</b>　限溫 <b>'+b.limit+' °C</b></div>'+
     (lv?'<div>裕度 <b style="color:'+lv.fg+'">'+r.Tj_Margin.toFixed(1)+' °C（'+lv.label+'）</b></div>':'')+
-    '<div class="an-bd-f">內部溫降 '+(+r.Drop).toFixed(1)+' °C ＝ 單顆 '+fmtW(P)+' W × ('+terms.join(' + ')+')</div>'+
+    '<div class="an-bd-f">內部溫降 '+(+r.Drop).toFixed(1)+' °C ＝ '+(two?'主散熱路徑 ':'單顆 ')+fmtW(P)+' W × ('+terms.join(' + ')+')</div>'+
+    r2Lines(r).map(t=>'<div class="an-bd-f">'+_vEsc(t)+'</div>').join('')+
     '<div class="an-bd-f">限溫對象 '+r.Temp_Label+'：'+(r.Limit_Ref_Auto?'自動判定（'+_vEsc(r.Limit_Ref_Why)+'）':'元件設定已指定')+(r.Temp_Label==='Tc'?'，不含 Rjc':'')+'</div>'+
     '<div class="an-bd-f">'+_vEsc(tcFaceTip(r))+'</div>'+
     (r.Sink?'<div class="an-bd-f">散熱器：'+FR2_SINK_FULL[r.Sink]+(r.SinkOvr?'（元件設定改走這一面）':'')+' '+(+r.T_sink).toFixed(1)+' °C（FR2 雙面散熱，兩面各自設計）</div>':'')+
@@ -5468,7 +5606,7 @@ function riskCardHtml(r,i,top,R,g){
   const role=(R.fr2&&r.Sink)?(R.fr2[r.Sink].bn===r?FR2_SINK_SHORT[r.Sink]+'瓶頸':roles[i]+'・'+FR2_SINK_SHORT[r.Sink]):roles[i];
   let h='<div class="risk-card" data-rank="'+(i+1)+'" data-level="'+(lv?lv.key:'')+'" style="'+marginVars(lv)+'">';
   h+='<div class="rc-head"><span class="rc-rank">#'+(i+1)+'</span><span class="rc-role">'+role+'</span><span class="rc-cat">'+_vEsc(r._src||'')+'</span></div>';
-  h+='<div class="rc-body"><div class="rc-top"><div class="rc-id"><div class="rc-name">'+_vEsc(r.Component)+'</div><div class="rc-pw">'+fmtQtyPower(r)+'</div></div>';
+  h+='<div class="rc-body"><div class="rc-top"><div class="rc-id"><div class="rc-name">'+_vEsc(r.Component)+'</div><div class="rc-pw">'+fmtQtyPower(r)+r2Tag(r)+'</div></div>';
   h+='<div class="rc-mg"><div class="rc-mg-lbl">'+r.Temp_Label+' 裕度</div><div class="rc-mg-num">'+(isFinite(r.Tj_Margin)?r.Tj_Margin.toFixed(1):'—')+'<small>°C</small></div>'
     +(lv?'<span class="rc-pill">'+lv.icon+' '+lv.label+'</span>':'')+'</div></div>';
   h+=budgetBarHtml(tempBudget(r,R,g));
@@ -5678,8 +5816,8 @@ function fr2SinkStepsHtml(sk,R,g){
     '<div class="sv">'+v+'<small>'+u+'</small></div><div class="sn">'+_vEsc(note)+'</div>'+(fx?'<div class="sf">'+_vEsc(fx)+'</div>':'')+'</div>';
   const bn=sk.bn,pitch=fn.pitch;
   h+='<div class="vr-steps">';
-  h+=step(1,'熱負載',f1(sk.Q),'W',sk.hot+' 顆發熱元件合計',sfOn?'依'+FR2_SINK_SHORT[sk.kind]+'安全係數 ×'+fmtSF(sf)+' ＝ '+f1(sk.Q*sf)+' W 設計':FR2_SINK_SHORT[sk.kind]+'安全係數 1.0：沒有預留餘裕');
-  h+=step(2,'允許溫升',f1(sk.minAllowed),'°C','由 '+(bn?bn.Component:'—')+' 決定',bn?'限溫 '+vrN(bn['Limit(C)'])+' − 局部環溫 '+f1(bn.Loc_Amb)+' − 內部溫降 '+f1(bn.Drop):'');
+  h+=step(1,'熱負載',f1(sk.Q),'W',sk.hot+' 顆發熱元件合計'+(sk.Q2?'，另有 '+(sk.Q2>0?'+':'−')+f1(Math.abs(sk.Q2))+' W 是兩面都接散熱器的元件分'+(sk.Q2>0?'過來':'出去')+'的':''),sfOn?'依'+FR2_SINK_SHORT[sk.kind]+'安全係數 ×'+fmtSF(sf)+' ＝ '+f1(sk.Q*sf)+' W 設計':FR2_SINK_SHORT[sk.kind]+'安全係數 1.0：沒有預留餘裕');
+  h+=step(2,'允許溫升',f1(sk.minAllowed),'°C','由 '+(bn?bn.Component:'—')+' 決定',sk.via2?'它兩面都接散熱器：這一面再高，它的 '+bn.Temp_Label+' 就超過限溫 '+vrN(bn['Limit(C)']):bn?'限溫 '+vrN(bn['Limit(C)'])+' − 局部環溫 '+f1(bn.Loc_Amb)+' − 內部溫降 '+f1(bn.Drop):'');
   if(sk.drc){
     h+=step(3,'所需散熱面積','—','',String(sk.drc).replace(/^⛔\s*/,''),'');
   }else{
@@ -5814,6 +5952,7 @@ function renderTab2(){
 var layout3d=null;            // 目前專案的 3D 調整（見上）；沒有調整＝null（var：init 之前就可能被讀到）
 var projThermalSpecs={};      // 目前專案的 thermal_specs（AI-Thermal TH/ME 頁，唯讀：3D 用元件本體大小／高度、Thermal Via 逐顆 K_eff）；換值一律走 setProjThermalSpecs
 var projPcbThickness={};      // 目前專案的 pcb_thickness（AI-Thermal EE/RF/PWR 頁三個分類的 PCB 板厚 { RF, Digital, PWR }，唯讀）；換值一律走 setProjPcbThickness
+var projPcbK={};              // 目前專案的 pcb_k（同一頁設定的 PCB 疊構 { RF:{n,out,in,cu}｜數字, … }，K 由 ViaCalc.pcbKOf 照板厚當場算，唯讀；2R「另一面散到空氣」用）
 var tab3Stale=true;           // 資料變了但 3D 頁不在畫面上 → 切過去時再畫（3D 重建要花時間）
 var dbSpecs3dCache=null,dbSpecs3dBusy=false;
 function specKey3d(n){return String(n||'').replace(/ /g,'_').replace(/\//g,'-');}   // ＝AI-Thermal 的 sgSpecKey
@@ -5866,7 +6005,7 @@ function r3dOnEdit(E){
   E.hgt={};
   ['rf','digital','pwr'].forEach(cat=>CompMerge.ensureCids(components[cat]));   // layout3d 以 _cid 為 key（沒有的補發）
   layout3d=l3dFromEdit(E);
-  if(hChg)recalc();   // 元件設定、詳細分析、體積都跟著變；3D 頁也會用新的結果重畫
+  if(hChg||(calcResults&&calcResults.rows||[]).some(r=>r.r2&&r.r2.on))recalc();   // 2R 的元件：橫向位置會影響互相加熱；其他只有高度會影響。 元件設定、詳細分析、體積都跟著變；3D 頁也會用新的結果重畫
 }
 // 資料庫裡所有有規格的元件（同名元件查本體大小／高度用）：背景讀一次，讀完重畫 3D
 function dbSpecs3d(){
@@ -5884,13 +6023,19 @@ function dbSpecs3d(){
   Object.entries(projThermalSpecs||{}).forEach(([k,s])=>{if(s&&(s.heatSourceSize||s.heatSourceHeight))out[k]={size:s.heatSourceSize,h:s.heatSourceHeight,proj:projectNameGet()||'目前專案'};});
   return out;
 }
+/* 3D 熱分佈：2R 元件另一面的外殼溫度與焊盤處的板子溫度（Tj 往另一面扣掉 θJC、穿板）；文字給游標提示 */
+function r2For3d(x){
+  const q=x.r2;if(!q)return null;
+  if(!q.on)return {on:false,txt:r2Lines(x)[0]};
+  return {on:true,Tc2:x.Tj-q.q*q.theta,Tpcb:q.face==='bot'?x.Tj-q.q*(q.theta+q.Rvia):null,txt:r2Lines(x)[0]};
+}
 function build3dData(){
   const R=calcResults,g=G,fe=finEffective(g),hv=calcHValue(g.Gap,R.Fin_Height),fs=document.getElementById('fin_tech_selector_v2');
   const rows=R.rows.map(x=>{
     const s=(projThermalSpecs||{})[specKey3d(x.Component)];
     return {key:x._cid||String(x.Component),name:String(x.Component||''),cat:x._src,type:x.Type||'',qty:x.Qty,P:x['Power(W)'],hgt:x['Height(mm)'],
       padL:x.Pad_L,padW:x.Pad_W,thick:x['Thick(mm)'],bt:x.Board_Type,tim:x.TIM_Type,timModel:x.TIM_Model||'',timT:x.TIM_t,
-      baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Rtim:x.R_TIM,Rint:x.R_int,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),
+      baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Rtim:x.R_TIM,Rint:x.R_int,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),P1:x.P_main!=null?x.P_main:x['Power(W)'],r2:r2For3d(x),
       spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight,boss:s.bossSize,epad:s.epadSize,gap:s.icToHSK,dir:s.heatDirection}:null};
   });
   return {
@@ -5941,7 +6086,7 @@ function build3dDataFr2(){
     const s=(projThermalSpecs||{})[specKey3d(x.Component)];
     return {key:x._cid||String(x.Component),name:String(x.Component||''),cat:x._src,type:x.Type||'',qty:x.Qty,P:x['Power(W)'],hgt:x['Height(mm)'],
       padL:x.Pad_L,padW:x.Pad_W,thick:x['Thick(mm)'],bt:x.Board_Type,tim:x.TIM_Type,timModel:x.TIM_Model||'',timT:x.TIM_t,
-      baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Rtim:x.R_TIM,Rint:x.R_int,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),
+      baseL:x.Base_L,baseW:x.Base_W,W:x.Total_W,Rtim:x.R_TIM,Rint:x.R_int,Tc:x.Tc,Tj:x.Tj,Tref:x.T_ref,ref:x.Temp_Label,lim:x['Limit(C)'],margin:x.Tj_Margin,adt:x.Allowed_dT,face:tcFace(x.Board_Type),P1:x.P_main!=null?x.P_main:x['Power(W)'],r2:r2For3d(x),
       sink:x.Sink,sinkOvr:!!x.SinkOvr,bfic:Fr2Calc.isBfic(x),spec:s?{size:s.heatSourceSize,h:s.heatSourceHeight,boss:s.bossSize,epad:s.epadSize,gap:s.icToHSK,dir:s.heatDirection}:null};
   });
   // 兩面散熱器：鰭片（各自的製程、air gap、厚度、拔模角）、基板溫度 THB（均溫）、h、η、K_FIN（3D 的鰭片溫度用 1D 鰭片方程式，跟計算同一組值）
@@ -6301,6 +6446,7 @@ function saFixedEval(g, comps, fx){
     const r = {...c, _src:k.toUpperCase()}; Object.assign(r, calcThermalResistance(r, g));
     if (r.Total_W > 0) hot.push(r);
   }));
+  apply2R(hot, g);
   const TW = hot.reduce((s, r) => s + r.Total_W, 0), THB = g.T_amb + TW / (fx.h * fx.A * fx.eff);
   const list = hot.map((r, i) => { rowTemps(r, THB, g); return {i, name:r.Component, cat:r._src, ref:r.Temp_Label, margin:r.Tj_Margin}; });
   return {TW, THB, list, min:list.reduce((a, b) => (!a || b.margin < a.margin ? b : a), null)};
@@ -6838,7 +6984,7 @@ function loadGlobalsForProject(saved){
   // 不列入提示：板厚兩個值由 migrateThickGlobals 依元件回推（有自己的橫幅）；
   // 自訂鰭片係數是開關，出廠預設＝「不使用自訂、沿用製程預設係數」，不是猜出來的值；鰭片的其他損失 % 也是（0＝沒有損失）。
   // 頻段用不到的參數也不提示（FR1 專案不提 FR2 的疊板參數；FR2 專案不提 PCB 長寬、屏蔽罩、濾波器）—— setProjBand 要先跑
-  const quiet=k=>k==='Coin_T_Setting'||k==='fr2_dg_z'||k==='fr2_pw_z'||/^fin_(custom|eta|kfin)_/.test(k)||/_ko_pct$/.test(k)||/^fr2_rad_ext_/.test(k)||mig.includes(k)||(isFr2()?FR1_ONLY_KEYS.includes(k)||(fr2KeyIdle(k)&&!/^fr2_ant_/.test(k)):FR2_GLOBAL_KEYS.includes(k));   // 天線陣列那幾個要看元件（這時還是上一個專案的）→ 畫橫幅時再濾
+  const quiet=k=>k==='Coin_T_Setting'||k==='h_PCB'||k==='fr2_dg_z'||k==='fr2_pw_z'||/^fin_(custom|eta|kfin)_/.test(k)||/_ko_pct$/.test(k)||/^fr2_rad_ext_/.test(k)||mig.includes(k)||(isFr2()?FR1_ONLY_KEYS.includes(k)||(fr2KeyIdle(k)&&!/^fr2_ant_/.test(k)):FR2_GLOBAL_KEYS.includes(k));   // 天線陣列那幾個要看元件（這時還是上一個專案的）→ 畫橫幅時再濾
   return keys.filter(k=>!has(gp,k)&&has(def,k)&&!quiet(k)&&document.getElementById(k));
 }
 /* FR2 舊資料的轉換（載入時，只改畫面；按「儲存專案」才寫回）—— 結果跟原本一樣：
@@ -6920,7 +7066,7 @@ function handleFileLoad(e){let f=e.target.files[0];if(!f)return;let r=new FileRe
   layout3dFr2=d.layout3d_fr2&&typeof d.layout3d_fr2==='object'?CompMerge.clone(d.layout3d_fr2):null;   // FR2 3D 頁的調整（BF IC 排法、高度改成自己填）
   kcpReset();   // 匯出檔不含機構圖定位的紀錄
   setProjThermalSpecs(d.thermal_specs);   // 檔案裡有 AI-Thermal 的規格（完整專案 document）才有；本工具匯出的專案檔沒有 → Thermal Via 用通用值
-  setProjPcbThickness(d.pcb_thickness);   // 同上：完整專案 document／本工具匯出的 JSON 才有 → 沒有就擋計算（板厚一律用 AI-Thermal 的）
+  setProjPcbThickness(d.pcb_thickness,d.pcb_k);   // 同上：完整專案 document／本工具匯出的 JSON 才有 → 沒有就擋計算（板厚一律用 AI-Thermal 的）
   setProjBand(d.band);   // 頻段：本工具匯出的檔案有帶（FR2 專案）；沒有＝FR1。要在 loadGlobalsForProject 之前（預設值提示依頻段）
   setGlobalsNotes(loadGlobalsForProject(d.global_params),d.global_params);
   // 缺哪一類就是空的，不可沿用上一個專案的元件
@@ -7097,12 +7243,12 @@ async function checkProjectFreshness(force){
     // 不必管畫面有沒有未存修改（不會跟使用者的修改衝突）。只改了 via 設計時元件清單不變，下面的比對看不出來。
     const specsChanged=CompMerge.canon(latest.thermal_specs||{})!==CompMerge.canon(projThermalSpecs||{});
     // AI-Thermal 的分類 PCB 板厚同理（只讀）：變了就換成最新的、重算 Thermal Via 元件的板厚
-    const pcbChanged=CompMerge.canon(latest.pcb_thickness||{})!==pcbThickSig();
+    const pcbChanged=CompMerge.canon([latest.pcb_thickness||{},latest.pcb_k||{}])!==pcbThickSig();
     // AI-Thermal 改了專案頻段（FR1 ↔ FR2）：介面與計算整個換一套 → 沒有未存修改就重新載入；有就當場切換、修改保留
     const bandChanged=bandNorm(latest.band)!==projBandRaw;
     if(CompMerge.sameDoc(projBase,latest,MERGE_SCALARS.concat(['global_params']))&&!bandChanged){
       if(_staleNotice){_staleNotice=null;renderStaleBanner();}
-      if(pcbChanged)refreshPcbThickness(latest.pcb_thickness,specsChanged);
+      if(pcbChanged)refreshPcbThickness(latest,specsChanged);
       if(specsChanged)refreshThermalSpecs(latest.thermal_specs);
       return;
     }
@@ -7115,7 +7261,7 @@ async function checkProjectFreshness(force){
       CompMerge.toast('🔄 AI-Thermal 把這個專案的頻段改成 '+bandLabel()+' → 參數控制台與計算已切換成 '+bandLabel()+' 專用；你還沒存的修改都還在。',6000);
     }else{
       if(bandChanged){setProjBand(latest.band);recalc();}
-      if(pcbChanged)refreshPcbThickness(latest.pcb_thickness,true);
+      if(pcbChanged)refreshPcbThickness(latest,true);
       if(specsChanged)refreshThermalSpecs(latest.thermal_specs,true);
       _staleNotice={at:new Date()};
       renderStaleBanner();
@@ -7132,12 +7278,12 @@ function refreshThermalSpecs(ts,quiet){
   if(!quiet&&viaKSig()!==before)CompMerge.toast('🔄 AI-Thermal 的 Thermal Via 設計有更新 → 已重算基板熱阻。'+viaKChangeText(),6000);
 }
 // AI-Thermal 改了分類 PCB 板厚 → 換成最新的並重算。板厚是推導值（不是使用者的修改）：原本沒有未存修改就維持「沒有未存修改」
-function refreshPcbThickness(p,quiet){
+function refreshPcbThickness(d,quiet){   // d＝資料庫最新的專案（pcb_thickness、pcb_k）
   const clean=!projectIsDirty();
-  setProjPcbThickness(p);
+  setProjPcbThickness(d.pcb_thickness,d.pcb_k);
   recalc();
   if(clean)markProjectClean();
-  if(!quiet)CompMerge.toast('🔄 AI-Thermal 的 PCB 板厚有更新 → 已重算 Thermal Via 元件的板厚與基板熱阻。',6000);
+  if(!quiet)CompMerge.toast('🔄 AI-Thermal 的 PCB 板厚或等效 K 有更新 → 已重算。',6000);
 }
 // Thermal Via 元件用哪個 K 的指紋（逐顆 K_eff 的值／通用值的原因／配置警告）：存檔、複製、切回分頁時比對前後
 function viaKSig(){
@@ -7187,11 +7333,12 @@ function promptProjectName(){
 }
 
 function saveProject(){readGlobals();let d={meta:{version:"v4.30 (GitHub Pages)",timestamp:new Date().toISOString()},project_name:projectNameGet(),global_params:{},rf_data:components.rf,digital_data:components.digital,pwr_data:components.pwr};
-  ['T_amb','Margin','L_pcb','W_pcb','t_base','H_shield','H_filter','Top','Btm','Left','Right','Coin_L_Setting','Coin_W_Setting','Coin_T_Setting','K_Coin','Gap','Fin_t','K_Via','Via_Eff','K_Putty','t_Putty','K_Pad','t_Pad','K_Grease','t_Grease','K_Solder','t_Solder','Voiding','al_density','filter_density','shielding_density','pcb_surface_density','Draft_Angle','fin_custom_emb','fin_eta_emb','fin_kfin_emb','fin_custom_dc','fin_eta_dc','fin_kfin_dc','fin_ko','fin_ko_pct'].forEach(k=>d.global_params[k]=Array.isArray(G[k])?CompMerge.clone(G[k]):G[k]);
+  ['T_amb','Margin','L_pcb','W_pcb','t_base','H_shield','H_filter','Top','Btm','Left','Right','Coin_L_Setting','Coin_W_Setting','Coin_T_Setting','K_Coin','Gap','Fin_t','K_Via','Via_Eff','h_PCB','K_Putty','t_Putty','K_Pad','t_Pad','K_Grease','t_Grease','K_Solder','t_Solder','Voiding','al_density','filter_density','shielding_density','pcb_surface_density','Draft_Angle','fin_custom_emb','fin_eta_emb','fin_kfin_emb','fin_custom_dc','fin_eta_dc','fin_kfin_dc','fin_ko','fin_ko_pct'].forEach(k=>d.global_params[k]=Array.isArray(G[k])?CompMerge.clone(G[k]):G[k]);
   d.global_params.fin_tech_selector_v2=document.getElementById('fin_tech_selector_v2').value;
   if(isFr2())FR2_GLOBAL_KEYS.forEach(k=>d.global_params[k]=Array.isArray(G[k])?CompMerge.clone(G[k]):G[k]);
   if(projBandRaw!==undefined)d.band=projBandRaw;   // 頻段（AI-Thermal 設定的）跟著檔案走，匯入時才切得回 FR2
   if(projPcbThickness&&Object.keys(projPcbThickness).length)d.pcb_thickness=CompMerge.clone(projPcbThickness);   // AI-Thermal 的分類 PCB 板厚（唯讀快照）：匯入後才算得出來（板厚一律用 AI-Thermal 的）
+  if(projPcbK&&Object.keys(projPcbK).length)d.pcb_k=CompMerge.clone(projPcbK);
   if(l3dHas())d.layout3d=CompMerge.clone(layout3d);   // 3D 頁的調整
   if(l3fHas())d.layout3d_fr2=CompMerge.clone(layout3dFr2);   // FR2 3D 頁的調整
   let b=new Blob([JSON.stringify(d,null,4)],{type:'application/json'});let a=document.createElement('a');a.href=URL.createObjectURL(b);let pn=projectNameGet()||'Project';a.download='RRU_'+pn+'_'+new Date().toISOString().slice(0,10)+'.json';a.click();}
@@ -7200,7 +7347,7 @@ function saveProject(){readGlobals();let d={meta:{version:"v4.30 (GitHub Pages)"
 // CLOUD PROJECT SAVE / LOAD
 // =====================================================
 // 專案 global_params 欄位清單（5G-RRU 擁有的 keys）。集中一處，避免儲存/複製兩處各自漂移。
-const PROJECT_GLOBAL_KEYS=['T_amb','Margin','L_pcb','W_pcb','t_base','H_shield','H_filter','Top','Btm','Left','Right','Coin_L_Setting','Coin_W_Setting','Coin_T_Setting','K_Coin','Gap','Fin_t','K_Via','Via_Eff','K_Putty','t_Putty','K_Pad','t_Pad','K_Grease','t_Grease','K_Solder','t_Solder','Voiding','al_density','filter_density','shielding_density','pcb_surface_density','Draft_Angle','fin_custom_emb','fin_eta_emb','fin_kfin_emb','fin_custom_dc','fin_eta_dc','fin_kfin_dc','fin_ko','fin_ko_pct'];
+const PROJECT_GLOBAL_KEYS=['T_amb','Margin','L_pcb','W_pcb','t_base','H_shield','H_filter','Top','Btm','Left','Right','Coin_L_Setting','Coin_W_Setting','Coin_T_Setting','K_Coin','Gap','Fin_t','K_Via','Via_Eff','h_PCB','K_Putty','t_Putty','K_Pad','t_Pad','K_Grease','t_Grease','K_Solder','t_Solder','Voiding','al_density','filter_density','shielding_density','pcb_surface_density','Draft_Angle','fin_custom_emb','fin_eta_emb','fin_kfin_emb','fin_custom_dc','fin_eta_dc','fin_kfin_dc','fin_ko','fin_ko_pct'];
 
 // 5G-RRU 的設計結果（存檔時寫 projects[id].rru_result，只有本工具寫；AI-Thermal 原樣保留、熱網路工具唯讀）：
 // 熱網路工具 06 的鰭片陣列（鰭片高、片數、air gap、厚度、拔模角、K_FIN）連動這一份，h／η 當對照。
@@ -7351,7 +7498,7 @@ async function cloudSaveProject(opts){
         refDropped=refTidyFields(fields,refAll);             // 快選參照：換成來源目前的名稱、拿掉失效的（合併後才做 → 不跳衝突）
         written=fields;
         curSpecs=cur?cur.thermal_specs:undefined;   // 寫入後資料庫裡的 thermal_specs（本工具不寫，原樣保留）
-        curPcb=cur?cur.pcb_thickness:undefined;      // 同上：AI-Thermal 的分類 PCB 板厚
+        curPcb=cur?[cur.pcb_thickness,cur.pcb_k]:[];      // 同上：AI-Thermal 的分類 PCB 板厚
         return fields;
       });
     },{dialog:{title:'⚠ 這個專案在你載入後，已在資料庫被更新（可能是 AI-Thermal 或其他人剛存檔）'},
@@ -7367,7 +7514,7 @@ async function cloudSaveProject(opts){
   // （AI-Thermal 可能剛改過 via 設計；匯入的檔案另存成新專案時，新文件沒有 AI-Thermal 的資料）
   const viaBefore=viaKSig();
   setProjThermalSpecs(CompMerge.clone(curSpecs));
-  setProjPcbThickness(curPcb);
+  setProjPcbThickness(curPcb[0],curPcb[1]);
   adoptWrittenProject(docId,written);
   if(!kp.ok)projClean=projClean+'#kcp-unsaved';   // 定位紀錄沒存成功 → 仍算有未存修改（離開頁面會提醒、下次存檔再寫）
   variantsCache=null; renderTab0();   // 專案集合改變 → 失效快選快取，下次重繪重新聚合
@@ -7424,7 +7571,7 @@ async function confirmCopyProject(){
     // AI-Thermal 的資料（thermal_specs，含 Thermal Via 設計）不跟著複製 → 畫面改用複本在資料庫裡實際有的那一份
     const viaBefore=viaKSig(),pcbBefore=pcbThickSig();
     setProjThermalSpecs(CompMerge.clone(existing&&existing.thermal_specs));
-    setProjPcbThickness(existing&&existing.pcb_thickness);
+    setProjPcbThickness(existing&&existing.pcb_thickness,existing&&existing.pcb_k);
     recalc();
     const aiLost=viaKSig()!==viaBefore||pcbThickSig()!==pcbBefore;
     const viaNote=aiLost?'\n\n注意：AI-Thermal 的資料（含 Thermal Via 設計與分類 PCB 板厚）不會跟著複製；PCB 板厚一律用 AI-Thermal 的 → 請先到 AI-Thermal 的 EE/RF/PWR 頁替這個複本設定板厚，才算得出來。'+viaKChangeText():'';
@@ -7474,7 +7621,7 @@ async function cloudLoadOne(docId,opts){
     kcpReset();                             // 📐 機構圖定位：這個專案的工作紀錄（圖面、對位、點位）；不可沿用上一個專案的
     try{const kr=await dbAdapter.getDoc('kcp_layouts',docId);if(kr&&typeof kr==='object'){kcpRecord=kr;kcpSavedDigest=kcpDigest(kr);}}catch(e){console.warn('[KCP] record load failed:',e);}
     setProjThermalSpecs(d.thermal_specs);   // 也是 Thermal Via 逐顆 K_eff 的來源（唯讀）
-    setProjPcbThickness(d.pcb_thickness);   // AI-Thermal 的分類 PCB 板厚（Thermal Via 元件的板厚，唯讀）
+    setProjPcbThickness(d.pcb_thickness,d.pcb_k);   // AI-Thermal 的分類 PCB 板厚（Thermal Via 元件的板厚，唯讀）
     dbSpecs3dCache=null;
     // 載入時快照：一定要在下面的轉型／板厚遷移「之前」取（那些是本工具這次的修改，存檔時要算我的）
     const base=projBaseFrom(d);
@@ -8060,6 +8207,7 @@ async function generatePDFReport() {
             if (rank >= 0) runs.push({text: '#' + (rank + 1) + ' ', bold:true, color:'#1e3a5f'});
             runs.push({text: String(row.Component || ''), bold: rank >= 0});
             if (cold) runs.push({text: ' (不發熱)', fontSize:5.5, color:'#94a3b8'});
+            if (row.r2) runs.push({text: row.r2.on ? ' (2R ' + r2Pct(row) + ')' : ' (2R 未算)', fontSize:5.5, color: row.r2.on ? '#0b4f86' : '#b45309'});
             return {text: runs, fontSize:6.5, color: ink, fillColor: zebra};
           }
           const f = tab2Cell(row, c);
@@ -8095,6 +8243,8 @@ async function generatePDFReport() {
         }}
       ];
       out.push({text: [{text: 'Tc 是哪一面', bold:true}, {text: '：貼著導熱路徑的那一面（格內標出）—— Thermal Via／Copper Coin＝底面（熱往下穿板）、IC top＝頂面、Metal Face＝金屬散熱面；另一面沒有熱流出去，溫度接近 Tj。'}], fontSize:6.2, color:'#475569', margin:[0,4,0,0]});
+      const tw = R.rows.filter(r => r.r2);
+      if (tw.length) out.push({text: [{text: '2R（兩條熱路徑）', bold:true}, {text: '：在 AI-Thermal 選了另一面也散熱的元件，百分比＝主散熱路徑／另一面。\n' + tw.map(r => String(r.Component || '') + ' — ' + r2Lines(r).join('；')).join('\n')}], fontSize:6.2, color:'#475569', margin:[0,4,0,0]});
       const ex = [];
       ['rf','digital','pwr'].forEach(cat => (components[cat] || []).forEach(cp => { if (cp && cp._excluded) ex.push(String(cp.Component || '(未命名)') + ' (' + cat.toUpperCase() + ')'); }));
       if (ex.length) out.push({text: [{text: '未計入計算 ' + ex.length + ' 顆', bold:true}, {text: '（在「元件設定」按眼睛圖示排除）：' + ex.join('、')}], fontSize:6.5, color:'#475569', margin:[0,5,0,0]});

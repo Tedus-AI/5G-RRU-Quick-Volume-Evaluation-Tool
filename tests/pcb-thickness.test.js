@@ -138,7 +138,7 @@ function ok(name, cond, extra) {
   const D2 = await page.evaluate(() => ({ dp: components.rf.find(c => c.Component === 'Driver PA')['Thick(mm)'], si: components.digital.find(c => c.Component === 'Si5518')['Thick(mm)'],
     toast: (document.getElementById('cm-toast') || {}).textContent || '', dirty: projectIsDirty() }));
   ok('切回分頁：AI-Thermal 改了板厚（RF 2.0、Digital 1.6）→ 重算、提示、不算未存修改',
-     D2.dp === 2.0 && D2.si === 1.6 && /PCB 板厚有更新/.test(D2.toast) && !D2.dirty, D2);
+     D2.dp === 2.0 && D2.si === 1.6 && /PCB 板厚或等效 K 有更新/.test(D2.toast) && !D2.dirty, D2);
   await page.evaluate(() => { components.rf.find(c => c.Component === 'Driver PA')['Height(mm)'] = 211; recalc(); });
   await page.evaluate(() => { window.__db.projects.X.pcb_thickness = { RF: 2.4 }; });
   await page.evaluate(async () => { await checkProjectFreshness(true); });

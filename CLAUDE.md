@@ -54,6 +54,10 @@
       //                     pcb_thickness（PCB 板厚 mm：{ RF, Digital, PWR }，AI-Thermal EE/RF/PWR 頁三個分類標題列的下拉；
       //                           沒有 key＝沒設定）—— ⚠ 本工具**唯讀**（Thermal Via 元件的板厚一律取它；那個分類沒設定 → 擋計算，
       //                           沒有 t_PCB 退路，見「Thick(mm)」一節），永遠不寫、updateDoc 原樣保留；熱網路工具匯入專案時也讀
+      //                     thermal_specs[元件].path2（2R：另一面也散熱）＝'air'（經 via 到 PCB、散到空氣）｜'tim'（再接 TIM＋散熱器，
+      //                           另有 path2Tim＝Grease／Pad／Putty、path2Model＝tim_library 型號名）；沒有 key＝單邊，
+      //                     pcb_k（PCB 沿板面方向的等效 K：{ RF, Digital, PWR }，每個分類＝疊構 { n 層數, out／in 外層／內層銅厚 oz, cu 殘銅率 % }（K 照板厚當場算，ViaCalc.pcbKOf）或一個數字（直接填的 W/m·K）；沒有 key＝沒設定）
+      //                     ⚠ 這兩個本工具都**唯讀**，見「2R：兩條熱路徑」
       // AI-Thermal Tab3 寫: validation_data, vd_hidden_components
       // global_params 兩邊都會碰（key set 幾乎重疊但不完全相同，例如 Draft_Angle 只有 RRU 有）
     }
@@ -261,8 +265,25 @@
 - 契約測試：`tests/via-k.test.js`（含改動前公式逐列回歸、非 Thermal Via 元件完全不變、存檔不寫 thermal_specs）、
   `tests/via-calc.unit.test.js`（共用）。備份真實資料（兩份備份、8 個專案）**沒有任何 via 設計 → 結果完全不變**。
 
-> 5G-RRU 專屬的新 global_params keys：`Coin_T_Setting`、`K_Coin`（`t_PCB` 已拿掉，見「Thick(mm)」一節）
+> 5G-RRU 專屬的新 global_params keys：`Coin_T_Setting`、`K_Coin`、`h_PCB`（PCB 表面 h，2R 用）（`t_PCB` 已拿掉，見「Thick(mm)」一節）
 > （三份清單都要同步：`readGlobals` / `saveProject` / `PROJECT_GLOBAL_KEYS`）。
+
+### 2R：兩條熱路徑（`twoR.js`、`apply2R`）⚠️ 改溫度鏈前先看這裡
+
+使用者定義（2026-12）：FR2 RF 板一面是天線，元件的熱主要從頂面走散熱器，但底下打了 via → 一部分熱到 PCB、散到空氣（模擬的 2R model）；
+另一面也可能再接 TIM＋散熱器。**逐顆在 AI-Thermal TH/ME 頁選**（`thermal_specs[].path2`），本工具只讀；沒選 → 計算逐位元不變。
+
+- **判斷 `r2Info(r, p)`**（`ViaCalc.path2Of`＋本工具要的資料）。資料不夠（θJC、via、E-PAD、板厚、等效 K、TIM）→ **照單一路徑算**＋琥珀色原因，不擋計算（Tj 偏高、偏保守）。
+- **公式**：路徑 A＝Rjc＋R_int＋R_TIM；路徑 B＝另一面的 θJC＋穿板（那顆的 K_eff，沒有就用通用值）＋（PCB 攤開 或 另一面的 R_TIM）。
+  - `'air'`：PCB＝兩面散熱的薄板，m = √(2h ÷ (k·t))，K0／K1 格林函數＋板邊鏡像，**同一片板子上所有 2R 元件一起解**（互相加熱；`TwoR.solveAir`）。
+    板子旁的空氣溫度＝那一面局部的散熱器基板溫度（腔體裡的空氣；保守）。每列取最熱的那一顆。**散熱器的熱負載不減**（往 PCB 的熱最後還是在機殼裡）。
+    k＝`ViaCalc.pcbKOf(pcb_k, pcb_thickness, 分類)`（依層數、銅厚、殘銅率、板厚當場算）、t＝`pcb_thickness`、h＝參數控制台 `h_PCB`（每面，預設 8 W/m²K，⚠ 是假設值、還沒跟模擬或實測校正；有 `'air'` 元件才出現 `.r2-only`／`body.r2-on`）。
+  - `'tim'`：只有 FR2 雙面散熱才成立（FR1、單面 → 單一路徑＋原因）。分流取決於兩顆散熱器的溫度 → `TwoR.balance` 解兩面的平衡溫度，熱在兩面之間搬（`via2`、`Q2`）。
+- 列上：`P_main`＝走主路徑的瓦數（`rowTemps` 用它，不是單顆功耗）、`r.r2`＝{ on, to, q, warn, … }。`apply2R` 在 `computeAll`／`computeAllFr2`／`saFixedEval` 都要呼叫。
+- 畫面：名稱旁「2R 97/3%」標籤（琥珀＝資料不夠）、溫升組成展開列寫兩條路徑各多少瓦與算式、FR2 結果 ①②、元件表導熱方式底下、PDF 註記。
+- 3D 熱分佈：元件底下的 PCB 溫度、另一面的溫度用 2R 的結果；⚠ `'tim'` 的第二個凸台／TIM 3D **還沒畫**。3D 移動元件時，有 2R 元件就重算（位置影響互相加熱）。
+- ⚠ 匯出的專案 JSON 不含 `thermal_specs` → 匯入後沒有 2R（同 Thermal Via 的 K_eff）。
+- 契約測試：`tests/two-r.unit.test.js`（K0／K1 對標準值、跟有限差分比、能量守恆、平衡、`path2Of`）、`tests/two-r.test.js`（沒選不變、`'air'`、資料不夠、`'tim'`、FR1、畫面）、`tests/two-r-3d.test.js`（WebGL：另一面溫度、TIM 溫差、板子溫度，FR1／FR2）。
 
 ### 鰭片係數與設計結果（`FIN_PROCESS_DEFAULTS`、`rru_result`）
 
@@ -533,7 +554,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - **天線掃描範圍（示意）**（使用者要求 2026-12：「3D 裡也呈現天線掃描角，不能實體遮掉機台，但又能表達出掃描角」；`buildScan`／`scanVis`）：
   天線禁置區＝橘色虛線方框直直往上；水平／垂直掃描＝從每一組 H／V 極化的中心（`lay.scanX／scanZ`，跟計算同一組）往兩側 ±(掃描角＋餘裕) 的藍色半透明面（透明度 0.1、不寫深度）＋邊線，
   高到前蓋鰭片上方；標籤寫掃描角與軸心條數、禁置區大小（「標籤」鈕一起收）。掛在 `rru`（模型座標）、不屬於任何部件 → 不算進外框／對焦／陰影；`raycast` 空函式（點不到）。
-  ⚠ 半透明面要排除在 GTAO 的法線／深度之外（`userData.aoSkip`，`gtao.overrideVisibility` 包一層）：進了 AO 的話，後面是空背景的那一片會被算成很深的遮蔽、畫成黑色。
+  ⚠ 半透明面要排除在 GTAO 的法線／深度之外（`userData.aoSkip`，`gtao.overrideVisibility` 包一層；換顯示方式時 `applyModeTo` 也跳過它，否則熱分佈會把它換成不透明灰）：進了 AO 的話，後面是空背景的那一片會被算成很深的遮蔽、畫成黑色。
   工具列「掃描角」開關（`#f3d-t-scan`，預設開、不存檔）；拆機攤開、整組翻轉時不畫；報告用的 3D 圖與 3D PDF 不畫（拍完還原）。
 - **熱分佈**：後殼／前蓋各自均溫（`THB`）＋元件相對高度 × Slope（`rootT(k, x)`，跟 `rowTemps` 同一條）、鰭片＝1D 鰭片方程式、元件＝Tc（散熱面）→ ≈Tj、TIM＝工具的熱阻鏈。
   **三片板子＝估計**（`thermField`：同一個網格三層，各自平面 k·t、整片對自己那一面散熱器一個等效熱導、RF↔Digital 在板對板那一段連在一起；固定溫度＝發熱元件底下的 Tc 或 (Tc＋Tj)/2），
@@ -1852,7 +1873,7 @@ repo 是公開的，而且 GitHub Pages 部署整個 repo（`path: .`）→ 放�
 ### 運作方式
 
 - 原始碼裡只放佔位符 `__APP_VERSION__`（出現在 `index.html` 的 `window.APP_VERSION`、
-  8 支本地 JS（`config.js` / `fileDb.js` / `graphDb.js` / `dbAdapter.js` / `compMerge.js` / `viaCalc.js` / `fr2Calc.js` / `viewer3d.js`）的
+  9 支本地 JS（`twoR.js` / `config.js` / `fileDb.js` / `graphDb.js` / `dbAdapter.js` / `compMerge.js` / `viaCalc.js` / `fr2Calc.js` / `viewer3d.js`）的
   `?v=__APP_VERSION__` 快取戳記、FR2 3D 的 `import('./viewer3dFr2.js?v=__APP_VERSION__')`（在 index.html 裡、一樣被戳）、以及 `version.json`）。
 - `.github/workflows/deploy-pages.yml` 在每次 push 到 `main` 時，用
   `TZ='Asia/Taipei' date +%Y.%m.%d.%H%M`＋短 SHA 算出版本號，`sed` 戳進上述佔位符，
