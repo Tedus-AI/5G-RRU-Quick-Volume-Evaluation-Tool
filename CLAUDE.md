@@ -24,7 +24,7 @@
   "projects": {
     "<project_id>": {
       // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線參數＋每片板子的熱往哪一面 fr2_rf_sink／fr2_dg_sink／fr2_pw_sink＋
-      //            殼體 fr2_cav_r（後殼基座內面→後殼開口）／fr2_cav_f（前蓋開口→前蓋內面）＋板子的離基座高度 fr2_base_h（見「殼體與基準點」）＋整機架構 fr2_arch（雙面／單面散熱 × 疊板 RF 在上／疊板 Digital 在上（'…-stack-dg'）／平對接）＋塑膠天線罩延伸 fr2_rad_ext_x／y＋前蓋材質 fr2_front_mat＋板子位置 fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片與安全係數 fr2_rear_*／fr2_front_*，
+      //            殼體 fr2_cav_r（後殼基座內面→後殼開口）／fr2_cav_f（前蓋開口→前蓋內面）＋板子的離基座高度 fr2_base_h（見「殼體與基準點」）＋整機架構 fr2_arch（雙面／單面散熱 × 疊板 RF 在上／疊板 Digital 在上（'…-stack-dg'）／平對接）＋塑膠天線罩延伸 fr2_rad_ext_x／y＋前蓋材質 fr2_front_mat＋板子位置 fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片與安全係數 fr2_rear_*／fr2_front_*（含基座擴散 _spread／_kb，見「基座擴散熱阻」），
       //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」；鰭片禁長區域 fin_ko／fin_ko_pct（FR1）、fr2_rear_ko／fr2_front_ko＋_pct（FR2），
       //            見「鰭片禁長區域」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
@@ -370,7 +370,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - **`global_params` 的 FR2 key**（`FR2_GLOBAL_KEYS`，出廠預設在 `DEFAULT_CONFIG`）：`fr2_rf_L／W`、`fr2_dg_L／W`、`fr2_pw_L／W`、
   架構與排列（見「排列通吃」）`fr2_arch`、`fr2_front_mat`、`fr2_flat_face`、`fr2_dg_x／z`、`fr2_pw_mode`、`fr2_pw_by／gap／edge／off`、`fr2_pw_x／z`、
   `fr2_rf_sink`／`fr2_dg_sink`／`fr2_pw_sink`（`'front'`／`'rear'`，預設 rear／front／front）、`fr2_b2b`（連接器高度）、`fr2_cav_f`、`fr2_fc_t`、`fr2_cav_r`、`fr2_base_h`（殼體與基準點，見該節）、`fr2_ant_L／W`、`fr2_ant_pitch`／`fr2_ant_dummy`／`fr2_ant_edge`／`fr2_ant_manual`（天線陣列跟著 BF IC，見該節）、`fr2_ant_dx／dz`、
-  `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_ext_x／y`（天線罩延伸）、`fr2_rad_density`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft／margin／ko／ko_pct`、`fr2_front_tech／gap／fin_t／draft／margin／ko／ko_pct`（`FR2_FIN_KEYS`；`margin`＝那一面的安全係數，見下方「兩面各自的安全係數」；`ko`＝禁長區域，見「鰭片禁長區域」）。
+  `fr2_scan_az／el／mg`、`fr2_rad_gap`、`fr2_rad_t`、`fr2_rad_ext_x／y`（天線罩延伸）、`fr2_rad_density`、兩面鰭片 `fr2_rear_tech／gap／fin_t／draft／margin／ko／ko_pct`、`fr2_front_tech／gap／fin_t／draft／margin／ko／ko_pct`、基座擴散 `fr2_rear_spread／kb`、`fr2_front_spread／kb`（見「基座擴散熱阻」）（`FR2_FIN_KEYS`；`margin`＝那一面的安全係數，見下方「兩面各自的安全係數」；`ko`＝禁長區域，見「鰭片禁長區域」）。
   ⚠ 舊的 `fr2_pw_side`（PWR 貼在 RF 板哪邊）與舊快速擺法的 `fr2_dg_side`／`fr2_ov`／`fr2_dg_gap`／`fr2_dg_align` 已不在清單（不寫；只有舊資料轉換時讀，沒存的用 `FR2_LEGACY_DEF`，見「排列通吃」）；FR1 的 `Gap`／`Fin_t`／`fin_tech_selector_v2`／`Draft_Angle`、單一的 `Margin` FR2 不用（`FR1_FIN_KEYS`／`FR1_ONLY_KEYS`；側欄藏起來、FR2 不檢查）。
   - `readGlobals` 讀數字欄（`FR2_NUM_KEYS`）與下拉（`FR2_SELECT_KEYS`）；`_buildProjectFields`／`projScreenDigest` 用 `bandGlobalKeys()`（FR2 專案多寫／多比 FR2 的 key，FR1 專案不寫、不比）；
     `loadGlobalsForProject` 換專案時 FR2 的 key 也一律退回出廠預設、再 `fr2MigrateGlobals`（舊資料轉換），出廠預設提示依頻段過濾（FR2 不提 PCB 長寬與 FR1 的鰭片、目前擺法用不到的參數 `fr2KeyIdle`、板子位置的 z（跟 x 合成一項）；FR1 不提 `fr2_*`）。
@@ -628,6 +628,26 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
 - 3D（`viewer3dFr2.js`）：每列 `board`（工具算的）決定放在哪一片板子；合板 → `LAY.boards.pw`＝null、PWR 部件是空的、工具列 PWR 鈕藏起來、熱場 PWR 那一層不啟用；
   平對接 → 板子的 y 照 `lay.ys`、RF↔Digital 熱不互通、連接器照 `lay.conn.y0／y1`；疊板分頁、模型樹、游標提示、PDF 的文字隨擺法變（`isFlat`／`hasPw`）。
 - 契約測試：`tests/fr2.test.js` [N]（含位置欄位、PWR 相對 RF 板）／[O]（架構下拉）／[P]（兩面各自的安全係數）、`tests/fr2-calc.unit.test.js` [I]／[J]（架構）／[K]（相對定位）、`tests/fr2-3d.test.js` [M]。
+
+#### 基座擴散熱阻（`spread.js`、`fr2Spread`；只有 FR2）⚠️ 改 FR2 溫度鏈、基座或 3D 熱分佈前先看這裡
+
+使用者實測（2026-12，Cygnus-V2）：BF IC 偏一邊擺，工具把基座當成整片同溫 → 需要的鰭片面積比模擬少約四分之一。**FR1 的元件擺得平均，工具跟模擬本來就接近 → FR1 完全不動**
+（逐位元相同，`tests/fr2-spread.test.js` [A] 用 `BASELINE_URL`＝改之前的版本比對）。使用者選的做法：**每一面一個選項、不留空白**。
+
+- **選項**（側欄每一面鰭片底下「基座擴散（K 越高越攤得開）」）：`fr2_{rear,front}_spread`＝`off` 不計擴散（整片同溫，**預設**；舊專案沒有 key＝這個，結果不變）／
+  `dc` 壓鑄鋁 K 96／`al` 鋁板 K 200／`hp` 埋熱管 K 1500／`custom` → `fr2_{rear,front}_kb`（W/m·K；只有自訂時出現、檢查 > 0）。對照表 `FR2_SPREAD_K`。
+  - **依基座怎麼做選，不是依熱擺得平不平均選**：位置照元件實際的位置算，擺得平均時擴散溫差自己就很小。K 1500 是照 Cygnus 模擬的基座溫度圖配出來的（後殼埋熱管），別的熱管配置要另外校正。
+  - 選「不計」而熱源重心偏一側（`Spread.offCentre`）→ 琥珀色提醒；有元件還沒在 3D 擺橫向位置 → 也提醒（先平均排）。選了 → 一行「瓶頸元件 下方 +x °C」（`fr2SpreadUI`）。
+- **模型 `Spread.solve`**（純函式）：基座＝兩面散熱的薄板，沿寬度 k·t＝K × 基座厚，沿長度再加鰭片自己的導熱；每一格的散熱依那裡的鰭片面積分（禁長區域沒有鰭片、塑膠窗沒有金屬），
+  **總熱導固定＝工具的 h × η × A** → 平均溫升跟原本一樣，只多出「每顆元件底下比平均熱多少」（可以是負的）。有限差分（8 mm 格）＋共軛梯度。沒算：殼體側牆、輻射與板子帶走的熱 → 偏保守（前蓋選壓鑄鋁時特別明顯）。
+- **溫度鏈**：列的 `Spread`＝這一列最熱的那一顆（逐顆在 `SpreadCh`）；`Allowed_dT ＝ 限溫 − 局部環溫 − 內部溫降 − Spread`（跟內部溫降同一層、不乘安全係數）→ 裕度＝允許溫升 − 散熱器溫升、溫升組成加總照舊成立
+  （多一段「基座擴散」`sp`）。鰭片高與 Spread 互相影響 → `Spread.fixedPoint` 一起解；2R `'tim'` 另一面的熱也是熱源（`SpreadB`），兩面一起疊代。結果在 `R.fr2.{rear,front}.spread`。
+  元件位置：BF IC 照 `bfPlanNow`，其他照元件相對高度＋3D 的 `posW`；**有 `posL` 時擴散用逐顆的位置**（高度 × 0.03 那一項照舊用元件相對高度）。改 3D 位置會重算。
+- `rru_result` 的 `rear`／`front` 多 `base_k`（沒算＝沒有）、`spread_dT`（瓶頸下方比平均熱多少）。
+- **3D 熱分佈**：`P[k].spread.T` 做成貼圖（`spPrep`，`SP_U`），基座、牆、凸台、鰭片、切面的著色器都在原本的溫度上加它（鰭片乘 `spw` 衰減）；`rootT(k,x,z)`／`finT(k,x,s,z)` 給探針、熱場、圖例用。
+  元件逐顆用工具的 `SpreadCh`（`rootO`／`rootShift`）→ 最熱那一顆跟工具的 Tc 一致。沒選＝貼圖是 0 → 跟原本一樣。
+- 驗證（Cygnus-V2 後殼，安全係數 1.4 不變）：不計 62.5 mm／1.27 m²；埋熱管 1500 → 82.4 mm／1.62 m²、BF IC 89.6 °C；模擬 85 mm／1.72 m²／約 89 °C。
+- 契約測試：`tests/spread.unit.test.js`（解析解、守恆、格子加密）、`tests/fr2-spread.test.js`、`tests/fr2-spread-3d.test.js`（WebGL）。
 
 #### FR2 側欄整理：分頁、X／Y、疊板誰在上、塑膠天線罩延伸、3D 圓角（使用者要求 2026-12）⚠️ 改 FR2 側欄前先看這裡
 
@@ -1873,7 +1893,7 @@ repo 是公開的，而且 GitHub Pages 部署整個 repo（`path: .`）→ 放�
 ### 運作方式
 
 - 原始碼裡只放佔位符 `__APP_VERSION__`（出現在 `index.html` 的 `window.APP_VERSION`、
-  9 支本地 JS（`twoR.js` / `config.js` / `fileDb.js` / `graphDb.js` / `dbAdapter.js` / `compMerge.js` / `viaCalc.js` / `fr2Calc.js` / `viewer3d.js`）的
+  10 支本地 JS（`twoR.js` / `spread.js` / `config.js` / `fileDb.js` / `graphDb.js` / `dbAdapter.js` / `compMerge.js` / `viaCalc.js` / `fr2Calc.js` / `viewer3d.js`）的
   `?v=__APP_VERSION__` 快取戳記、FR2 3D 的 `import('./viewer3dFr2.js?v=__APP_VERSION__')`（在 index.html 裡、一樣被戳）、以及 `version.json`）。
 - `.github/workflows/deploy-pages.yml` 在每次 push 到 `main` 時，用
   `TZ='Asia/Taipei' date +%Y.%m.%d.%H%M`＋短 SHA 算出版本號，`sed` 戳進上述佔位符，
