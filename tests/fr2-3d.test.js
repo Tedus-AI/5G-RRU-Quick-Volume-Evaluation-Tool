@@ -786,6 +786,9 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
       yS, yTop: D.LAY().yTop, tags, gcX: [...new Set(gc.map(g => Math.round(g.x * 1000) / 1000))].length, gcZ: [...new Set(gc.map(g => Math.round(g.z * 1000) / 1000))].length,
       btn: document.getElementById('f3d-t-scan').getAttribute('aria-pressed') };
   });
+  const RT = await page.evaluate(() => { const D = RRU3DFR2.dbg, m0 = D.state.mode; D.modeSet('therm'); let sc = null; D.scene.traverse(o => { if (o.name === 'scan') sc = o; });
+    const t = sc.children.filter(o => o.isMesh).map(o => [o.material.transparent, o.material.opacity]); D.modeSet(m0); return t; });
+  ok('熱分佈時照樣半透明（原本被換成不透明灰、整塊變黑）', RT.length > 0 && RT.every(([t, o]) => t && o <= 0.2), RT);
   ok('有掃描範圍、預設顯示（工具列「掃描角」按下）', R1.has && R1.vis && R1.btn === 'true', R1);
   ok('面數＝2 × (水平軸心數＋垂直軸心數)；軸心數＝BF IC 兩組中心的不同位置數（每組 H／V 極化的中心）', R1.quads === 2 * (R1.nx + R1.nz) && R1.nx === R1.gcX && R1.nz === R1.gcZ, R1);
   ok('頂邊照掃描角：水平＝軸心 ± 高 × tan(水平)、垂直＝軸心 ± 高 × tan(垂直)；高度高過前蓋', R1.okH && R1.okV && R1.yS > R1.yTop, R1);
