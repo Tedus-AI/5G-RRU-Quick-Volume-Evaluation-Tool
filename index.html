@@ -3600,8 +3600,8 @@ function r2Info(r,p){
     out.area=lw.L*lw.W;
   }
   if(pi.to==='air'){
-    out.k=ViaCalc.pcbOf(projPcbK,r._src);out.h=_num(p.h_PCB);
-    if(!(out.k>0))return bad('AI-Thermal 的 EE/RF/PWR 頁還沒設定 '+(PCB_CAT_LABEL[pcbCatKey(r._src)]||'')+' 的 PCB 等效 K');
+    const pk=ViaCalc.pcbKOf(projPcbK,projPcbThickness,r._src),nm=PCB_CAT_LABEL[pcbCatKey(r._src)]||'';out.k=pk&&pk.k;out.kTxt=pk&&pk.text;out.h=_num(p.h_PCB);
+    if(!(out.k>0))return bad(pk?nm+' 的 PCB 等效 K 算不出來：'+pk.why+'（AI-Thermal 的 EE/RF/PWR 頁）':'AI-Thermal 的 EE/RF/PWR 頁還沒設定 '+nm+' 的 PCB 等效 K');
     if(!(out.h>0))return bad('參數控制台的「PCB 表面 h」沒填');
   }else{
     const type=String(sf.path2Tim||'');
@@ -3665,7 +3665,7 @@ function r2Lines(r){
   const out=['兩條熱路徑：'+main+'（主散熱路徑）'+f(r.P_main)+' W、'+oth+' '+f(q.q)+' W（單顆 '+fmtW(_num(r['Power(W)']))+' W'+(_num(r.Qty)>1&&q.to==='air'?'，取最熱的那一顆':'')+'）'];
   const via=q.face==='bot'?' ＋ 穿板 '+f3(q.Rvia)+'（'+(q.viaNote?'通用值 K_Via':'K_eff')+' '+(+q.viaK).toFixed(1)+'）':'';
   if(q.to==='air'){
-    out.push(oth+'：θJC '+f3(q.theta)+via+' ＋ PCB 攤開 '+f3(q.Rself)+' °C/W → 板子散到空氣（等效 K '+(+q.k).toFixed(0)+' W/m·K、板厚 '+(+q.t).toFixed(2)+' mm、每面 h '+(+q.h).toFixed(1)+' W/m²K）');
+    out.push(oth+'：θJC '+f3(q.theta)+via+' ＋ PCB 攤開 '+f3(q.Rself)+' °C/W → 板子散到空氣（等效 K '+(+q.k).toFixed(1)+' W/m·K'+(q.kTxt?'＝'+q.kTxt:'')+'、板厚 '+(+q.t).toFixed(2)+' mm、每面 h '+(+q.h).toFixed(1)+' W/m²K）');
     out.push('焊盤處的板子比基座高 '+q.board.toFixed(1)+' °C，其中 '+q.pre.toFixed(1)+' °C 是同一片板子上別的元件加熱的');
   }else out.push(oth+'：θJC '+f3(q.theta)+via+' ＋ TIM '+f3(q.Rtim)+'（'+q.timLabel+'）→ '+FR2_SINK_FULL[r.Sink==='rear'?'front':'rear']+(q.timWarn?'　⚠ '+q.timWarn:''));
   if(q.viaNote)out.push('穿板用通用值：'+q.viaNote);
@@ -5952,7 +5952,7 @@ function renderTab2(){
 var layout3d=null;            // 目前專案的 3D 調整（見上）；沒有調整＝null（var：init 之前就可能被讀到）
 var projThermalSpecs={};      // 目前專案的 thermal_specs（AI-Thermal TH/ME 頁，唯讀：3D 用元件本體大小／高度、Thermal Via 逐顆 K_eff）；換值一律走 setProjThermalSpecs
 var projPcbThickness={};      // 目前專案的 pcb_thickness（AI-Thermal EE/RF/PWR 頁三個分類的 PCB 板厚 { RF, Digital, PWR }，唯讀）；換值一律走 setProjPcbThickness
-var projPcbK={};              // 目前專案的 pcb_k（同一頁設定的 PCB 平面等效 K W/m·K { RF, Digital, PWR }，唯讀；2R「另一面散到空氣」用）
+var projPcbK={};              // 目前專案的 pcb_k（同一頁設定的 PCB 疊構 { RF:{n,out,in,cu}｜數字, … }，K 由 ViaCalc.pcbKOf 照板厚當場算，唯讀；2R「另一面散到空氣」用）
 var tab3Stale=true;           // 資料變了但 3D 頁不在畫面上 → 切過去時再畫（3D 重建要花時間）
 var dbSpecs3dCache=null,dbSpecs3dBusy=false;
 function specKey3d(n){return String(n||'').replace(/ /g,'_').replace(/\//g,'-');}   // ＝AI-Thermal 的 sgSpecKey

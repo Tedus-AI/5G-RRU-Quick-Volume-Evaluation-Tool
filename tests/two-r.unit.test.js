@@ -82,5 +82,14 @@ console.log('\n[E] ViaCalc.path2Of：使用者逐顆選（spec.path2），工具
     && !V.path2Of(c, S({ path2: 'xx' })).want && !V.path2Of({}, null).on);
   ok('第三個參數（AI-Thermal 畫面上的主散熱路徑）優先', V.path2Of({ ...c, Board_Type: 'None' }, S({ path2: 'air' }), 'IC top').on);
 }
+console.log('\n[K] PCB 沿板面方向的等效 K（pcbKOf）');
+{
+  const S = (n, o) => ({ RF: { n, out: 1, in: 0.5, cu: 60, ...o } }), K = (n, t, o) => V.pcbKOf(S(n, o), { RF: t }, 'rf').k, near = (a, b) => Math.abs(a - b) < 0.05;
+  ok('手算對照：1.6 mm 的 2／4／6／8／10／12 層', [[2, 10.4], [4, 15.4], [6, 20.5], [8, 25.5], [10, 30.6], [12, 35.6]].every(([n, k]) => Math.abs(K(n, 1.6) - k) < 0.1), [2, 4, 6, 8, 10, 12].map(n => K(n, 1.6)));
+  ok('同樣 12 層、2.4 mm → 23.9（板子越厚 K 越低）；K × t 幾乎不變', Math.abs(K(12, 2.4) - 23.9) < 0.1 && Math.abs(K(12, 2.4) * 2.4 / (K(12, 1.6) * 1.6) - 1) < 0.01, K(12, 2.4));
+  ok('殘銅率 100% 且全是銅時趨近 385', near(V.pcbKOf({ RF: { n: 2, out: 1, in: 1, cu: 100 } }, { RF: 0.0700001 }, 'RF').k, 385));
+  ok('直接填的數字照用、沒設定 → null、不認得 → bad', V.pcbKOf({ RF: 42 }, {}, 'RF').k === 42 && V.pcbKOf({}, {}, 'RF') === null && V.pcbKOf(null, null, 'RF') === null && V.pcbKOf({ RF: 'x' }, {}, 'RF').bad && V.pcbKOf({ RF: { n: 4 } }, {}, 'RF').bad);
+  ok('沒板厚／銅比板子厚 → k 是 null、寫原因', /板厚/.test(V.pcbKOf(S(12), {}, 'RF').why) && V.pcbKOf(S(20, { in: 3, out: 3 }), { RF: 1.6 }, 'RF').k === null);
+}
 console.log(`\n結果：${pass} 通過、${fail} 失敗`);
 process.exit(fail ? 1 : 0);

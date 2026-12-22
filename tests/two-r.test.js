@@ -72,6 +72,8 @@ const near = (a, b, e) => Math.abs(a - b) <= (e || 1e-6) * Math.max(1, Math.abs(
   ok('同一片板子上別的 2R 元件會互相加熱（UDC 也選了 → BF IC 往 PCB 的熱變少）', B1.rows['BF IC'].r2.q > q.q && !B1.rows.UDC.r2, [B1.rows['BF IC'].r2.q, q.q]);
   const Bk = await run({ p2: { BF_IC: { path2: 'air' } }, k: { RF: 10 } }), Bh = await run({ p2: { BF_IC: { path2: 'air' } }, g: { h_PCB: 16 } });
   ok('PCB 等效 K 變小 → 分到的熱變少；h 變大 → 變多', Bk.rows['BF IC'].r2.q < B1.rows['BF IC'].r2.q && Bh.rows['BF IC'].r2.q > B1.rows['BF IC'].r2.q, [Bk.rows['BF IC'].r2.q, B1.rows['BF IC'].r2.q, Bh.rows['BF IC'].r2.q]);
+  const Ba = await run({ p2: { BF_IC: { path2: 'air' } }, k: { RF: { n: 12, out: 1, in: 0.5, cu: 60 } } });
+  ok('AI-Thermal 選層數 → 照板厚 2.0 mm 自動算 K ＝ 28.6', Math.abs(Ba.rows['BF IC'].r2.k - 28.6) < 0.1 && /12 層/.test(Ba.rows['BF IC'].r2.kTxt), Ba.rows['BF IC'].r2);
   const Btc = await page.evaluate(() => { document.getElementById('h_PCB').value = 8; C.bf.Limit_Ref = 'Tc'; const r = run({ p2: { BF_IC: { path2: 'air' } } }); C.bf.Limit_Ref = 'Tj'; return r.rows['BF IC']; });
   ok('以 Tc 判定：內部溫降＝主路徑瓦數 × (R_int＋R_TIM)，不含 Rjc', near(Btc.Drop, Btc.Pm * (Btc.RA - 1.4)) && near(Btc.sum + 1, 1), Btc);
 
