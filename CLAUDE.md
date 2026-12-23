@@ -25,7 +25,7 @@
     "<project_id>": {
       // 5G-RRU 寫: meta, project_name, global_params（FR2 專案另寫 fr2_* 疊板／天線參數＋每片板子的熱往哪一面 fr2_rf_sink／fr2_dg_sink／fr2_pw_sink＋
       //            殼體 fr2_cav_r（後殼基座內面→後殼開口）／fr2_cav_f（前蓋開口→前蓋內面）＋板子的離基座高度 fr2_base_h（見「殼體與基準點」）＋整機架構 fr2_arch（雙面／單面散熱 × 疊板 RF 在上／疊板 Digital 在上（'…-stack-dg'）／平對接）＋塑膠天線罩延伸 fr2_rad_ext_x／y＋前蓋材質 fr2_front_mat＋板子位置 fr2_dg_x…／fr2_pw_mode…＋兩面各自的鰭片與安全係數 fr2_rear_*／fr2_front_*（含基座擴散 _spread／_kb，見「基座擴散熱阻」），
-      //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」；鰭片禁長區域 fin_ko／fin_ko_pct（FR1）、fr2_rear_ko／fr2_front_ko＋_pct（FR2），
+      //            見「FR1／FR2 分路」的「排列通吃＋兩面鰭片」；h 公式 h_model（'emp' 經驗式／'plate' 平行板，見「h 公式」）；FR1 的基座擴散 base_spread（'off'／'dc'／'al'／'hp'／'custom'）＋base_kb（自訂 K），見「FR1 的基座擴散」；鰭片禁長區域 fin_ko／fin_ko_pct（FR1）、fr2_rear_ko／fr2_front_ko＋_pct（FR2），
       //            見「鰭片禁長區域」）, rf_data, digital_data, pwr_data,
       //            layout3d（3D 頁的調整，以 _cid 為 key；見「3D 模擬視圖」；posL＝機構圖定位的逐顆長度位置、
       //                      mech＝機構圖的螺絲孔與板邊缺口，見「📐 機構圖定位」）,
@@ -305,13 +305,35 @@
   `finTechName(g)`＋`finCoefTxt(g)`，不直接印 value。
 - **`projects[id].rru_result`**（只有本工具寫，`_buildProjectFields` 每次存檔都重算一次 `rruDesignResult(G, components)`）：
   `{ at, version, ok, why?, fin_tech, L_hsk, W_hsk, H_rru, t_base, fin_height, fin_count, fin_t, gap, h, h_conv, h_rad, eta_fin,
-  eta_process, k_fin, coef_custom, heat_W, margin, T_amb, volume_L, draft_deg?, T_root?, G_root? }`（mm、W/m²K、W）。
+  h_model, eta_process, k_fin, coef_custom, heat_W, margin, T_amb, volume_L, draft_deg?, T_root?, G_root? }`（mm、W/m²K、W）。
   - 算不出來也寫：`ok:false`＋`why`（`RRU_RESULT_WHY`：必填未填／沒有發熱元件／允許溫升 ≤ 0／DRC 不通過）；
     必填未填、沒有發熱元件時不帶任何鰭片欄位 → 熱網路工具不會拿到上一次的舊結果。
   - 用途：熱網路工具 06 的鰭片陣列連動（鰭片高、片數、air gap、厚度、拔模角、K_FIN），h／η_fin 當對照（不參與它的計算）。
     `heat_W` 是實際熱負載（不含安全係數），熱網路工具拿它比對自己的元件總功耗，看得出存檔之後 AI-Thermal 改過功耗。
   - AI-Thermal 不讀不寫（`updateDoc` 原樣保留）；本工具也不讀它（每次存檔重算）。
 - 契約測試：`tests/fin-coef.test.js`。
+
+### h 公式：經驗式／平行板（`h_model`、`calcHValue(gap, FH, ctx)`）⚠️ 改 h、散熱面積或敏感度分析前先看這裡
+
+使用者決定（2026-12）：把「考慮鰭片長度與溫升的 h 公式」做成**選項**，預設維持現在的，兩個結果並排看，之後用 CFD 定案。FR1、FR2 共用同一個選項（`global_params.h_model`）。
+
+- `'emp'` 經驗式（預設；沒有 key 也是它，**舊專案逐位元不變**，`tests/h-model.test.js` [A] 用 `BASELINE_URL` 比對）：h_conv 只看 air gap 與鰭片高。
+  CFD 校正過的幾何只有一種：鰭片長 339 mm、air gap 11.6 mm（`Dynamic h_dynamic η_fin correction.md`）。
+- `'plate'` 平行板（Bar-Cohen & Rohsenow 等溫平板，`plateHconv(S, L, ΔT, Ta)`）：`El ＝ gβΔT·S⁴ ÷ (να·L)`、`Nu ＝ (576/El² ＋ 2.873/√El)^−½`、`h_conv ＝ PLATE_C × Nu × k ÷ S`，空氣性質取膜溫。
+  - `PLATE_C = 1.34`＝在校正點（L 339、gap 11.6、環溫 50 °C、353 W）讓鰭片高跟經驗式一樣 → 兩個公式在那裡相同，差別只來自幾何與溫升。**有新的 CFD 點時改這一個常數**（或 η_process 自訂值）。
+  - 輻射沿用經驗式那一項（2.4 × min(1, √(gap/10))）。gap < 8 mm 時實際輻射更少 → 平行板自己也可能還偏樂觀；鰭片很矮（流阻比 < 3）時空氣從側面也進得來 → 偏保守。
+  - ΔT＝**實際功耗下的散熱器溫升**（允許溫升 ÷ 安全係數）＝畫面上的 `T_hsk_base − T_amb` → A·h·η·ΔT ＝ 熱負載剛好成立。Die-casting 的 S 取鰭尖、根部間隙的平均。L＝整機長（FR2 兩面都是 `lay.L`）。
+  - **不套 `h_conv < 4` 的 DRC**（那條是給經驗式擋窄間距用的；平行板已經把窄間距算進 h，太窄會由鰭片高、流阻比 > 12 擋下）。
+- 計算：`hCtx(p, L, ΔT, S)` → 經驗式回 `null`（`calcHValue` 走原本的算式）、平行板回 `{ L, dT, Ta, S }`；結果帶 `R.h_ctx`（FR2 每一面 `sk.h_ctx`）。
+  **任何要重算 h 的地方都要把 `h_ctx` 傳進 `calcHValue`**（側欄卡片、`vrSteps`、`build3dData`、PDF）。`fr2SinkAt`（鰭片高給定，基座擴散疊代用）的溫升由熱量反推。
+- 並排：`hCmp(R, g, comps)`（同一組參數只換 `h_model` 再算一次 `computeAll`，以 R 為 key 記住）→ 側欄選單下的小表（`renderHCmp`）、視覺化報告的表（`hCmpHtml`）、PDF 第 1 節，三處同一份。
+  鰭片高差 10% 以上**且** 3 mm 以上（`H_FAR`）→ 琥珀色提醒用 CFD 確認；只有一個做得出來也寫出原因。
+- 敏感度分析 ①：虛線＝另一個公式（`saGapAlt`），答案多一行「換成 … 的 h」。FR2 有開基座擴散時一點要幾十 ms → 虛線每 2 mm 一點。
+  ②③「固定這顆散熱器」：平行板的 h 跟溫升有關 → `fx.plate`＋`saSinkRise` 一起解，熱耗上限用 `saZero` 找、環溫上限疊代（經驗式照舊是直線與 1:1）。說明文字用 `{hG}`／`{hL}`／`{hT}` 依公式切換（`SA_HTXT`）。
+- 判斷依據（使用者看過的健檢報告）：339 mm／353 W／45 °C，gap 6 mm 經驗式 38 mm（9.9 L）、平行板 66 mm（12.4 L）；體積最小的 gap 經驗式 6 mm、平行板約 10 mm。
+  已知的兩個 CFD 點（gap 11.6、339 mm）上，經驗式誤差 −1.3／−0.9 °C、平行板 −1.5／−0.7 °C → 那裡分不出好壞，要靠別的幾何：建議補 339 mm 配 7 mm、500 mm 配 11.6 mm。
+- 不列入出廠預設提示（預設＝原本的算法，不是猜的值）。
+- 契約測試：`tests/h-model.test.js`。
 
 ### 鰭片禁長區域（`fin_ko`、`Fr2Calc.koFinLen`）⚠️ 改鰭片面積、重量或 3D 鰭片前先看這裡
 
@@ -636,22 +658,40 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
   平對接 → 板子的 y 照 `lay.ys`、RF↔Digital 熱不互通、連接器照 `lay.conn.y0／y1`；疊板分頁、模型樹、游標提示、PDF 的文字隨擺法變（`isFlat`／`hasPw`）。
 - 契約測試：`tests/fr2.test.js` [N]（含位置欄位、PWR 相對 RF 板）／[O]（架構下拉）／[P]（兩面各自的安全係數）、`tests/fr2-calc.unit.test.js` [I]／[J]（架構）／[K]（相對定位）、`tests/fr2-3d.test.js` [M]。
 
-#### 基座擴散熱阻（`spread.js`、`fr2Spread`；只有 FR2）⚠️ 改 FR2 溫度鏈、基座或 3D 熱分佈前先看這裡
+#### FR1 的基座擴散（`base_spread`、`fr1Spread`）⚠️ 改 FR1 溫度鏈、元件位置或 3D 熱分佈前先看這裡
 
-使用者實測（2026-12，Cygnus-V2）：BF IC 偏一邊擺，工具把基座當成整片同溫 → 需要的鰭片面積比模擬少約四分之一。**FR1 的元件擺得平均，工具跟模擬本來就接近 → FR1 完全不動**
-（逐位元相同，`tests/fr2-spread.test.js` [A] 用 `BASELINE_URL`＝改之前的版本比對）。使用者選的做法：**每一面一個選項、不留空白**。
+使用者決定（2026-12）：**跟 FR2 同一套算法（`Spread.solve`）、同一組選項、預設不計**。原因：PA 又小又熱，正下方比整片平均熱（內建範例 K 200 +10.8 °C、K 96 +15.1 °C），
+瓶頸是 PA 時工具原本偏樂觀；瓶頸是 CPU／DDR 時幾乎沒差（FR1 跟模擬接近的原因）。
+
+- `computeAll`（FR1）＝`computeAllFr1(p, comps, null)`；選了才走 `fr1Spread`（`Spread.fixedPoint` 疊代鰭片高 ↔ 擴散溫差，每一步都是同一支 `computeAllFr1(…, sp)`）。
+  **不計＝原本的結果逐位元相同**（`tests/fr1-spread.test.js` [A]，`BASELINE_URL`）。結果在 `R.spread { on, k, bn, max, min, eff, loose, uni, nx, nz, T }`、每列 `Spread`／`SpreadCh`（逐顆）。
+- **跟 FR2 不同的兩點**：
+  1. **比平均冷的元件當平均算**（`Spread ≥ 0`）：η_process 是拿瓶頸元件（CPU）的 CFD 校正的，已經含有它位置的影響，再扣一次會偏樂觀 → 只會讓鰭片變高。`R.spread.T`（3D 用）同一個規則；`min` 是沒夾過的。
+  2. **熱源位置**（`fr1HeatSrc`，外殼座標）照 3D 的預設排法（viewer3d.js `layout()` ③④ 的同一套：每一路正中間、同高放不下沿長度錯開、其他由板子中線往兩側排），3D 擺過的 `posW`／`posL`／`turn` 照它、SFP 照光口。
+     **改 3D 的預設排法要一起改這裡**（`tests/fr1-spread-3d.test.js` 會比對兩邊的位置）。FDD 沒拆的列（3D 自動錯開）用元件相對高度，不跟 3D 錯開的位置。
+     大小＝TIM 接觸面（銅塊跟板子方向）。腔體濾波器、沒有接觸面尺寸的元件、2R 散到空氣的熱＝整片均勻。元件角色用 `compRole`（3D 的 `roleOf` 就是它）。
+- 側欄「鰭片幾何」底下：選了 → 「Final PA 下方 +9.9 °C」＋還沒擺位置的提醒；**不計時用鋁板 K 200 試算一次**，鰭片高差 `H_FAR`（10% 且 3 mm）以上才琥珀色提醒（`fr1SpreadUI`）。
+- 敏感度分析「固定這顆散熱器」：擴散溫差跟熱耗成正比、跟環溫無關（`fx.sp`／`fx.TW0`）。3D 橫向移動元件會重算（`r3dOnEdit`）。
+- 3D（viewer3d.js，同 FR2 那一套）：`spPrep` 把 `T` 做成貼圖（`SP_U`），基板、牆、鰭片（`spw` 衰減）、剖面的著色器加上它；`rootT(x, z)`／`finT(x, s, tf, z)`、`rootO`／`rootShift`（元件逐顆用工具的 `SpreadCh`）。
+- 出廠預設提示不列這兩個 key；`rru_result` 多 `base_k`、`spread_dT`（不計＝null）；PDF 參數表多一列。
+- 契約測試：`tests/fr1-spread.test.js`、`tests/fr1-spread-3d.test.js`（WebGL）。
+
+#### 基座擴散熱阻（`spread.js`、`fr2Spread`；FR2）⚠️ 改 FR2 溫度鏈、基座或 3D 熱分佈前先看這裡
+
+使用者實測（2026-12，Cygnus-V2）：BF IC 偏一邊擺，工具把基座當成整片同溫 → 需要的鰭片面積比模擬少約四分之一。FR1 是另一格選項（上一節）。
+使用者選的做法：**每一面一個選項、不留空白**。
 
 - **選項**（側欄每一面鰭片底下「基座擴散（K 越高越攤得開）」）：`fr2_{rear,front}_spread`＝`off` 不計擴散（整片同溫，**預設**；舊專案沒有 key＝這個，結果不變）／
   `dc` 壓鑄鋁 K 96／`al` 鋁板 K 200／`hp` 埋熱管 K 1500／`custom` → `fr2_{rear,front}_kb`（W/m·K；只有自訂時出現、檢查 > 0）。對照表 `FR2_SPREAD_K`。
   - **依基座怎麼做選，不是依熱擺得平不平均選**：位置照元件實際的位置算，擺得平均時擴散溫差自己就很小。K 1500 是照 Cygnus 模擬的基座溫度圖配出來的（後殼埋熱管），別的熱管配置要另外校正。
   - 選「不計」而熱源重心偏一側（`Spread.offCentre`）→ 琥珀色提醒；有元件還沒在 3D 擺橫向位置 → 也提醒（先平均排）。選了 → 一行「瓶頸元件 下方 +x °C」（`fr2SpreadUI`）。
 - **模型 `Spread.solve`**（純函式）：基座＝兩面散熱的薄板，沿寬度 k·t＝K × 基座厚，沿長度再加鰭片自己的導熱；每一格的散熱依那裡的鰭片面積分（禁長區域沒有鰭片、塑膠窗沒有金屬），
-  **總熱導固定＝工具的 h × η × A** → 平均溫升跟原本一樣，只多出「每顆元件底下比平均熱多少」（可以是負的）。有限差分（8 mm 格）＋共軛梯度。沒算：殼體側牆、輻射與板子帶走的熱 → 偏保守（前蓋選壓鑄鋁時特別明顯）。
+  **總熱導固定＝工具的 h × η × A** → 平均溫升跟原本一樣，只多出「每顆元件底下比平均熱多少」（可以是負的）。有限差分（8 mm 格）；係數整片一樣（沒有禁長區域、塑膠窗）→ 餘弦轉換直接解（`direct`，約 0.3 ms），不一樣 → 共軛梯度（`conduct`，約 4 ms），兩條解同一組方程式。沒算：殼體側牆、輻射與板子帶走的熱 → 偏保守（前蓋選壓鑄鋁時特別明顯）。
 - **溫度鏈**：列的 `Spread`＝這一列最熱的那一顆（逐顆在 `SpreadCh`）；`Allowed_dT ＝ 限溫 − 局部環溫 − 內部溫降 − Spread`（跟內部溫降同一層、不乘安全係數）→ 裕度＝允許溫升 − 散熱器溫升、溫升組成加總照舊成立
   （多一段「基座擴散」`sp`）。鰭片高與 Spread 互相影響 → `Spread.fixedPoint` 一起解；2R `'tim'` 另一面的熱也是熱源（`SpreadB`），兩面一起疊代。結果在 `R.fr2.{rear,front}.spread`。
   元件位置：BF IC 照 `bfPlanNow`，其他照元件相對高度＋3D 的 `posW`；**有 `posL` 時擴散用逐顆的位置**（高度 × 0.03 那一項照舊用元件相對高度）。改 3D 位置會重算。
 - `rru_result` 的 `rear`／`front` 多 `base_k`（沒算＝沒有）、`spread_dT`（瓶頸下方比平均熱多少）。
-- **3D 熱分佈**：`P[k].spread.T` 做成貼圖（`spPrep`，`SP_U`），基座、牆、凸台、鰭片、切面的著色器都在原本的溫度上加它（鰭片乘 `spw` 衰減）；`rootT(k,x,z)`／`finT(k,x,s,z)` 給探針、熱場、圖例用。
+- **3D 熱分佈**（FR1 同一套，見上一節）：`P[k].spread.T` 做成貼圖（`spPrep`，`SP_U`），基座、牆、凸台、鰭片、切面的著色器都在原本的溫度上加它（鰭片乘 `spw` 衰減）；`rootT(k,x,z)`／`finT(k,x,s,z)` 給探針、熱場、圖例用。
   元件逐顆用工具的 `SpreadCh`（`rootO`／`rootShift`）→ 最熱那一顆跟工具的 Tc 一致。沒選＝貼圖是 0 → 跟原本一樣。
 - 驗證（Cygnus-V2 後殼，安全係數 1.4 不變）：不計 62.5 mm／1.27 m²；埋熱管 1500 → 82.4 mm／1.62 m²、BF IC 89.6 °C；模擬 85 mm／1.72 m²／約 89 °C。
 - 契約測試：`tests/spread.unit.test.js`（解析解、守恆、格子加密）、`tests/fr2-spread.test.js`、`tests/fr2-spread-3d.test.js`（WebGL）。
@@ -1181,14 +1221,15 @@ fg 對 bg ≥ 5.9:1），畫面用 `marginVars(lv)` 塞進 CSS 變數 `--st-*`�
 | `#sa-amb-sec` ③ 環溫規格 | +0／+5／+10 °C 的表（固定散熱器裕度、重新設計體積）＋重新設計最高做得到幾度 |
 
 - **「固定這顆散熱器」＝鰭片高、片數、air gap、總面積照目前設計 → h、η 也用目前設計的值**（`saFixedEval`：
-  `THB = T_amb + 熱負載 / (h × A × η)`，溫度鏈與 `computeAll` 共用 `rowTemps`）。本工具的 h 只跟 air gap 與鰭片高有關、
-  跟溫差無關 → **環溫與裕度 1:1**；熱耗倍數 s 下每顆的裕度是 s 的一次式 → 兩點定直線找各自歸零的 s（`saHeadroom`）。
+  `THB = T_amb + 熱負載 / (h × A × η)`，溫度鏈與 `computeAll` 共用 `rowTemps`）。經驗式的 h 只跟 air gap 與鰭片高有關、
+  跟溫差無關 → **環溫與裕度 1:1**（平行板的 h 會跟著溫升變 → 一起解，見「h 公式」）；熱耗倍數 s 下每顆的裕度是 s 的一次式 → 兩點定直線找各自歸零的 s（`saHeadroom`）。
   ⚠ 原本的寫法 `computeAll(…, 固定面積)` 會照新工況**重算鰭片高**、拿新的 h／η 配舊面積＝評估一顆不存在的散熱器，
   損失被放大約一倍（StarKcore-12L 環溫 +5 °C：原本顯示 −5.5、正確 −2.8；內建範例 −7.4、正確 −5.0）。`computeAll` 的第三個參數已移除，不要加回來。
 - **流阻比建議值 `AR_GOOD = [4.5, 6.5]`**（`arGood()`；參數控制台的流阻比顯示、PDF 也讀它）：使用者的設計原則是
   「建議值內，無風 AR 往低趨勢設計，反之亦然」。① 的答案列出建議範圍內的 air gap、其中體積最小的、流阻比最低的。
   ⚠ **h 經驗式（`calcHValue`）是使用者用實測校正過的**：曲線一路往小 gap 下降是模型行為，不要拿平行板理論
-  （Bar-Cohen & Rohsenow）在圖上加「理論最佳 gap」或改 h —— air gap 的取捨用流阻比建議值表達。
+  （Bar-Cohen & Rohsenow）在圖上加「理論最佳 gap」或改掉它 —— air gap 的取捨用流阻比建議值表達。
+  （2026-12 使用者決定另外加一個平行板**選項**，兩個並排、預設仍是經驗式，見「h 公式」；理論最佳 gap 照舊不標。）
 - **② 畫哪幾條線＝最先碰到 0 的三顆**（依歸零的熱耗 `s0`／`P0` 排，目前的瓶頸一定畫），**不是**「目前裕度最小的三顆」：
   裕度大、但自己 P×R 也大的元件（PA）熱耗一增加就掉得快，可能比裕度小的先超溫（測試 [D] 就是這個情境）。
   線型依歸零順序粗實線 → 虛線 → 點線，顏色＝分類色 `VR_CATS`；圖例（HTML）寫每顆「歸零在 X W」。

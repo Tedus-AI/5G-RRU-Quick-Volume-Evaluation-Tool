@@ -40,6 +40,13 @@ console.log('[E] 格子加密、缺資料');
   [96, 200, 1500].forEach(kb => ok('K ' + kb + '：8 mm 格子跟 4 mm 比差 3% 內', near(m(kb), m(kb, 4), m(kb, 4) * 0.03), [m(kb), m(kb, 4)]));
   ok('缺 K 或散熱面積 → ok:false、不丟例外', !S.solve(base({ kb: 0 })).ok && !S.solve(base({ G: 0 })).ok && !S.solve(base({ cool: () => false, fin: () => 0 })).ok); }
 
+console.log('[G] 直接解（餘弦轉換）＝疊代解（共軛梯度）');
+{ let mx = 0, its = 0, n = 0; let sd = 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 40; i++) { const o = base({ L: 200 + r() * 400, W: 150 + r() * 300, kb: [96, 200, 1500][i % 3], t: 4 + r() * 8, src: Array.from({ length: 1 + i % 6 }, () => ({ x: r() * 500, z: r() * 400, l: 5 + r() * 60, w: 5 + r() * 60, q: r() * 60 })) });
+    const a = S.solve(o), b = S.solve(Object.assign({ cg: true }, o)); n += a.it === 0 ? 1 : 0; its += b.it; a.s.forEach((v, k) => { mx = Math.max(mx, Math.abs(v - b.s[k])); }); mx = Math.max(mx, Math.abs(a.max - b.max)); }
+  ok('40 組隨機尺寸、熱源：兩種解法差不到 0.01 °C，而且真的走了不同的路', mx < 0.01 && n === 40 && its > 400, [mx, n, its]);
+  const z = S.solve(base({ fin: (x, y) => y > 250 ? 0 : 85 })); ok('有禁長區域（不均勻）→ 自動改用疊代', z.ok && z.it > 0, z.it); }
+
 console.log('[F] fixedPoint（遞減函式的 f(x)＝x）');
 { let n = 0; const f = x => { n++; return 60 + 2000 / (x + 20); }, r = S.fixedPoint(f, 60, 400, 0.01);
   ok('收斂、次數少', near(r.x, f(r.x), 0.02) && r.n <= 7, [r, n]);

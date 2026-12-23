@@ -1,7 +1,7 @@
 /*
  * 基座擴散熱阻（FR2；spread.js＋fr2Spread）—— headless 驗證（純數學在 spread.unit.test.js）
  * ---------------------------------------------------------------------------
- * 使用者定義（2026-12）：BF IC 偏一邊擺 → 工具的均溫基座低估鰭片面積；做成「選項」、每一面各一個（不計／壓鑄鋁 96／鋁板 200／埋熱管 1500／自訂 K），FR1 完全不受影響。
+ * 使用者定義（2026-12）：BF IC 偏一邊擺 → 工具的均溫基座低估鰭片面積；做成「選項」、每一面各一個（不計／壓鑄鋁 96／鋁板 200／埋熱管 1500／自訂 K）。FR1 另有自己的一格，見 fr1-spread.test.js。
  *   [A] 預設＝不計擴散：結果跟沒有這個功能時一樣（BASELINE_URL＝改之前的版本 → 逐位元比對 FR1、FR2）
  *   [B] 選了 → 偏一邊的 BF IC 溫升增加、鰭片變高；K 越高越小；擺得平均時自動很小；裕度＝允許溫升 − 散熱器溫升、溫升組成加總照舊
  *   [C] 自訂 K 空白擋計算、單面散熱藏前蓋那一格、琥珀色提醒
@@ -109,7 +109,7 @@ async function open(browser, url) {
     loadGlobalsForProject(old); recalc(); const bn = document.getElementById('globals-default-banner');
     const o = { v: G.fr2_rear_spread, S: calcResults.rows[0].Spread || 0, ban: bn ? bn.innerText : '' };
     setProjBand('FR1'); recalc(); const f1 = _buildProjectFields('x', null); setProjBand('FR2'); recalc();
-    return { gp: [gp.fr2_rear_spread, gp.fr2_rear_kb, gp.fr2_front_spread], rr: [rr.rear.base_k, rr.rear.spread_dT, rr.front.base_k], back, o, f1: Object.keys(f1.global_params).filter(k => /spread|_kb$/.test(k)) }; });
+    return { gp: [gp.fr2_rear_spread, gp.fr2_rear_kb, gp.fr2_front_spread], rr: [rr.rear.base_k, rr.rear.spread_dT, rr.front.base_k], back, o, f1: Object.keys(f1.global_params).filter(k => /^fr2_.*(spread|_kb)$/.test(k)) }; });
   ok('選項跟自訂 K 跟著專案存、載入還原；rru_result 帶等效 K 與擴散溫差', D.gp[0] === 'custom' && D.gp[1] === 900 && D.gp[2] === 'off' && D.back[0] === 'custom' && +D.back[1] === 900 && D.back[2] === 900 && D.rr[0] === 900 && D.rr[1] > 0 && !D.rr[2], D);
   ok('舊專案（沒有這幾個 key）→ 不計擴散、不沿用上一個專案、不列入出廠預設提示', D.o.v === 'off' && D.o.S === 0 && !/基座擴散|spread/.test(D.o.ban), D.o);
   ok('FR1 專案存檔不寫這幾個 key', D.f1.length === 0, D.f1);
