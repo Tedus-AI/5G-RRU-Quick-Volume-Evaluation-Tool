@@ -243,7 +243,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
 
   console.log('\n[F] 存檔');
   await page.evaluate(async () => { window.__writes = []; await cloudSaveProject(); });
-  const F = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2').pop(); return w && w.f; });
+  const F = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2' && x.f.rf_data).pop(); return w && w.f; });
   ok('FR2 專案存檔：寫 fr2_* 參數（板子位置、擺法、兩面鰭片）', F && F.global_params && F.global_params.fr2_rf_L === 300 && F.global_params.fr2_dg_x === -40 && F.global_params.fr2_pw_mode === 'beside' &&
      F.global_params.fr2_arch === 'dual-stack' && F.global_params.fr2_rear_gap === 11.6 && F.global_params.fr2_front_tech === 'Embedded Fin (0.95)' && !('fr2_hp_n' in F.global_params) && F.global_params.fr2_rad_ext_x === 0 && F.global_params.fr2_rad_ext_y === 0, F && F.global_params);
   ok('rru_result：兩面各自的鰭片規格（製程、air gap、厚度）＋板子位置、連接器', F && F.rru_result && F.rru_result.rear.fin_tech === 'Embedded' && F.rru_result.rear.gap === 11.6 && F.rru_result.front.fin_t === 1.2 &&
@@ -255,7 +255,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const F2b = await page.evaluate(() => window.__db.projects.F2.band);
   ok('資料庫裡的 band 原樣保留', F2b === 'FR2');
   await page.evaluate(async () => { await cloudLoadOne('F1'); window.__writes = []; await cloudSaveProject(); });
-  const F1w = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F1').pop(); return w && w.f; });
+  const F1w = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F1' && x.f.rf_data).pop(); return w && w.f; });
   ok('FR1 專案存檔：不寫 fr2_*、不寫 band、rru_result 照舊（沒有 band）',
      F1w && !Object.keys(F1w.global_params).some(k => /^fr2_/.test(k)) && !('band' in F1w) && F1w.rru_result && !F1w.rru_result.band && 'fin_height' in F1w.rru_result, F1w && F1w.rru_result);
   const Fcls = await page.evaluate(() => document.body.classList.contains('band-fr2'));
@@ -427,7 +427,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   ok('詳細分析：改走的那一列標「前蓋*」', M5.length >= 1 && M5.every(t => t === '前蓋*'), M5);
   // 存檔 → 重新載入：覆寫還在
   await page.evaluate(async () => { window.__writes = []; document.getElementById('fr2_dg_sink').value = 'rear'; recalc(); await cloudSaveProject(); });
-  const M6 = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2').pop(); return w && w.f; });
+  const M6 = await page.evaluate(() => { const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2' && x.f.rf_data).pop(); return w && w.f; });
   ok('存檔：global_params 寫 fr2_dg_sink＝rear、layout3d_fr2.sink 寫進去、元件不多任何 key',
      M6 && M6.global_params.fr2_dg_sink === 'rear' && M6.global_params.fr2_rf_sink === 'rear' && M6.layout3d_fr2 && M6.layout3d_fr2.sink && M6.layout3d_fr2.sink[M4.cid] === 'front' &&
      !M6.rf_data.some(c => Object.keys(c).some(k => /sink/i.test(k))), M6 && { gp: M6.global_params.fr2_dg_sink, l3: M6.layout3d_fr2 });
@@ -914,7 +914,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
   const RT2 = await radSt();
   ok('離天線 24：四面裙邊落到前蓋外表面（裙邊高 ＝ 24 ＋ 罩厚 − 前蓋外表面）、天線罩重量算進裙邊；不再提醒', RT2.skH > 0 && RT2.skA > 0 && near(RT2.wRad, (RT2.A_rad + RT2.skA) * RT2.t * RT2.dens / 1e6, 1e-6) && !RT2.warn.some(w => /天線罩離天線/.test(w)), RT2);
   ok('rru_result.radome_mm：罩的長寬、面積、延伸', RT2.rr.radome_mm && RT2.rr.radome_mm.ext_x === 10 && RT2.rr.radome_mm.ext_y === 12 && near(RT2.rr.radome_mm.area, RT2.A_rad, 1e-3), RT2.rr.radome_mm);
-  const RT3 = await page.evaluate(async () => { window.__writes = []; await cloudSaveProject(); const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2').pop();
+  const RT3 = await page.evaluate(async () => { window.__writes = []; await cloudSaveProject(); const w = window.__writes.filter(x => x.c === 'projects' && x.id === 'F2' && x.f.rf_data).pop();
     await cloudLoadOne('F1'); await cloudLoadOne('F2'); return { gp: w && [w.f.global_params.fr2_rad_ext_x, w.f.global_params.fr2_rad_ext_y], now: [G.fr2_rad_ext_x, G.fr2_rad_ext_y], A: calcResults.fr2.lay.A_rad, dirty: projectIsDirty() }; });
   ok('存檔寫 fr2_rad_ext_x／y；重開照樣、不是未存修改', RT3.gp.join() === '10,12' && RT3.now.join() === '10,12' && near(RT3.A, RT2.A_rad) && !RT3.dirty, RT3);
   await setv('fr2_rad_ext_y', 0); await setv('fr2_rad_ext_x', 0); await setv('fr2_rad_gap', 6);

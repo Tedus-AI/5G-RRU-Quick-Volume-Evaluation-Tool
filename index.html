@@ -5,10 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>📡 5G RRU 體積估算引擎 Pro</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
-<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore-compat.js"></script>
+<script defer src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<script defer src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script src="https://alcdn.msauth.net/browser/2.38.2/js/msal-browser.min.js"></script>
 <!-- 數字用的等寬字（JetBrains Mono）。載不到就退回系統的 Cascadia Mono／Consolas -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -175,7 +173,7 @@ body.sidebar-resizing{user-select:none;cursor:col-resize;}
 .tabs{display:flex;gap:6px;margin-bottom:20px;flex-wrap:wrap;}
 .tab-btn{padding:8px 18px;border:none;border-radius:20px;background:#e2e8f0;color:#475569;font-weight:600;font-size:0.85rem;cursor:pointer;transition:all 0.3s;}
 .tab-btn.active{background:var(--primary);color:#fff;box-shadow:0 4px 6px rgba(0,124,240,0.3);}
-.tab-content{display:none;}.tab-content.active{display:block;}
+.tab-content{display:none;}.tab-content.active{display:block;}.tab-content:not(#tab3):not(#tab5)>h3{margin-bottom:10px;}
 .comp-table{width:100%;border-collapse:collapse;background:#fff;border-radius:8px;overflow:hidden;box-shadow:var(--card-shadow);margin-bottom:15px;font-size:0.82rem;}
 /* 表頭要一眼看得出是表頭：深藍底＋白字＋青色底線（原本淺灰底與白色表身融在一起） */
 .comp-table th{background:linear-gradient(180deg,var(--th-bg),var(--th-bg2));color:var(--th-fg);padding:9px 6px;text-align:center;font-weight:700;white-space:nowrap;cursor:help;border-bottom:3px solid var(--th-accent);letter-spacing:0.02em;line-height:1.3;vertical-align:middle;}
@@ -307,9 +305,6 @@ body.sidebar-resizing{user-select:none;cursor:col-resize;}
 .cloud-lock{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:8px;font-size:0.78rem;font-weight:700;cursor:pointer;border:1.5px solid;user-select:none;transition:all .2s;}
 .cloud-lock.locked{background:#fdeded;border-color:#e74c3c;color:#c0392b;}
 .cloud-lock.unlocked{background:#e8f5e9;border-color:#2e7d32;color:#2e7d32;}
-.scale-bar{display:flex;flex-direction:column;align-items:center;margin:10px 0 15px;}
-.scale-bar .bar{width:100%;max-width:600px;height:12px;background:linear-gradient(to right,#d73027,#fee08b,#1a9850);border-radius:6px;border:1px solid #ddd;}
-.scale-bar .labels{display:flex;justify-content:space-between;width:100%;max-width:600px;font-size:0.78rem;color:#555;font-weight:600;margin-top:4px;}
 /* ── 詳細分析：前三名風險卡片 ──
    卡片底色依「裕度分級」上色（MARGIN_LEVELS，PDF 共用同一組色值），表頭帶沿用表格的深藍色票。
    --st-fg/--st-bg/--st-bd/--st-mk 由 JS 逐張帶入：文字色／底色／框線／狀態記號色。 */
@@ -421,6 +416,7 @@ body.sidebar-resizing{user-select:none;cursor:col-resize;}
 .vr-lbl{font-size:0.78rem;font-weight:700;color:#475569;}
 .vr-num{font-family:"Nunito",sans-serif;font-weight:900;font-size:1.75rem;line-height:1.15;color:#0f172a;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .vr-num small{font-size:0.85rem;font-weight:800;margin-left:4px;color:#334155;}
+.vr-cell.main{flex:none;padding:12px 18px 13px;overflow:visible;}   /* class 名稱跟版面的 .main 撞在一起（內距被蓋成 0 20px 40px → 標題貼到上緣、跟旁邊兩格對不齊）*/
 .vr-cell.main .vr-num{font-size:2.5rem;color:var(--th-bg);}
 .vr-cell.na .vr-num{font-size:1.2rem;color:#64748b;}
 .vr-note{margin-top:2px;font-size:0.76rem;color:#475569;font-variant-numeric:tabular-nums;}
@@ -538,13 +534,12 @@ body.sidebar-resizing{user-select:none;cursor:col-resize;}
 .prompt-box{width:100%;min-height:250px;padding:12px;border:1px solid #d1d5db;border-radius:8px;font-size:0.85rem;font-family:inherit;resize:vertical;}
 .copy-btn{background:#fff;border:1px solid #d1d5db;border-radius:4px;padding:8px 16px;font-size:0.85rem;cursor:pointer;font-weight:600;transition:all 0.2s;}
 .copy-btn:hover{border-color:var(--danger);color:var(--danger);}
-.col-toggle{background:#f8f9fa;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;margin-bottom:12px;}
+.col-toggle{margin:14px 0 10px;}
 .col-toggle summary{cursor:pointer;font-weight:600;font-size:0.85rem;color:#475569;user-select:none;}
 .col-toggle summary:hover{color:var(--primary);}
 .col-toggle .col-checks{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;}
 .col-toggle .col-checks label{font-size:0.82rem;color:#555;cursor:pointer;display:flex;align-items:center;gap:4px;}
 .col-toggle .col-checks input[type="checkbox"]{accent-color:var(--primary);}
-.firebase-status{font-size:0.75rem;padding:4px 8px;border-radius:4px;display:inline-block;margin-top:5px;}
 .fb-ok{background:#e8f5e9;color:#2e7d32;}.fb-fail{background:#ffebee;color:#c0392b;}
 #loading{position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(135deg,#1e293b,#0f172a);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:9999;color:#e2e8f0;}
 #loading h2{font-size:1.8rem;margin-bottom:15px;}#loading p{color:#94a3b8;margin-bottom:20px;}#loading progress{width:300px;height:6px;}
@@ -796,6 +791,8 @@ input,select,button,textarea{font-family:inherit;}
 .sidebar .fr2-base-read b{color:var(--sb-num);font-family:var(--num-font);}
 .sidebar .fr2-spread-read:empty,.sidebar .fr2-kb.is-off{display:none!important;}
 .sidebar .fr2-spread-read b,.sidebar .fr2-rad-read b{color:var(--sb-num);font-family:var(--num-font);}
+.sidebar .tamb-ait{font-size:.74rem;line-height:1.45;color:var(--sb-warn);} .sidebar .tamb-ait b{color:var(--sb-num);}
+.sidebar .tamb-ait button{margin-left:4px;padding:1px 9px;border-radius:999px;border:1px solid var(--sb-warn);background:transparent;color:var(--sb-warn);font:inherit;font-weight:700;cursor:pointer;}
 .sidebar .fr2-spread-read .is-warn,.sidebar .fr2-rad-read .is-warn{color:var(--sb-warn);}
 .sidebar label{color:var(--sb-label);font-size:.8rem;}
 .sidebar label.sb-full{margin:2px 0 -2px;}
@@ -1224,6 +1221,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
   <div class="section-title" onclick="toggleSection(this)">1. 環境與係數</div>
   <div class="section-body">
     <label title="T_amb：環境溫度">環境溫度 (°C)</label><input type="number" id="T_amb" step="1" onchange="recalc()">
+    <div class="tamb-ait" id="tamb-ait" hidden></div>
     <label class="fr1-only" title="Margin：散熱器依「熱負載 × 安全係數」設計">設計安全係數</label><input type="number" id="Margin" class="fr1-only" step="0.1" onchange="recalc()">
     <label class="fr2-only" title="fr2_rear_margin：後殼（下方 heatsink）依「這一面的熱負載 × 安全係數」設計，只影響後殼的鰭片。前蓋、後殼各自依自己的瓶頸元件設計，安全係數也各自設定（例：後殼是 BF IC，接近規格會影響發射功率 → 留多一點；前蓋是 CPU，耐溫高 → 留少一點）">後殼安全係數</label><input type="number" id="fr2_rear_margin" class="fr2-only" step="0.05" onchange="recalc()">
     <label class="fr2-only fr2-dual-only" title="fr2_front_margin：前蓋（上蓋）依「這一面的熱負載 × 安全係數」設計，只影響前蓋的鰭片（單面散熱時前蓋不散熱、用不到）">前蓋安全係數</label><input type="number" id="fr2_front_margin" class="fr2-only fr2-dual-only" step="0.05" onchange="recalc()">
@@ -1569,8 +1567,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
 
   <!-- Tab 0: 元件設定 -->
   <div class="tab-content active" id="tab0">
-    <h3>🔥 元件熱源清單設定</h3>
-    <p style="color:#888;font-size:0.82rem;margin-bottom:12px;">💡 提示：將滑鼠游標停留在表格的「欄位標題」上，即可查看詳細的名詞解釋與定義。</p>
+    <h3>🔥 元件熱源清單</h3>
     <div id="stale-banner"></div>
     <div id="band-banner"></div>
     <div id="globals-default-banner"></div>
@@ -1579,14 +1576,12 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
     <div id="limit-suspect-banner"></div>
     <div id="tim-migrate-banner"></div>
     <div class="sub-tabs">
-      <button class="sub-tab-btn active" onclick="switchSubTab(0)">📡 RF Component</button>
-      <button class="sub-tab-btn" onclick="switchSubTab(1)">💻 Digital Component</button>
-      <button class="sub-tab-btn" onclick="switchSubTab(2)">⚡ PWR Component</button>
+      <button class="sub-tab-btn active" onclick="switchSubTab(0)">📡 RF 射頻元件</button>
+      <button class="sub-tab-btn" onclick="switchSubTab(1)">💻 Digital 數位元件</button>
+      <button class="sub-tab-btn" onclick="switchSubTab(2)">⚡ PWR 電源元件</button>
       <span style="flex:1;"></span>
-      <button class="btn btn-sm" style="background:#1a7f37;color:#fff;font-size:0.78rem;padding:4px 10px;" onclick="exportCompExcel('rf')">📥 RF → Excel</button>
-      <button class="btn btn-sm" style="background:#1a7f37;color:#fff;font-size:0.78rem;padding:4px 10px;" onclick="exportCompExcel('digital')">📥 Digital → Excel</button>
-      <button class="btn btn-sm" style="background:#1a7f37;color:#fff;font-size:0.78rem;padding:4px 10px;" onclick="exportCompExcel('pwr')">📥 PWR → Excel</button>
-      <button class="btn btn-sm" style="background:#0550ae;color:#fff;font-size:0.78rem;padding:4px 10px;" onclick="exportCompExcel('all')">📥 全部 → Excel</button>
+      <button class="btn btn-sm" onclick="exportCompExcel(['rf','digital','pwr'][[...document.querySelectorAll('.sub-tab-btn')].findIndex(b=>b.classList.contains('active'))]||'rf')" title="匯出目前這個分類的元件表">📥 匯出此分類</button>
+      <button class="btn btn-sm" onclick="exportCompExcel('all')" title="RF、Digital、PWR 三個分類，各一張工作表">📥 匯出全部 Excel</button>
     </div>
     <div class="sub-content active" id="subtab0"></div>
     <div class="sub-content" id="subtab1"></div>
@@ -1596,11 +1591,9 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
 
   <!-- Tab 1: 詳細分析 -->
   <div class="tab-content" id="tab1">
-    <h3>🔢 DETAILED ANALYSIS (詳細分析)</h3>
-    <p style="color:#888;font-size:0.82rem;margin-bottom:12px;">💡 提示：將滑鼠游標停留在表格的「欄位標題」上，即可查看詳細的名詞解釋與定義。</p>
+    <h3>🔢 詳細分析</h3>
     <div id="tab1-alerts"></div>
     <div id="tab1-risk"></div>
-    <div class="scale-bar" id="tab1-scale"></div>
     <div id="tab1-col-toggle"></div>
     <div id="tab1-table"></div>
     <div class="alert alert-info" style="margin-top:12px;">ℹ️ <b>名詞解釋 - 允許溫升 (Allowed dT)</b>：此數值代表「散熱器可用的溫升裕度」(Limit - Local Ambient - Drop)。<span class="fr2-only">FR2 有選「基座擴散」時，再扣掉元件正下方基座比整片平均熱的部分。</span></div>
@@ -1608,7 +1601,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
 
   <!-- Tab 2: 視覺化報告 -->
   <div class="tab-content" id="tab2">
-    <h3>📊 VISUAL REPORT (視覺化報告)</h3>
+    <h3>📊 視覺化報告</h3>
     <div id="tab2-result"></div>
     <div class="vr-grid2" id="tab2-charts"></div>
     <div id="tab2-comp"></div>
@@ -1616,7 +1609,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
 
   <!-- Tab 3: 3D 模擬視圖（viewer3d.js 掛進 #tab3-3d） -->
   <div class="tab-content" id="tab3">
-    <h3>🧊 3D SIMULATION (3D 模擬視圖)</h3>
+    <h3>🧊 3D 模擬視圖</h3>
     <p class="fr2-only" style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">FR2 3D：後殼（鰭片）、RF 板與天線陣列、BF IC、板對板連接器、Digital／PWR 板、前蓋（塑膠窗旁的鰭片照掃描角斜切）與塑膠天線罩，全部由參數控制台與兩面散熱的計算產生。BF IC 的排法設定<b>跟著專案存</b>（按「💾 儲存專案」）。</p>
     <p class="fr1-only" style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">寫實 3D 模型：外殼、腔體濾波器、屏蔽罩、PCB、元件與基板凹槽全部由參數控制台與元件設定產生。元件的橫向位置、轉向、數位 I/O、天線座與屏蔽罩設定<b>跟著專案存</b>（按「💾 儲存專案」）；元件相對高度在這裡改會直接寫回元件設定並重算。</p>
     <div id="tab3-msg" hidden></div>
@@ -1626,7 +1619,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
 
   <!-- Tab 4: 敏感度分析（renderTab4：摘要＋① air gap ② 熱耗 ③ 環溫；切到這頁才畫） -->
   <div class="tab-content" id="tab4">
-    <h3>📈 敏感度分析 (Sensitivity Analysis)</h3>
+    <h3>📈 敏感度分析</h3>
     <div id="sa-body"></div>
   </div>
 
@@ -1716,20 +1709,7 @@ window.APP_VERSION = '__APP_VERSION__';
   });
 })();
 
-// =====================================================
-// FIREBASE CONFIG
-// =====================================================
-const firebaseConfig = {
-  apiKey: "AIzaSyCXRb5WNCl7otxPwjMCVsutvT0VHQEseUU",
-  authDomain: "g-quick-volume-evaluation.firebaseapp.com",
-  projectId: "g-quick-volume-evaluation",
-  storageBucket: "g-quick-volume-evaluation.firebasestorage.app",
-  messagingSenderId: "325375750956",
-  appId: "1:325375750956:web:cfae2ed9cc05501a0bb289",
-  measurementId: "G-HJBCDHTZPZ"
-};
-let db = null;
-let fbOk = false;
+let fbOk = false;   // 資料庫（SharePoint／本機檔）連上了沒；名稱沿用早期的 Firebase 版本
 let cloudLocked = true;
 const CLOUD_LOCK_PWD = '0000';
 function _applyCloudLockUI(){
@@ -2029,7 +2009,8 @@ async function _maintainLock(){
     return;
   }
   // (3) 剩不到半個 TTL → 續約（再次 acquireLock 會延長自己的 expiresAt；被接手時丟 LockError）
-  if(new Date(lk.expiresAt).getTime()-Date.now() < TTL_MS/2){
+  // 看的是本工具自己那一份（lock.holds）：整把鎖的到期時間可能是同一個人在 AI-Thermal 的 60 分鐘
+  if(new Date(lk.holds?(lk.holds['5G-RRU']||0):lk.expiresAt).getTime()-Date.now() < TTL_MS/2){
     try{ await dbAdapter.acquireLock(); }
     catch(e){
       if(e instanceof LockError) await _onLockLost('⚠️ 編輯鎖續約失敗（已被他人接手），已退出編輯狀態。');
@@ -2497,6 +2478,7 @@ const TAB2_LABELS = {'Allowed_dT':'允許溫升','Tj_Margin':'Tj／Tc 裕度','T
 const TAB2_UNITS = {'Allowed_dT':'°C','Tj_Margin':'°C','Tj':'°C','Tc':'°C','Total_W':'W','Loc_Amb':'°C','Drop':'°C','R_jc':'°C/W','R_int':'°C/W','R_TIM':'°C/W','Limit(C)':'°C'};
 const ALL_TAB1_COLS = ['Allowed_dT','Tj_Margin','Tj','Tc','Total_W','Loc_Amb','Drop','R_jc','R_int','R_TIM','Limit(C)'];
 var tab1SelectedCols = ['Allowed_dT','Tj_Margin','Tj','Tc','Total_W','Loc_Amb','Drop','R_jc','R_int','R_TIM','Limit(C)'];
+let tab1ColsOpen=false;
 function toggleTab1Col(col,checked){if(checked&&!tab1SelectedCols.includes(col))tab1SelectedCols.push(col);else if(!checked)tab1SelectedCols=tab1SelectedCols.filter(c=>c!==col);renderTab1();}
 
 /* 裕度分級（單一事實來源）：詳細分析的卡片與表格、PDF 報告、視覺化報告的「溫度 vs 限溫」共用同一組門檻。
@@ -2790,28 +2772,7 @@ function resolveTim(row, g){
     warn:'未選 TIM 類型 → R_TIM 以 0 計入（低估熱阻）。確定沒有 TIM 請明確選 None'};
 }
 
-// =====================================================
-// FIREBASE INIT
-// =====================================================
-async function initFirebase() {
-  // ── 原 Firebase 程式碼保留（已註解）──
-  // try {
-  //   firebase.initializeApp(firebaseConfig);
-  //   db = firebase.firestore();
-  //   for (let col of ['rf_library','digital_library','pwr_library']) {
-  //     let snap = await db.collection(col).get();
-  //     compLib[col] = snap.docs.map(d => d.data());
-  //   }
-  //   fbOk = true;
-  //   document.getElementById('fb-status').innerHTML = '<div class="firebase-status fb-ok">🟢 Firebase 連線成功</div>';
-  //   renderTab0();
-  // } catch(e) {
-  //   fbOk = false;
-  //   document.getElementById('fb-status').innerHTML = '<div class="firebase-status fb-fail">🔴 Firebase 離線 (本地模式)</div>';
-  //   console.warn('Firebase init failed:', e);
-  // }
-
-  // ── 資料庫初始化（SharePoint 或 本機）──
+async function initFirebase() {   // 資料庫初始化（SharePoint 或本機；名稱沿用早期版本）
   if (DB_MODE === 'sharepoint') {
     // 「💻 離線資料庫」在 SharePoint 模式也保留：不在公司時靠它開本機檔案
     const btnLogin = document.getElementById('btn-sp-login');
@@ -3205,11 +3166,24 @@ function rruFootprint(p){
   const n=v=>parseFloat(v);
   return{L:n(p.L_pcb)+n(p.Top)+n(p.Btm),W:n(p.W_pcb)+n(p.Left)+n(p.Right)};
 }
+/* AI-Thermal 的高溫條件（EE/RF/PWR 頁的環溫 param_temp；自訂＝param_temp_custom）。單顆功耗是那個環溫下的 Pd →
+   跟這裡的環境溫度不同時提醒（不擋計算；按「套用」才改）。本工具唯讀。專案沒有這個 key＝AI-Thermal 還沒存過 → null，不提醒。 */
+let projAitTamb=null;
+function setProjAitTamb(d){const s=d&&d.param_temp,v=parseFloat(s==='custom'?d.param_temp_custom:s);projAitTamb=isFinite(v)?v:null;}
+function renderAitTamb(){
+  const el=document.getElementById('tamb-ait');if(!el)return;
+  const on=projAitTamb!==null&&!(G._emptyIds||[]).includes('T_amb')&&Math.abs(projAitTamb-G.T_amb)>1e-6;
+  el.hidden=!on;if(!on){el.innerHTML='';return;}
+  el.title='單顆功耗取自 AI-Thermal 的 Pd@'+projAitTamb+'°C；環溫不同，功耗跟環溫就不是同一個工況。刻意不同（例如另外加日照溫升）可以不理會。';
+  el.innerHTML='⚠ AI-Thermal 是 <b>'+projAitTamb+' °C</b><button type="button" onclick="aitTambApply()">套用</button>';
+}
+function aitTambApply(){const el=document.getElementById('T_amb');if(!el||projAitTamb===null)return;el.value=projAitTamb;recalc();}
 /* 參數控制台：把長寬算式直接攤開（邊距方向容易搞混，數字要答得出「哪來的」） */
 function renderDimDerive(){
   const el=document.getElementById('dim-derive');if(!el)return;
   const f=rruFootprint(G);
   const n=v=>{const x=parseFloat(v);return isFinite(x)?String(+x.toFixed(2)):'—';};
+  renderAitTamb();
   document.getElementById('dd-L').textContent=n(f.L)+' mm';
   document.getElementById('dd-L-sum').textContent='PCB '+n(G.L_pcb)+' ＋ Top '+n(G.Top)+' ＋ Bottom '+n(G.Btm);
   document.getElementById('dd-W').textContent=n(f.W)+' mm';
@@ -3762,7 +3736,7 @@ function computeAll(params,comps){
   // （Margin 只用來把散熱器放大，不是實際工況）。「固定這顆散熱器、工況變動」見敏感度分析 saFixedEval。
   let THB=p.T_amb+MDA/p.Margin;
   rows.forEach(r=>rowTemps(r,THB,p));
-  let BTM=0;if(valid.length&&bti>=0){let br=rows.find(r=>r.Component===BN&&r.Total_W>0);if(br)BTM=Math.round(br.Tj_Margin*10)/10;}
+  let BTM=valid.length&&bti>=0?Math.round(valid[bti].Tj_Margin*10)/10:0;   // 用瓶頸那一列本身，不用名稱找（不同分類可以有同名元件）
   // DRC
   let drc=false,dm="",dw="";let ar=(p.Gap>0&&FH>0)?FH/p.Gap:0;
   if(isDieCasting&&FH>0){
@@ -5227,8 +5201,7 @@ function listLimitSuspects(){
 function renderLimitSuspectBanner(){
   const el=document.getElementById('limit-suspect-banner');if(!el)return;
   const L=listLimitSuspects();
-  el.innerHTML=L.length?'<div class="ls-note">⚠ <b>限溫疑似範例值（'+L.length+' 顆）</b>：這些限溫不像實際規格，可能是從內建範例或舊資料帶過來還沒改。'+
-    '<b>不影響計算</b>，但限溫偏高會讓散熱器算得偏小，請對照規格書確認。<ul>'+
+  el.innerHTML=L.length?'<div class="ls-note">⚠ <b>限溫疑似範例值（'+L.length+' 顆）</b>：可能是從內建範例或舊資料帶過來的。限溫偏高，散熱器會算得偏小，請對照規格書。<ul>'+
     L.map(x=>'<li><b>'+_vEsc(x.name)+'</b><span class="ls-cat">'+x.cat.toUpperCase()+'</span>　<a href="javascript:void(0)" onclick="jumpToMissing(\''+x.cat+'\','+x.idx+',\'Limit(C)\')">限溫 '+x.value+' °C</a>　— '+_vEsc(x.note)+
       '<button class="btn btn-sm" onclick="confirmLimitOk(\''+x.cat+'\','+x.idx+')">✓ 確認是實際值</button></li>').join('')+'</ul></div>':'';
 }
@@ -5589,7 +5562,7 @@ function exportCompExcel(mode){
 function renderTab1(){
   if(calcResults&&calcResults.blocked){
     document.getElementById('tab1-alerts').innerHTML=calcGateHtml(calcResults.missing,calcResults.badGlobals);
-    ['tab1-risk','tab1-scale','tab1-col-toggle','tab1-table'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
+    ['tab1-risk','tab1-col-toggle','tab1-table'].forEach(id=>{const el=document.getElementById(id);if(el)el.innerHTML='';});
     return;
   }
   if(!calcResults||!calcResults.rows.length)return;let R=calcResults;
@@ -5604,11 +5577,10 @@ function renderTab1(){
     top=bns.concat(R.rows.filter(r=>r.Total_W>0&&!bns.includes(r)).sort((a,b)=>a.Allowed_dT-b.Allowed_dT)).slice(0,3);
   }
   document.getElementById('tab1-risk').innerHTML=top.length?'<div class="risk-row">'+top.map((r,i)=>riskCardHtml(r,i,top,R,G)).join('')+'</div>':'';
-  document.getElementById('tab1-scale').innerHTML='';
   // Column toggle
-  let ctHtml='<div class="col-toggle"><div style="font-weight:600;font-size:0.85rem;color:#475569;margin-bottom:8px;">⚙️ 自訂顯示欄位</div><div class="col-checks">';
-  ALL_TAB1_COLS.forEach(c=>{let lb=TAB2_LABELS[c]||c;let ck=tab1SelectedCols.includes(c)?'checked':'';ctHtml+='<label><input type="checkbox" '+ck+' onchange="toggleTab1Col(\''+c+'\',this.checked)"> '+lb+' ('+c+')</label>';});
-  ctHtml+='</div></div>';document.getElementById('tab1-col-toggle').innerHTML=ctHtml;
+  // 收成一行：平常用不到，展開才看得到勾選框（重算、排序後維持展開／收合）
+  document.getElementById('tab1-col-toggle').innerHTML='<details class="col-toggle"'+(tab1ColsOpen?' open':'')+' ontoggle="tab1ColsOpen=this.open"><summary>顯示欄位（'+tab1SelectedCols.length+'／'+ALL_TAB1_COLS.length+'）</summary><div class="col-checks">'+
+    ALL_TAB1_COLS.map(c=>'<label><input type="checkbox" '+(tab1SelectedCols.includes(c)?'checked':'')+' onchange="toggleTab1Col(\''+c+'\',this.checked)"> '+(TAB2_LABELS[c]||c)+'</label>').join('')+'</div></details>';
   // 表格：欄位順序固定（不隨勾選順序跳動）；預設依風險排序
   let cols=['Component'].concat(ALL_TAB1_COLS.filter(c=>tab1SelectedCols.includes(c)));
   let sort=cols.includes(tab1Sort.col)?tab1Sort:{col:'Allowed_dT',dir:1};
@@ -5799,7 +5771,7 @@ function vrSteps(R,g){
   const f1=v=>(+v).toFixed(1), sfOn=isFinite(sf)&&sf!==1;
   const hv=calcHValue(g.Gap,R.Fin_Height>0?R.Fin_Height:70);   // 與參數控制台、PDF 顯示的 h 同一個值（最終鰭片高度下）
   return [
-    {label:'熱負載', v:f1(Q), u:'W', note:hot+' 顆發熱元件合計',
+    {label:'熱負載', v:f1(Q), u:'W', note:hot+' 種發熱元件合計',
      f:sfOn?'散熱器依 ×'+fmtSF(sf)+' ＝ '+f1(Q*sf)+' W 設計（安全係數）':'安全係數 1.0：沒有預留餘裕',
      tip:'各發熱元件「數量 × 單顆功耗」加總。安全係數（參數控制台 Margin）只用來把散熱器放大，不是實際功耗。'},
     {label:'散熱器允許溫升', v:f1(R.Min_dT_Allowed), u:'°C', note:'由 '+(bn?bn.Component:'—')+' 決定',
@@ -5923,7 +5895,7 @@ function fr2SinkStepsHtml(sk,R,g){
     '<div class="sv">'+v+'<small>'+u+'</small></div><div class="sn">'+_vEsc(note)+'</div>'+(fx?'<div class="sf">'+_vEsc(fx)+'</div>':'')+'</div>';
   const bn=sk.bn,pitch=fn.pitch;
   h+='<div class="vr-steps">';
-  h+=step(1,'熱負載',f1(sk.Q),'W',sk.hot+' 顆發熱元件合計'+(sk.Q2?'，另有 '+(sk.Q2>0?'+':'−')+f1(Math.abs(sk.Q2))+' W 是兩面都接散熱器的元件分'+(sk.Q2>0?'過來':'出去')+'的':''),sfOn?'依'+FR2_SINK_SHORT[sk.kind]+'安全係數 ×'+fmtSF(sf)+' ＝ '+f1(sk.Q*sf)+' W 設計':FR2_SINK_SHORT[sk.kind]+'安全係數 1.0：沒有預留餘裕');
+  h+=step(1,'熱負載',f1(sk.Q),'W',sk.hot+' 種發熱元件合計'+(sk.Q2?'，另有 '+(sk.Q2>0?'+':'−')+f1(Math.abs(sk.Q2))+' W 是兩面都接散熱器的元件分'+(sk.Q2>0?'過來':'出去')+'的':''),sfOn?'依'+FR2_SINK_SHORT[sk.kind]+'安全係數 ×'+fmtSF(sf)+' ＝ '+f1(sk.Q*sf)+' W 設計':FR2_SINK_SHORT[sk.kind]+'安全係數 1.0：沒有預留餘裕');
   h+=step(2,'允許溫升',f1(sk.minAllowed),'°C','由 '+(bn?bn.Component:'—')+' 決定',sk.via2?'它兩面都接散熱器：這一面再高，它的 '+bn.Temp_Label+' 就超過限溫 '+vrN(bn['Limit(C)']):bn?'限溫 '+vrN(bn['Limit(C)'])+' − 局部環溫 '+f1(bn.Loc_Amb)+' − 內部溫降 '+f1(bn.Drop)+(sk.spread&&sk.spread.on?' − 基座擴散 '+f1(bn.Spread||0):''):'',
     sk.spread&&sk.spread.on?fr2SpreadTip(sk):'');
   if(sk.drc){
@@ -6001,7 +5973,7 @@ function vrPowerHtml(R,g){
   const fr2Sf=R.fr2?['rear','front'].filter(k=>R.fr2[k].Q>0).map(k=>FR2_SINK_SHORT[k]+' ×'+fmtSF(fr2SF(g,k))):null;
   const sfTxt=R.fr2?(fr2Sf.length&&Math.abs(R.Total_Power-d.total)>1e-9?' · 散熱器依 '+fr2Sf.join('、')+' ＝ '+R.Total_Power.toFixed(1)+' W 設計':'')
                    :(sfOn?' · 散熱器依 ×'+fmtSF(sf)+' ＝ '+(d.total*sf).toFixed(1)+' W 設計':'');
-  let h='<section class="vr-panel vr-power"><div class="vr-head lite"><span class="vr-title">熱源分佈</span><span class="vr-hsub">合計 '+d.total.toFixed(1)+' W · '+d.rows.length+' 顆發熱元件'+
+  let h='<section class="vr-panel vr-power"><div class="vr-head lite"><span class="vr-title">熱源分佈</span><span class="vr-hsub">合計 '+d.total.toFixed(1)+' W · '+d.rows.length+' 種發熱元件'+
         sfTxt+'</span></div>'+
         '<div class="vr-split">'+d.cats.map(c=>'<span style="flex:'+c.w.toFixed(4)+' 1 0;background:'+c.color+'" title="'+c.label+' '+c.w.toFixed(1)+' W（'+c.pct.toFixed(1)+'%）"></span>').join('')+'</div>'+
         '<div class="vr-legend">'+d.cats.map(c=>'<span><i style="background:'+c.color+'"></i><b>'+c.label+'</b> '+c.w.toFixed(1)+' W · '+c.pct.toFixed(1)+'%</span>').join('')+'</div>'+
@@ -7052,7 +7024,7 @@ function renderTab4(force){
 // =====================================================
 // PROJECT I/O
 // =====================================================
-function loadProject(){document.getElementById('fileInput').click();}
+function loadProject(){if(!guardUnsaved('匯入專案'))return;document.getElementById('fileInput').click();}
 /* 換專案前重設「參數控制台沒有輸入欄」的全域參數（TIM 的 K_/t_、舊的 K_Pad2… 等）。
    readGlobals 只從畫面上的欄位刷新 G，這些 key 沒有欄位 → 不重設就會沿用上一個專案的殘留值，
    拿 A 案的 K_Pad 去算 B 案。重設之後由專案自己的 global_params 蓋回來。
@@ -7176,6 +7148,7 @@ function handleFileLoad(e){let f=e.target.files[0];if(!f)return;let r=new FileRe
   kcpReset();   // 匯出檔不含機構圖定位的紀錄
   setProjThermalSpecs(d.thermal_specs);   // 檔案裡有 AI-Thermal 的規格（完整專案 document）才有；本工具匯出的專案檔沒有 → Thermal Via 用通用值
   setProjPcbThickness(d.pcb_thickness,d.pcb_k);   // 同上：完整專案 document／本工具匯出的 JSON 才有 → 沒有就擋計算（板厚一律用 AI-Thermal 的）
+  setProjAitTamb(d);
   setProjBand(d.band);   // 頻段：本工具匯出的檔案有帶（FR2 專案）；沒有＝FR1。要在 loadGlobalsForProject 之前（預設值提示依頻段）
   setGlobalsNotes(loadGlobalsForProject(d.global_params),d.global_params);
   // 缺哪一類就是空的，不可沿用上一個專案的元件
@@ -7280,7 +7253,7 @@ function renameMarksApply(fields,cur,base){
 }
 function projBaseFrom(doc){
   if(!doc)return null;
-  const o={project_name:doc.project_name,global_params:doc.global_params};
+  const o={project_name:doc.project_name,global_params:doc.global_params,layout3d:doc.layout3d,layout3d_fr2:doc.layout3d_fr2};
   CompMerge.CATS.forEach(f=>{o[f]=Array.isArray(doc[f])?doc[f]:[];});
   return CompMerge.clone(o);
 }
@@ -7291,7 +7264,43 @@ function projScreenDigest(){
   const norm=arr=>(arr||[]).map(CompMerge.normalizeComp);
   return CompMerge.canon({name:projectNameGet(),g,rf:norm(components.rf),digital:norm(components.digital),pwr:norm(components.pwr),l3d:l3dHas()?layout3d:null,l3f:l3fHas()?layout3dFr2:null,kcp:kcpDigest(kcpRecord)});
 }
-function markProjectClean(){projClean=projScreenDigest();}
+function markProjectClean(){projClean=projScreenDigest();projCleanP={g:CompMerge.clone(Object.fromEntries(globalKeysAll().map(k=>[k,G[k]]))),l:Object.fromEntries(L3D_KEYS.map(k=>[k,l3dNorm(L3D_SCREEN[k]())]))};}
+/* 參數控制台（global_params）與 3D 頁的調整也做三方比對（元件清單由 CompMerge.mergeProject 比）：
+   原本整包用畫面上的值寫回 → 別人在我們載入之後改的環溫、尺寸、3D 調整被默默蓋掉，提示卻寫「其他欄位用資料庫最新的」。
+   每一格：資料庫沒變 → 用我的；資料庫變了、我沒動過 → 用資料庫的；兩邊都動、又不一樣 → 跟元件一樣列出來讓使用者選。
+   「資料庫有沒有變」跟載入時的資料庫（projBase）比、「我有沒有動」跟載入完的畫面（projCleanP）比：
+   舊專案載入時會補出廠預設、換算舊參數，畫面本來就跟資料庫不同，那不算我改的，也不可拿資料庫的舊值蓋回來。 */
+const L3D_KEYS=['layout3d','layout3d_fr2'],L3D_SCREEN={layout3d:()=>layout3d,layout3d_fr2:()=>layout3dFr2};
+let projCleanP=null;
+function l3dNorm(v){return v&&typeof v==='object'&&Object.keys(v).length?CompMerge.clone(v):null;}
+function globalKeysAll(){return bandGlobalKeys().concat(['fin_tech_selector_v2']);}
+function mergeParams(fields,cur,resolutions){   // 直接改 fields；回傳 { n（併入幾項）, conflicts, unresolved }
+  const out={n:0,conflicts:[],unresolved:[]},same=CompMerge.same,scr=projCleanP||{g:{},l:{}};
+  const one=(c,mine,db,mineSame,take)=>{
+    if(same(mine,db))return;
+    if(mineSame){take();out.n++;return;}
+    out.conflicts.push(c);const r=(resolutions||{})[c.key];
+    if(r==='theirs')take();else if(r!=='mine')out.unresolved.push(c);
+  };
+  const gB=(projBase&&projBase.global_params)||{},gC=(cur&&cur.global_params)||{},gM=fields.global_params;
+  globalKeysAll().forEach(k=>{
+    if(gC[k]===undefined||same(gC[k],gB[k]))return;
+    if((k==='fr2_ant_L'||k==='fr2_ant_W')&&fr2AntFollow())return;   // 跟著 BF IC 推算的值，存完重算
+    one({cat:'project',catLabel:'參數控制台',cid:'',name:'（參數）',key:'gp|'+k,kind:'scalar',fields:[k],label:globalParamLabel(k),mine:gM[k],theirs:gC[k],base:gB[k]},
+      gM[k],gC[k],same(gM[k],scr.g[k]),()=>{gM[k]=CompMerge.clone(gC[k]);});
+  });
+  L3D_KEYS.forEach(k=>{
+    const db=l3dNorm(cur&&cur[k]),mine=l3dNorm(fields[k]);
+    if(same(db,l3dNorm(projBase&&projBase[k])))return;
+    one({cat:'project',catLabel:'3D 模擬視圖',cid:'',name:'（3D 調整）',key:'l3d|'+k,kind:'scalar',fields:[k],label:'元件位置、I/O、屏蔽罩等整組',mine:'你在 3D 頁的調整',theirs:db?'對方剛存的 3D 調整':'全部回到自動',base:undefined},
+      mine,db,same(mine,scr.l[k]||null),()=>{fields[k]=db||{};});
+  });
+  return out;
+}
+/* 換專案／匯入前：畫面上有還沒存的修改 → 先問（原本直接換掉，修改無聲消失）。內建範例（沒載入過專案）不問 */
+function guardUnsaved(what){
+  return !projectIsDirty()||confirm('「'+(projectNameGet()||'未命名專案')+'」有還沒儲存的修改，'+what+'會丟掉這些修改。\n\n確定要放棄並繼續嗎？\n（要保留：按「取消」，再按「💾 儲存專案」）');
+}
 function projectIsDirty(){return projClean!==null&&projScreenDigest()!==projClean;}
 // 合併進來的元件（對方可能改了導熱方式）→ 板厚依參數控制台重新帶入，寫進 DB 的數字才一致
 /* 存檔的第二道保險：寫回的元件若在資料庫裡找得到（_cid，舊資料沒有 id 用名稱），AI_OWNED_FIELDS 一律換成資料庫的值
@@ -7323,9 +7332,10 @@ function thickApplyToFields(fields,pcb){
   }));
 }
 // 存檔成功：畫面換成實際寫入的內容（含併入的對方修改），並以它當作新的快照
-function adoptWrittenProject(docId,fields){
+function adoptWrittenProject(docId,fields,reParams){   // reParams＝合併時用了資料庫的參數／3D 調整 → 畫面也換成寫進去的那一份
   const c=CompMerge.clone(fields);
   components.rf=c.rf_data||[];components.digital=c.digital_data||[];components.pwr=c.pwr_data||[];
+  if(reParams){loadGlobalsForProject(c.global_params);layout3d=l3dNorm(c.layout3d);layout3dFr2=l3dNorm(c.layout3d_fr2);}
   normalizeComps();
   projectIdentitySet(docId,c.project_name||projectNameGet());
   projBase=projBaseFrom(fields);fr2AntGp=projBase&&projBase.global_params;
@@ -7355,7 +7365,9 @@ async function checkProjectFreshness(force){
     const pcbChanged=CompMerge.canon([latest.pcb_thickness||{},latest.pcb_k||{}])!==pcbThickSig();
     // AI-Thermal 改了專案頻段（FR1 ↔ FR2）：介面與計算整個換一套 → 沒有未存修改就重新載入；有就當場切換、修改保留
     const bandChanged=bandNorm(latest.band)!==projBandRaw;
-    if(CompMerge.sameDoc(projBase,latest,MERGE_SCALARS.concat(['global_params']))&&!bandChanged){
+    setProjAitTamb(latest);renderAitTamb();   // AI-Thermal 改了高溫條件的環溫 → 提醒跟著換
+    const docSame=CompMerge.sameDoc(projBase,latest,MERGE_SCALARS.concat(['global_params'],L3D_KEYS));
+    if(docSame&&!bandChanged){
       if(_staleNotice){_staleNotice=null;renderStaleBanner();}
       if(pcbChanged)refreshPcbThickness(latest,specsChanged);
       if(specsChanged)refreshThermalSpecs(latest.thermal_specs);
@@ -7365,7 +7377,7 @@ async function checkProjectFreshness(force){
       const ok=await cloudLoadOne(currentProjectId,{silent:true});
       if(ok)CompMerge.toast(bandChanged?'🔄 AI-Thermal 把這個專案的頻段改成 '+bandLabel()+' → 參數控制台與計算已切換成 '+bandLabel()+' 專用。'
                                        :'🔄 已載入最新資料：這個專案剛在其他地方（例如 AI-Thermal）更新過。',bandChanged?6000:undefined);
-    }else if(bandChanged&&CompMerge.sameDoc(projBase,latest,MERGE_SCALARS.concat(['global_params']))){
+    }else if(bandChanged&&docSame){
       setProjBand(latest.band);recalc();
       CompMerge.toast('🔄 AI-Thermal 把這個專案的頻段改成 '+bandLabel()+' → 參數控制台與計算已切換成 '+bandLabel()+' 專用；你還沒存的修改都還在。',6000);
     }else{
@@ -7578,7 +7590,7 @@ async function cloudSaveProject(opts){
   // 合併的前提：畫面上的是「從資料庫載入的這個專案」（有載入時快照），而且資料庫裡還有它。
   // 新專案、覆蓋別的專案、或原專案已被刪除要重建 → 以畫面為準（沒有「載入時」可以比）。
   const base=(currentProjectId&&docId===currentProjectId&&existing)?projBase:null;
-  let written=null,merged=null,curSpecs,curPcb,refDropped=0;
+  let written=null,merged=null,curSpecs,curPcb,curDoc=null,refDropped=0,reParams=false;
   // 快選參照：存檔前讀一次目前的專案（別的工具剛改名／刪專案也跟得上），寫入時在要寫的那份上
   // 換成目前名稱、拿掉失效的參照（refTidyFields）。讀不到 → 沿用快選快取讀的那一份；都沒有 → 不整理。
   let refAll=refProjs();
@@ -7590,13 +7602,15 @@ async function cloudSaveProject(opts){
     const res=await CompMerge.saveWithMerge(async(resolutions)=>{
       await dbAdapter.updateDoc('projects',docId,(cur)=>{
         const fields=_buildProjectFields(name,cur);
-        merged=null;
+        merged=null;reParams=false;curDoc=cur;
         // 元件唯讀：5G-RRU 不改 AI-Thermal 的欄位 →「我的」那一份這些欄位一律等於載入時（＝我沒改）
         // → 合併一律採用資料庫的值、照常算進「併入資料庫最新的 N 項修改」，也不會為它們跳衝突。
         if(base&&cur)aiOwnedFromDb(fields,base);
         if(base&&cur){
           const m=CompMerge.mergeProject(base,fields,cur,{resolutions,scalars:MERGE_SCALARS,derivedKeys:MERGE_DERIVED});
-          if(m.unresolved.length)throw CompMerge.MergePending(m.unresolved);
+          const q=mergeParams(fields,cur,resolutions),pend=m.unresolved.concat(q.unresolved);
+          if(pend.length)throw CompMerge.MergePending(pend);
+          m.stats.fromTheirs+=q.n;m.conflicts.push(...q.conflicts);reParams=q.n>0||q.conflicts.length>0;
           Object.assign(fields,m.fields);
           merged=m;
         }
@@ -7625,13 +7639,22 @@ async function cloudSaveProject(opts){
   const viaBefore=viaKSig();
   setProjThermalSpecs(CompMerge.clone(curSpecs));
   setProjPcbThickness(curPcb[0],curPcb[1]);
-  adoptWrittenProject(docId,written);
+  setProjAitTamb(curDoc);
+  adoptWrittenProject(docId,written,reParams);
+  // 設計結果（rru_result）是合併「之前」用畫面上的元件算的；併入了對方的修改（例：AI-Thermal 剛改功耗）→ 用合併後的內容重算再補寫，
+  // 熱網路工具才不會讀到跟元件清單對不起來的鰭片高與熱負載
+  if(merged){
+    const rr=rruDesignResult(G,components),bare=x=>{const {at,version,...r}=x||{};return CompMerge.canon(JSON.parse(JSON.stringify(r)));};
+    if(bare(rr)!==bare(written.rru_result)){try{await dbAdapter.updateDoc('projects',docId,{rru_result:rr});}catch(e){console.warn('[save] rru_result 補寫失敗：',e);}}
+  }
   if(!kp.ok)projClean=projClean+'#kcp-unsaved';   // 定位紀錄沒存成功 → 仍算有未存修改（離開頁面會提醒、下次存檔再寫）
   variantsCache=null; renderTab0();   // 專案集合改變 → 失效快選快取，下次重繪重新聚合
   const note=[merged?CompMerge.summaryText(merged):'',kp.note||'',
     refDropped?'清掉 '+refDropped+' 顆元件的失效參照（來源專案已刪除或已找不到同名元件）':''].filter(Boolean).join('\n');
   const viaNote=viaKSig()!==viaBefore?viaKChangeText():'';
-  say('✅ 專案「'+written.project_name+'」已儲存！'+(note?'\n'+note:'')+(viaNote?'\n'+viaNote:''));
+  // 成功而且沒有要讀的事 → 下方提示幾秒就好，不必每存一次就按一次「確定」（有合併、衝突之類要看的才跳對話框）
+  const done='✅ 專案「'+written.project_name+'」已儲存！'+(note?'\n'+note:'')+(viaNote?'\n'+viaNote:'');
+  if(note||viaNote||r3dSaving)say(done);else if(!auto)CompMerge.toast(done);
   return {ok:true,name:written.project_name,note:[note,viaNote].filter(Boolean).join('\n')};
 }
 
@@ -7682,6 +7705,7 @@ async function confirmCopyProject(){
     const viaBefore=viaKSig(),pcbBefore=pcbThickSig();
     setProjThermalSpecs(CompMerge.clone(existing&&existing.thermal_specs));
     setProjPcbThickness(existing&&existing.pcb_thickness,existing&&existing.pcb_k);
+    setProjAitTamb(existing);
     recalc();
     const aiLost=viaKSig()!==viaBefore||pcbThickSig()!==pcbBefore;
     const viaNote=aiLost?'\n\n注意：AI-Thermal 的資料（含 Thermal Via 設計與分類 PCB 板厚）不會跟著複製；PCB 板厚一律用 AI-Thermal 的 → 請先到 AI-Thermal 的 EE/RF/PWR 頁替這個複本設定板厚，才算得出來。'+viaKChangeText():'';
@@ -7708,7 +7732,7 @@ async function cloudLoadProject(){
       });
       html+='</div>';list.innerHTML=html;
       // 名稱/ID 一律不拼進 onclick 屬性（防 XSS 與引號破壞）：用 data-idx 查回 projectList 再呼叫
-      list.querySelectorAll('.cloud-item').forEach(el=>{el.addEventListener('click',()=>{let it=projectList[parseInt(el.dataset.idx,10)];if(it)cloudLoadOne(it.id);});});
+      list.querySelectorAll('.cloud-item').forEach(el=>{el.addEventListener('click',()=>{let it=projectList[parseInt(el.dataset.idx,10)];if(it&&guardUnsaved('載入別的專案'))cloudLoadOne(it.id);});});
       list.querySelectorAll('.ci-del').forEach(el=>{el.addEventListener('click',ev=>{ev.stopPropagation();let it=projectList[parseInt(el.dataset.idx,10)];if(it)cloudDeleteOne(it.id,it.project_name||it.id);});});
     }
     document.getElementById('cloudModal').classList.add('active');
@@ -7732,6 +7756,7 @@ async function cloudLoadOne(docId,opts){
     try{const kr=await dbAdapter.getDoc('kcp_layouts',docId);if(kr&&typeof kr==='object'){kcpRecord=kr;kcpSavedDigest=kcpDigest(kr);}}catch(e){console.warn('[KCP] record load failed:',e);}
     setProjThermalSpecs(d.thermal_specs);   // 也是 Thermal Via 逐顆 K_eff 的來源（唯讀）
     setProjPcbThickness(d.pcb_thickness,d.pcb_k);   // AI-Thermal 的分類 PCB 板厚（Thermal Via 元件的板厚，唯讀）
+    setProjAitTamb(d);
     dbSpecs3dCache=null;
     // 載入時快照：一定要在下面的轉型／板厚遷移「之前」取（那些是本工具這次的修改，存檔時要算我的）
     const base=projBaseFrom(d);
@@ -7748,7 +7773,7 @@ async function cloudLoadOne(docId,opts){
     migrateThickGlobals(d.global_params);
     closeCloudModal();recalc();
     projBase=base;markProjectClean();_staleNotice=null;renderStaleBanner();
-    if(!opts.silent)alert('✅ 專案「'+(d.project_name||docId)+'」已載入！'+missingSummaryText());
+    if(!opts.silent){const miss=missingSummaryText(),t='✅ 專案「'+(d.project_name||docId)+'」已載入！';miss?alert(t+miss):CompMerge.toast(t);}
     return true;
   }catch(e){if(!opts.silent)alert('❌ 載入失敗: '+e.message);else console.warn('[load] silent reload failed:',e);return false;}
 }
@@ -8568,7 +8593,7 @@ async function generatePDFReport() {
       });
       return [
         {text:'Heat Sources / 熱源分佈', style:'heading2', margin:[0,14,0,4]},
-        {text:'合計 ' + d.total.toFixed(1) + ' W · ' + d.rows.length + ' 顆發熱元件' + (sfOn ? ' · 散熱器依 ×' + fmtSF(sf) + ' ＝ ' + (d.total * sf).toFixed(1) + ' W 設計（安全係數）' : ''), fontSize:6.8, color:'#475569', margin:[0,0,0,4]},
+        {text:'合計 ' + d.total.toFixed(1) + ' W · ' + d.rows.length + ' 種發熱元件' + (sfOn ? ' · 散熱器依 ×' + fmtSF(sf) + ' ＝ ' + (d.total * sf).toFixed(1) + ' W 設計（安全係數）' : ''), fontSize:6.8, color:'#475569', margin:[0,0,0,4]},
         {canvas:split, margin:[0,0,0,2]},
         ...segLegendPdf(d.cats.map(c => ({color:c.color, t:c.label + ' ' + c.w.toFixed(1) + ' W · ' + c.pct.toFixed(1) + '%'})), 515),
         {table:{widths:[118, BW, '*', 34], dontBreakRows:true, body}, layout:VR_TBL, margin:[0,5,0,0]}

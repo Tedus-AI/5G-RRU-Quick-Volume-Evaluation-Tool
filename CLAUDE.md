@@ -77,6 +77,7 @@
                                 // 型號／k／廠商可參照 TIM 管理工具（AI-Thermal CLAUDE.md「TIM 型號目錄」）
   "login_history":   { "<id>": { name, email, at, tool } },  // 登入稽核：兩個工具都寫（tool: 'AI-Thermal'／'5G-RRU'），管理面板查詢用
   "lock":            { lockedBy, lockedByEmail, lockedAt, expiresAt,
+                       holds?: { 'AI-Thermal'?: iso, '5G-RRU'?: iso },   // 同一個人兩個工具各自持有到什麼時候；expiresAt＝最晚的那個（規則 8）
                        evictRequested?, evictBy?, evictAt? },   // 共用 SharePoint 編輯鎖（兩個工具同一把）；請離旗標見規則 7
   "version":         <number>   // 每次寫入遞增（兩個工具都要）：讀到比手上舊的不採用＝防版本回退；本機檔模式靠它偵測別人寫過檔
 }
@@ -223,6 +224,12 @@
   再統一套到所有同類元件（推不出來 → 出廠預設，不是 0）；Tab0 跳藍色橫幅寫出回推依據並**逐顆列出被改動的元件**，
   提醒要按「儲存專案」才寫回 DB。⚠ 判斷「專案有沒有存過」一定要看傳進來的 `global_params`，
   不能看 `G` —— `G` 還留著上一個專案的值（`readGlobals` 只從畫面欄位刷新）。
+
+### 環境溫度與 AI-Thermal 的高溫條件（`param_temp`，唯讀）
+
+單顆功耗是 AI-Thermal 的 Pd@`param_temp`°C（自訂＝`param_temp_custom`）。本工具的環境溫度（`T_amb`，出廠預設 45）是另一個欄位、存在 `global_params`，
+兩邊不同時功耗跟環溫就不是同一個工況 → 環境溫度底下琥珀色一行「⚠ AI-Thermal 是 55 °C [套用]」（`projAitTamb`／`renderAitTamb`／`aitTambApply`）。
+只提醒、不擋計算、不自動改（刻意加日照溫升之類可以不理會）；一樣、或專案沒有這個 key → 不出現。載入／匯入／切回分頁／存檔／複製時更新；**本工具不寫 `param_temp`**。
 
 ### `K (銅塊)`：原本寫死的 380 已拉成參數
 
@@ -908,6 +915,15 @@ docId → id≠名稱的專案每存一次就多一份分身、原專案永遠�
   快取不變、不寫入）。本機檔模式沒有 If-Match → 寫入前比對 `version`、衝突就在最新內容上重算（見「本機檔／離線資料庫的樂觀並發」），
   存檔前也先 `dbAdapter.refresh()`（`fileDb.refresh`）把最新內容讀進來給合併用。
 - 不合併的情況：新專案、覆蓋別的專案、原專案已被刪除要重建 → 以畫面為準（沒有「載入時」可以比）。
+- **參數控制台（`global_params`）與 3D 調整（`layout3d`／`layout3d_fr2`）也三方比對**（`mergeParams`，在同一個 fields 函式裡）：原本整包用畫面上的值寫回，
+  別人在我們載入之後改的環溫、尺寸、3D 位置被默默蓋掉。每一格：資料庫沒變 → 用我的；資料庫變了、我沒動 → 用資料庫的；兩邊都動又不一樣 → 併進同一個衝突視窗
+  （`kind:'scalar'`，key `gp|<參數>`／`l3d|<key>`；3D 調整整組比）。「資料庫有沒有變」跟 `projBase`（載入時的資料庫）比、
+  「我有沒有動」跟 `projCleanP`（載入完的**畫面**，`markProjectClean` 記）比 —— 舊專案載入時會補出廠預設、換算舊參數，那不算我改的，也不可拿資料庫的舊值蓋回來。
+  用了資料庫的值 → `adoptWrittenProject(…, true)` 連輸入框一起換。陣列推算的 `fr2_ant_L／W` 不比。
+- **`rru_result` 對得上合併後的元件**：它在合併之前就算好了 → 存完、畫面換好之後重算一次，不一樣才補寫（例：AI-Thermal 剛改過功耗）。
+- **換專案、匯入前有未存修改 → 先問**（`guardUnsaved`，只守在專案列表與匯入鈕；`cloudLoadOne` 本身不問，程式內部的重新載入照舊）。
+- 載入、儲存成功而且沒有別的要讀 → 下方提示（`CompMerge.toast`），不跳對話框；有合併、缺值、失效參照之類才用 `alert`（3D 頁儲存照舊收進 `r3dToast`）。
+- 契約測試：`tests/save-params-merge.test.js`。
 - 存檔成功 → `adoptWrittenProject`：畫面換成實際寫入的內容（含併入的對方修改）、當作新快照；
   alert 附一行「已合併：併入資料庫最新的 N 項修改…」（`CompMerge.summaryText`）。
 - **切回分頁自動檢查**（`visibilitychange`／`focus` → `checkProjectFreshness`，15 秒節流、存檔中或衝突視窗
@@ -1850,6 +1866,12 @@ Via K 清空 → `kb>0` 不成立、`R_int` 直接變 0；PCB 板厚／銅塊厚
    持鎖者的 60 秒輪詢偵測到「旗標在自己鎖上」→ 自動儲存、釋放鎖、退回上鎖；**續約自己的鎖時要保留旗標**
    （否則續約一次就把請離要求洗掉）。**兩個 repo 要同步實作**（`requestEvict`／`forceReleaseLock`／`_handleEviction`），
    見「系統管理員請離」一節。
+
+8. **同一個人同時開兩個工具：鎖不可互踢（`lock.holds`）**：鎖以帳號（email）為準，兩個工具可以由同一個人同時解鎖。
+   `acquireLock` 記自己那一份 `holds[LOCK_TOOL]`、保留另一個工具還沒過期的那一份，`expiresAt` 取晚的（不互相縮短：5G-RRU 10 分鐘、AI-Thermal 60 分鐘）；
+   `releaseLock` 只拿掉自己那一份，另一份還有效就留著鎖（連同請離旗標），都沒有了才刪掉整把。`_maintainLock` 續約看**自己那一份**的到期時間。
+   原本放鎖就整把刪掉 → AI-Thermal 每次存檔（存完會放鎖）都把同一個人在 5G-RRU 的編輯狀態踢掉、存檔被擋，反過來 5G-RRU 閒置放鎖也一樣。
+   沒有 `holds` 的鎖＝舊版前端寫的，照原本的行為。`graphDb.js` 兩個 repo 同一段，只有 `LOCK_TOOL` 不同；`tests/lock-holds.test.js` 兩邊逐字相同。
 
 ### 反例（造成 Bug 的寫法）
 

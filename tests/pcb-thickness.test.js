@@ -147,10 +147,11 @@ function ok(name, cond, extra) {
   ok('有未存修改時板厚一樣換成最新的（Digital 拿掉 → 擋計算）、修改保留、仍是未存修改', D3.dp === 2.4 && D3.blocked && D3.h === 211 && D3.dirty, D3);
   const pcbBefore = await page.evaluate(() => { window.__db.projects.X.pcb_thickness = { RF: 2.2, Digital: 1.6, PWR: 1.6 }; return JSON.stringify(window.__db.projects.X.pcb_thickness); });
   await page.evaluate(async () => { window.__alerts = []; window.__writes = []; await cloudSaveProject(); });
-  const D4 = await page.evaluate(() => ({ pcb: JSON.stringify(window.__db.projects.X.pcb_thickness), w: window.__writes.slice(), vd: !!window.__db.projects.X.validation_data,
+  const D4 = await page.evaluate(() => ({ pcb: JSON.stringify(window.__db.projects.X.pcb_thickness), w: window.__writes.filter(x => x.rf), extra: window.__writes.filter(x => !x.rf).map(x => x.keys.join()), vd: !!window.__db.projects.X.validation_data,
     dp: components.rf.find(c => c.Component === 'Driver PA')['Thick(mm)'], dirty: projectIsDirty(), blocked: calcResults.blocked }));
   ok('存檔：寫入的欄位不含 pcb_thickness、global_params 不寫 t_PCB、資料庫的 pcb_thickness 一個字都沒變、其他工具的欄位保留',
      D4.w.length === 1 && !D4.w[0].keys.includes('pcb_thickness') && !D4.w[0].gp.includes('t_PCB') && D4.pcb === pcbBefore && D4.vd, D4.w.map(w => w.keys));
+  ok('板厚跟載入時不同 → 設計結果用合併後的內容補寫一次（只寫 rru_result）', D4.extra.length === 1 && D4.extra[0] === 'rru_result', D4.extra);
   ok('存檔：元件的 Thick(mm) 寫的是寫入當下資料庫的 AI-Thermal 板厚（2.2）、存完畫面也是、照算', D4.w.length === 1 && D4.w[0].rf.find(x => x[0] === 'Driver PA')[1] === 2.2 && D4.dp === 2.2 && !D4.dirty && !D4.blocked, D4);
   await page.evaluate(async () => { window.__alerts = []; document.getElementById('copyProjectName').value = '板厚案 複本'; await confirmCopyProject(); });
   const D5 = await page.evaluate(() => ({ blocked: calcResults.blocked, bad: (calcResults.badGlobals || []).map(b => b.key), alerts: window.__alerts.slice(), id: currentProjectId,

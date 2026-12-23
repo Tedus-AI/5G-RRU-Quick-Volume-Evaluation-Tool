@@ -228,7 +228,7 @@ function ok(name, cond, extra) {
   const e3 = await page.evaluate(() => ({ specs: JSON.stringify(window.__db.projects.X.thermal_specs), keys: window.__writes.map(w => w.keys), vd: !!window.__db.projects.X.validation_data,
     src: calcResults.rows.find(x => x.Component === 'Driver PA').Via_Src, k: calcResults.rows.find(x => x.Component === 'Driver PA').Via_K, alerts: window.__alerts.slice() }));
   ok('存檔：寫入的欄位不含 thermal_specs、資料庫的 thermal_specs（含 via）一個字都沒變、其他工具的欄位保留',
-     e3.keys.length === 1 && !e3.keys[0].includes('thermal_specs') && e3.specs === specsBefore && e3.vd, e3.keys);
+     !e3.keys.some(k => k.includes('thermal_specs')) && e3.keys.filter(k => k.includes('rf_data')).length === 1 && e3.keys.slice(1).every(k => k.join() === 'rru_result') && e3.specs === specsBefore && e3.vd, e3.keys);
   ok('存完畫面換成資料庫最新的 via 設計（錫膏）、存檔提示寫出 Thermal Via 用哪個 K', e3.src === 'keff' && Math.abs(e3.k - KEFF(5, 5, 25, 8, 0.0254, 50)) < 1e-9
      && /Thermal Via 元件 4 顆：1 顆用 AI-Thermal 的逐顆 K_eff、3 顆用通用值 K_Via/.test(e3.alerts[0] || ''), e3);
   // 複製專案：新文件沒有 AI-Thermal 的資料 → 改用通用值，提示
