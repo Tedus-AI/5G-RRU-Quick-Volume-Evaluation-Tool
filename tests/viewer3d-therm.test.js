@@ -84,7 +84,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   ok('PCB／屏蔽罩／濾波器的網格都用熱場材質（沒有灰色）', M.tf > 20 && M.grey === 0, M);
   ok('每一層對到自己的部件（pcb→0、shield→1、filter→2）', Object.keys(M.layers).every(k => ({ 'pcb:0': 1, 'shield:1': 1, 'filter:2': 1 })[k]) && Object.keys(M.layers).length === 3, M.layers);
   ok('元件有上色（預設依溫度，見 [L]）', M.comp > 0, M.comp);
-  ok('鰭片：頂點屬性 tv（工具的鰭片溫度）＋共用的熱分佈材質', M.hskFin === 'rru3d-tv-1+tv', M.hskFin);
+  ok('鰭片：頂點屬性 tv（工具的鰭片溫度）＋共用的熱分佈材質', M.hskFin === 'rru3d-tv-2+tv', M.hskFin);
 
   console.log('\n[C] 熱場的數值：邊界＝工具的溫度');
   const V = await page.evaluate(() => {
@@ -253,7 +253,7 @@ const ok = (name, cond, extra) => { if (cond) { pass++; console.log('  ✅ ' + n
   const K0 = await chk();
   ok('著色器的範圍＝色階範圍；色帶、等溫線預設關', K0.uni.lo === K0.lo && K0.uni.hi === K0.hi && K0.uni.bands === 0 && K0.uni.iso === 0, K0.uni);
   ok('色階貼圖＝Spectrum（逐格對 rampColor：3D 跟圖例同一條）', K0.uni.rampOk, K0.ramp);
-  ok('鰭片：頂點屬性 tv＝工具的鰭片溫度（環溫～基板最熱之間），全部共用一個材質', K0.fin > 50 && K0.finBad === 0 && JSON.stringify(K0.finKey) === '["rru3d-tv-1"]', { n: K0.fin, bad: K0.finBad, key: K0.finKey });
+  ok('鰭片：頂點屬性 tv＝工具的鰭片溫度（環溫～基板最熱之間），全部共用一個材質', K0.fin > 50 && K0.finBad === 0 && JSON.stringify(K0.finKey) === '["rru3d-tv-2"]', { n: K0.fin, bad: K0.finBad, key: K0.finKey });
   ok('PCB／屏蔽罩／濾波器的熱場貼圖存溫度（半精度＋每層的位移，誤差 ≤ 0.05 °C）', K0.tex > 50 && K0.texBad === 0, { n: K0.tex, bad: K0.texBad });
   ok('元件材質：散熱面 Tc → 另一面 ≈Tj（跟 compFaces 同一組），共用同一支著色器程式', K0.comp > 0 && K0.compBad.length === 0, { n: K0.comp, bad: K0.compBad.slice(0, 5) });
   ok('發熱元件的 Tc（散熱面）都在色階範圍內', K0.compT.length > 0 && K0.compT.every(T => T >= K0.lo - 0.01 && T <= K0.hi + 0.01), { lo: K0.lo, hi: K0.hi, T: K0.compT.slice(0, 6) });
