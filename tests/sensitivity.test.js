@@ -127,7 +127,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
   const c = await page.evaluate(() => {
     const near = (a, b, t) => Math.abs(a - b) <= t;
     const d = saData(calcResults, G, components), P = d.gap.pts, fig = window.__plots['sa-gap'];
-    const line = fig.data[0], xTrace = fig.data.find(t => t.name === '做不出來');
+    const line = fig.data.find(t => t.mode === 'lines' && !t.yaxis && !t.line.dash), xTrace = fig.data.find(t => t.name === '做不出來');
     const band = fig.layout.shapes.find(s => s.yref === 'y2');
     const goods = P.filter(p => p.ok && arGood(p.AR)), best = goods.reduce((m, p) => (!m || p.V < m.V ? p : m), null);
     return {
