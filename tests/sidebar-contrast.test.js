@@ -115,8 +115,8 @@ const AUDIT = () => {
   await page.evaluate(() => { const c = document.querySelector('#fin-custom-dc input[type=checkbox]'); if (c && !c.checked) c.click(); });
   await page.waitForTimeout(150);
   a = await page.evaluate(AUDIT);
-  const dcShown = await page.evaluate(() => document.getElementById('diecast-info').getClientRects().length > 0 && document.getElementById('diecast-params').getClientRects().length > 0);
-  ok('Die-casting（拔模角欄位、衍生參數卡、自訂係數）', dcShown && a.bad.length === 0, { dcShown, bad: a.bad });
+  const dcShown = await page.evaluate(() => ['fin_root_t', 'fin_root_gap', 'fin-root-read'].every(i => document.getElementById(i).getClientRects().length > 0) && !document.getElementById('Fin_t').getClientRects().length && document.getElementById('diecast-params').getClientRects().length > 0);
+  ok('Die-casting（根部厚度、根部 air gap、拔模角、推算出的鰭尖；鰭尖的欄位藏起來）', dcShown && a.bad.length === 0, { dcShown, bad: a.bad });
   await page.evaluate(() => { const s = document.getElementById('fin_tech_selector_v2'); s.value = [...s.options].find(o => /Embedded/.test(o.value)).value; s.dispatchEvent(new Event('change', { bubbles: true })); recalc(); });
 
   const states = {};
@@ -170,9 +170,9 @@ const AUDIT = () => {
   f = await layout();
   const fc = await page.evaluate(() => { const R = e => e.getBoundingClientRect(); const a = document.getElementById('fin_eta_dc'), b = document.getElementById('fin_kfin_dc'), dp = document.getElementById('Draft_Angle'), t = document.getElementById('T_amb');
     return { custom: [a, b].map(e => { const l = e.previousElementSibling; return R(l).right <= R(e).left + 1 && R(l).top < R(e).bottom && R(l).bottom > R(e).top; }), alignCustom: Math.round(R(a).left) === Math.round(R(b).left), draft: [Math.round(R(dp).left), Math.round(R(t).left), Math.round(R(dp).right), Math.round(R(t).right)],
-             dc: [...document.querySelectorAll('#diecast-info .dd-row')].map(r => r.scrollWidth <= r.clientWidth + 1 && r.getBoundingClientRect().height < 26) }; });
+             dc: ['fin_root_t', 'fin_root_gap'].map(i => { const e = document.getElementById(i), l = e.previousElementSibling; return Math.round(R(e).left) === Math.round(R(t).left) && R(l).top < R(e).bottom && R(l).bottom > R(e).top && R(l).height < 24; }).concat([(e => e.scrollWidth <= e.clientWidth + 1 && /鰭尖厚/.test(e.textContent))(document.getElementById('fin-root-read'))]) }; });
   ok('Die-casting：自訂係數兩格也是標籤左／輸入右且對齊；placeholder（預設 0.99／預設 150）沒有被截', fc.custom.every(Boolean) && fc.alignCustom && f.phCut.length === 0, [fc, f.phCut]);
-  ok('Die-casting：拔模角與其他參數同一條對齊線；衍生參數三列各一行（名稱左、數值右）', fc.draft[0] === fc.draft[1] && fc.draft[2] === fc.draft[3] && fc.dc.length === 3 && fc.dc.every(Boolean), fc);
+  ok('Die-casting：拔模角與其他參數同一條對齊線；根部厚度、根部 air gap 也是（標籤一行）；推算的鰭尖沒有被截', fc.draft[0] === fc.draft[1] && fc.draft[2] === fc.draft[3] && fc.dc.length === 3 && fc.dc.every(Boolean), fc);
   ok('Die-casting 狀態也沒有文字被截、沒有橫向捲動', f.clipped.length === 0 && f.hScroll <= 0, f);
   await page.evaluate(() => { const c = document.getElementById('fin_custom_dc'); if (c.checked) c.click(); });
   await setVal('fin_tech_selector_v2', 'Embedded Fin (0.95)');

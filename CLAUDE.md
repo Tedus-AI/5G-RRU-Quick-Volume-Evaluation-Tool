@@ -366,6 +366,22 @@ I/O 處、上方手把、對鎖／掛耳結構會吃掉一段鰭片 → 面積�
   小圖與摘要照留；新增時自動展開。只換畫面、不改資料不重算；每一面各自記在 localStorage（`rru.koFold.v1`，畫面偏好、不存進專案）。
 - 契約測試：`tests/fin-keepout.test.js`（[A]–[G]：沒有區域＝原本、新增／編輯／刪除、其他損失、擋計算、第 ④ 步、存檔還原、FR2 兩面、單面散熱、3D 挖掉；[H] 面積拆解（含 PDF、FR2 兩面）；[I] 收合）。
 
+### 壓鑄鰭片填「根部」（`FIN_ROOT`、`fin_root_t`／`fin_root_gap`）⚠️ 改鰭片厚度、air gap 或片數前先看這裡
+
+使用者定義（2026-12）：機構一開始的圖沒有拔模角，講的厚度就是**根部**厚度 → Die-casting 改填**根部厚度＋根部 air gap＋拔模角**（Embedded 照舊填厚度＋air gap）。FR1、FR2 兩面都是。
+
+- **Fin pitch ＝ 根部厚度＋根部 air gap**（中心距，根部到鰭尖都一樣）；片數 ＝ ⌊(外殼寬＋根部間隙) ÷ pitch⌋ → 不受拔模角、鰭片高影響。
+  厚度與間隙要取同一個高度的才能相加（根部厚＋鰭尖間隙、或反過來，pitch 就會錯）。
+- 鰭尖厚度 ＝ 根部厚度 − 2 × 鰭片高 × tan(拔模角)、鰭尖 air gap ＝ pitch − 鰭尖厚度（`finTipAt`）：在 `computeAllFr1`／`fr2SolveSink`／`fr1SinkAt` 裡跟鰭片高一起疊代。
+  h、流阻比照舊用**鰭尖** air gap（同一個形狀的結果跟改之前一樣）。鰭尖 < 1.0 mm → DRC「鰭尖太薄」寫出根部、拔模角、鰭片高。
+- **新 key**：`fin_root_t`／`fin_root_gap`（FR1）、`fr2_rear_root_t`／`fr2_rear_root_gap`、`fr2_front_root_t`／`fr2_front_root_gap`；沒有出廠預設，只用過 Embedded 的專案不寫。
+  原本的 `Fin_t`／`Gap`（`fr2_*_fin_t`／`gap`）在壓鑄時是**推導的鰭尖值**（`finTipSync` 每次重算後寫回 G、跟著存檔；3D、`rru_result.fin_t／gap`、熱網路工具照舊讀鰭尖）：
+  不算未存修改、合併時不比（`finTipKeys`）。計算結果帶 `R.Fin_t／Gap`（FR2 每面 `sk.fin_t／gap`）：掃描、試算時要讀結果的，不要讀 `g.Fin_t`。
+- **舊專案**（只有鰭尖值）與第一次切到壓鑄：先照鰭尖值算一次，用算出來的鰭片高換成根部值（`finRootFill`，四捨五入到 0.01、pitch 不變 → 結果差 < 0.1%），不算未存修改；
+  側欄寫「由原本的鰭尖值 5／15 換算」。還算不出鰭片高時照鰭尖值算、等算得出來再換（`finRootNeed`）。使用者清空的欄位 → 擋計算，不會拿鰭尖值默默算。
+- 鰭尖那兩格在壓鑄時藏起來、保留 Embedded 的值（切回 Embedded 還在）。air gap 掃描、找最低流阻比、機殼加寬、「套用」在壓鑄時都是**根部** air gap（`finGapKey`／`finGapWord`）。
+- 契約測試：`tests/fin-root.test.js`。
+
 ### FR1／FR2 分路（AI-Thermal 的專案頻段 `band`）⚠️ 改計算、參數控制台或存檔前先看這裡
 
 2026-12 使用者要求：FR2（毫米波）結構跟 FR1 完全不同（RF／Digital 拆板上下疊板、沒有腔體濾波器、PWR 獨立一片、天線面要塑膠罩、
@@ -787,7 +803,7 @@ PR 4＝實際疊構＋每片板子的熱往哪一面＋元件「走哪一面」�
     （或包在 `.row2 > div` 裡）就會自動對齊；標籤要短到一行放得下（變數名、完整說明放 `title`），不要放 emoji。
   - 說明小字縮到一行（使用者要求）：`.via-k-hint`「抓不到逐顆 K_eff 時才用這兩個值」、`.tim-lib-hint`「唯讀檢視；修改請到 AI-Thermal」、
     完整說明在各自的 `title`。讀值卡片：h（`#h-display`：標題／數值／h_conv＋h_rad／η_fin）、
-    流阻比、Die-casting 衍生參數（名稱左、數值右）。
+    流阻比。
   - 契約測試：`tests/sidebar-contrast.test.js`（每一個看得到的文字／輸入框／placeholder 對實際底色 ≥ 4.5:1、字 ≥ 11px，Embedded／Die-casting／
     流阻比三種狀態；[F] 窄版排列：輸入框左右緣對齊、標籤一行、沒有截斷、200px 也成立）。
 - **卡片不畫左側色條**（使用者：太像 AI 的樣板）：提示／警告／說明框一律四邊同粗細的 1px 框線＋淡底色（`.alert-*`、`.power-summary`、`.calc-gate`、

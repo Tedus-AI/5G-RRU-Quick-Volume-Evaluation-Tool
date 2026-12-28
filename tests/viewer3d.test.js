@@ -357,7 +357,8 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
   console.log('\n[L] Die-casting 鰭片：根厚尖薄（拔模角）、節距＝Fin_t＋Gap、整排在散熱器寬度內');
   const setIn = (id, v) => page.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = String(v); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
   await page.evaluate(() => { const s = document.getElementById('fin_tech_selector_v2'); s.value = 'Die-casting Fin (0.90)'; s.dispatchEvent(new Event('change', { bubbles: true })); });
-  await setIn('Fin_t', 2); await setIn('Gap', 10);     // 範例的 1.2／11.6 在 Die-casting 會被 DRC 擋下（AR > 45）
+  // 範例的 1.2／11.6 在 Die-casting 會被 DRC 擋下（AR > 45）→ 鰭尖 2／10 換算成根部（壓鑄填根部，見 fin-root.test.js）
+  await page.evaluate(() => { document.getElementById('Fin_t').value = 2; document.getElementById('Gap').value = 10; ['fin_root_t', 'fin_root_gap'].forEach(k => { document.getElementById(k).value = ''; }); finRootNeed.fin = true; recalc(); });
   await page.waitForFunction(() => !calcResults.drc_failed && RRU3D.dbg.P().r.isDC, null, { timeout: 30000 });
   await page.waitForTimeout(800);
   const Ld = await page.evaluate(() => {
@@ -1035,7 +1036,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       && e1.edges.length === 2 && same(e1.edges[0].slice(0, 2), [0, 2.5]) && same(e1.edges[1].slice(0, 2), [+(e1.W - 2.5).toFixed(3), e1.W]) && e1.edges.every(q => Math.abs(q[2] - e1.L) < 0.01), e1);
     ok('中間的 Embedded 鰭片厚 Fin_t、等距排在兩片壓鑄鰭片之間（間距處處相同）；鰭片說明寫出「最外兩片壓鑄 2.5」', same(e1.t, [1.2]) && e1.gaps.length === 1 && Math.abs(e1.gaps[0] - e1.first) < 1e-3 && Math.abs(e1.gaps[0] - e1.last) < 1e-3 && e1.spec, e1);
     await page.evaluate(() => { const s = document.getElementById('fin_tech_selector_v2'); s.value = 'Die-casting Fin (0.90)'; s.dispatchEvent(new Event('change', { bubbles: true })); });
-    await setIn('Fin_t', 2); await setIn('Gap', 10);
+    await page.evaluate(() => { document.getElementById('Fin_t').value = 2; document.getElementById('Gap').value = 10; ['fin_root_t', 'fin_root_gap'].forEach(k => { document.getElementById(k).value = ''; }); finRootNeed.fin = true; recalc(); });
     await page.waitForFunction(() => !calcResults.drc_failed && RRU3D.dbg.P().r.isDC, null, { timeout: 30000 }); await idle();
     const e2 = await page.evaluate(() => { let n = 0; RRU3D.dbg.HSK().userData.fins.traverse(m => { if (m.userData.edgeFin) n++; }); return { n, fl: RRU3D.dbg.finLayout().filter(f => f.edge).length }; });
     ok('Die-casting 本來就全部是壓鑄鰭片 → 不另外加厚最外兩片', e2.n === 0 && e2.fl === 0, e2);
@@ -1312,12 +1313,13 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
       && T4.vr.includes('fin pitch ' + pitch) && /fin pitch（中心距＝air gap/.test(T4.vr), { tree: T4.tree.slice(0, 160), vr: T4.vr.slice(0, 200) });
     // Die-casting：鰭尖的 air gap＝Gap、根部變小（G_root）；pitch 不變
     await page.evaluate(() => { const s = document.getElementById('fin_tech_selector_v2'); s.value = 'Die-casting Fin (0.90)'; s.dispatchEvent(new Event('change', { bubbles: true }));
-      ['Fin_t', 'Gap'].forEach((k, i) => { const e = document.getElementById(k); e.value = String([2, 10][i]); e.dispatchEvent(new Event('change', { bubbles: true })); }); });
+    });
+    await page.evaluate(() => { document.getElementById('Fin_t').value = 2; document.getElementById('Gap').value = 10; ['fin_root_t', 'fin_root_gap'].forEach(k => { document.getElementById(k).value = ''; }); finRootNeed.fin = true; recalc(); });
     await page.waitForFunction(() => !calcResults.drc_failed && RRU3D.dbg.P().r.isDC, null, { timeout: 30000 }); await idle();
     const T5 = await page.evaluate(() => ({ kv: [...document.querySelectorAll('#r3d-fin-kv dt')].map(dt => [dt.textContent, dt.nextElementSibling.textContent]),
-      def: document.getElementById('r3d-fin-def').textContent, G_root: RRU3D.dbg.P().r.G_root }));
+      def: document.getElementById('r3d-fin-def').textContent, G_root: RRU3D.dbg.P().r.G_root, Gap: G.Gap }));
     const g5 = (T5.kv.find(q => q[0] === 'Air gap') || [])[1] || '', p5 = (T5.kv.find(q => q[0] === 'Fin pitch') || [])[1] || '', gr = String(Math.round(T5.G_root * 100) / 100);
-    ok('Die-casting：Air gap 寫「10 mm（鰭尖；根部 ' + gr + '）」、Fin pitch 12 mm（鰭尖厚度＋air gap，拔模不改 pitch）', g5 === '10 mm（鰭尖；根部 ' + gr + '）' && p5 === '12 mm' && T5.def.includes('根部的 air gap 剩 ' + gr), T5);
+    ok('Die-casting：Air gap 寫「' + T5.Gap + ' mm（鰭尖；根部 ' + gr + '）」、Fin pitch 12 mm（拔模不改 pitch）', Math.abs(T5.Gap - 10) < 0.02 && g5 === T5.Gap + ' mm（鰭尖；根部 ' + gr + '）' && p5 === '12 mm' && T5.def.includes('根部的 air gap 剩 ' + gr), T5);
     await page.evaluate(() => { const s = document.getElementById('fin_tech_selector_v2'); s.value = DEFAULT_CONFIG.global_params.fin_tech_selector_v2 || s.options[0].value; s.dispatchEvent(new Event('change', { bubbles: true }));
       const gp = DEFAULT_CONFIG.global_params; ['Fin_t', 'Gap'].forEach(k => { const e = document.getElementById(k); e.value = gp[k]; e.dispatchEvent(new Event('change', { bubbles: true })); }); });
     await idle();

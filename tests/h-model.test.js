@@ -34,10 +34,10 @@ async function open(browser, url) {
   await page.evaluate(() => { window.setV = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; });
   return { page, errors };
 }
-/* 300 組隨機參數（FR1／FR2 各半）的 computeAll，排除隨機的 _cid 與新欄位 h_ctx */
+/* 300 組隨機參數（FR1／FR2 各半）的 computeAll，排除隨機的 _cid 與新欄位 h_ctx、Fin_t／Gap（結果裡的鰭尖值） */
 const SWEEP = () => {
   const res = []; let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const G0 = JSON.parse(JSON.stringify(G)), strip = R => JSON.stringify(R, (k, v) => k === '_cid' || k === 'h_ctx' ? undefined : v);
+  const G0 = JSON.parse(JSON.stringify(G)), strip = R => JSON.stringify(R, (k, v) => ['_cid', 'h_ctx', 'Fin_t', 'Gap', 'fin_t', 'gap'].includes(k) ? undefined : v);
   for (const band of [undefined, 'FR2']) {
     setProjBand(band); setProjPcbThickness({ RF: 2, Digital: 2, PWR: 2 });
     for (let i = 0; i < 150; i++) {

@@ -65,7 +65,9 @@ async function open(browser, url) {
   ok('兩面都是「不計擴散」、沒有任何擴散溫差', now[1][1].rear.sp && !now[1][1].rear.sp.on && !now[1][1].front.sp.on && Object.values(now[1][1].rows).every(r => r.S === 0 && !r.segs.some(s => s[0] === 'sp' && s[1] !== 0)), now[1][1].rear);
   if (OLD) {
     const B = await open(browser, OLD);
-    for (let i = 0; i < CASES.length; i++) { const [n, o] = CASES[i], s = o ? (await B.run(o)).sig : await builtin(B.page); ok('跟改之前的版本逐位元相同：' + n, s === now[i][1].sig, [s.slice(0, 200), now[i][1].sig.slice(0, 200)]); }
+    for (let i = 0; i < CASES.length; i++) { const [n, o] = CASES[i], s = o ? (await B.run(o)).sig : await builtin(B.page); const dc = /Die-casting/.test(n), num = t => (t.match(/-?\d+(\.\d+)?(e-?\d+)?/g) || []).map(Number), u = num(s), v = num(now[i][1].sig);
+      // 壓鑄改填根部：舊的鰭尖值換算成根部（四捨五入到 0.01）→ 結果差 < 0.1%
+      ok(dc ? '壓鑄（鰭尖值換算成根部）跟改之前差 < 0.1%：' + n : '跟改之前的版本逐位元相同：' + n, dc ? u.length === v.length && u.every((q, j) => Math.abs(q - v[j]) <= 1e-3 * Math.max(1, Math.abs(q))) : s === now[i][1].sig, [s.slice(0, 200), now[i][1].sig.slice(0, 200)]); }
     await B.page.close();
   } else console.log('  （沒給 BASELINE_URL → 跳過跟舊版的逐位元比對）');
   await run({ g: { fr2_arch: 'dual-stack', fin_tech_selector_v2: 'Embedded Fin (0.95)', fr2_dg_x: 200, fr2_dg_z: 0 } });
