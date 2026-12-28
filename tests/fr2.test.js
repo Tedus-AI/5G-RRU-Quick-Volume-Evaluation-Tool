@@ -583,7 +583,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
     const ar = R.fr2[k].aspect_ratio, FH = R.fr2[k].FH; document.getElementById('fr2-ar-' + k + '-find').click();
     const res = document.getElementById('fr2-ar-' + k + '-res'), btn = res.querySelector('button'), lo = saGapData(G, components, k).lowAR;
     const out = { k, nm, FH, ar, val: document.getElementById('fr2-ar-' + k + '-val').textContent, txt: res.textContent, hidden: res.hidden, lo: lo && lo.x, oGap0: G['fr2_' + o + '_gap'] };
-    if (btn) btn.click(); out.gap = G['fr2_' + k + '_gap']; out.oGap = G['fr2_' + o + '_gap']; out.txt2 = document.getElementById('fr2-ar-' + k + '-res').textContent;
+    if (btn) btn.click(); out.gap = G[finGapKey(G, k)]; out.oGap = G['fr2_' + o + '_gap']; out.txt2 = document.getElementById('fr2-ar-' + k + '-res').textContent;
     // 不需要鰭片的那一面：直接說不用選
     const o2 = calcResults.fr2[o]; document.getElementById('fr2-ar-' + o + '-find').click(); out.otxt = document.getElementById('fr2-ar-' + o + '-res').textContent; out.oFH = o2.FH; out.oQ = o2.Q;
     return out; });
@@ -616,14 +616,14 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6) * Math.max(1, Math.
       notes: (_globalsNotes && _globalsNotes.keys) || [], dirty: projectIsDirty(), blocked: calcResults.blocked };
   });
   ok('舊 FR2 專案：照原本的快速擺法轉成座標（PWR＝自由位置），外殼大小、PWR 位置跟原本一樣', N11.mode === 'free' && N11.pos.join() === '0,-175,-80,0' && N11.LW.join() === N11.legacyLW.join() && JSON.stringify(N11.pw) === JSON.stringify(N11.legacyPw), N11);
-  ok('舊 FR2 專案：兩面鰭片都用原本那一組（Gap 10、厚 1.5、Die-casting、拔模 1.5）', N11.fins.every(f => f === '10,1.5,Die-casting Fin (0.90),1.5'), N11.fins);
+  ok('舊 FR2 專案：兩面鰭片都用原本那一組（Gap 10、厚 1.5、Die-casting、拔模 1.5；有鰭片的那一面換算成根部，鰭尖跟原本差 ≤ 0.02）', N11.fins.every(f => { const q = f.split(','); return near(+q[0], 10, 0.021) && near(+q[1], 1.5, 0.021) && q[2] === 'Die-casting Fin (0.90)' && q[3] === '1.5'; }), N11.fins);
   ok('舊 FR2 專案（後腔＝基座 → RF 背面 25、前腔＝天線面 → 前蓋內面 15）→ 離基座＝25 − 連接器 10 − 板厚 1.6＝13.4、後腔＝基座 → 開口（天線面那一層）＝27.4、前腔 15；厚度方向的位置跟原本一樣',
      near(N11.baseH, 13.4) && near(N11.cav[0], 27.4) && near(N11.cavF, 15) && N11.ys === N11.legacyYs && near(N11.antF, 15), N11);
   ok('轉換過的參數不列入「出廠預設」提示、不算未存修改', !N11.notes.some(k => /fr2_(dg_x|dg_z|pw_x|pw_z|pw_mode|rear_|front_|arch|base_h|cav_r|cav_f)/.test(k)) && !N11.dirty && !N11.blocked, N11);
   // 敏感度分析（FR2）：兩面各自的 air gap
   await page.evaluate(() => switchTab(4)); await page.waitForTimeout(200);
   const N12 = await page.evaluate(() => ({ r: document.getElementById('sa-gap-sec-rear') && document.getElementById('sa-gap-sec-rear').textContent.slice(0, 80), f: !!document.getElementById('sa-gap-front') }));
-  ok('敏感度分析 ①：後殼、前蓋各一組（每一點只改那一面的 air gap）', N12.r && /後殼（下方 heatsink）的鰭片 air gap/.test(N12.r) && N12.f, N12);
+  ok('敏感度分析 ①：後殼、前蓋各一組（每一點只改那一面的 air gap）', N12.r && /後殼（下方 heatsink）的鰭片根部 air gap/.test(N12.r) && N12.f, N12);
   await page.evaluate(() => switchTab(0));
 
   console.log('\n[O] 整機架構下拉（使用者定義 2026-12）：雙面／單面散熱 × 疊板／平對接，選了之後只留要填的欄位');

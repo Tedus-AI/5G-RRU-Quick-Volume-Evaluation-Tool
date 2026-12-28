@@ -3363,7 +3363,7 @@ function refreshFin() {
   $('fin-kv').innerHTML = [['製程', r.isDC ? 'Die-casting（拔模 ' + g.Draft + '°）' : 'Embedded'], ['片數 × 高', r.n + ' × ' + f1(r.FH) + ' mm'],
     ['厚度', r.isDC ? g.Fin_t + ' → ' + f2(r.T_root) + ' mm（尖→根）' : g.Fin_t + ' mm' + (edge.length ? '（最外兩片 ' + EMB_EDGE_T + '）' : '')],
     ['Air gap', g.Gap + ' mm' + (r.isDC ? '（鰭尖；根部 ' + f2(r.G_root) + '）' : '')], ['Fin pitch', f2(g.Fin_t + g.Gap) + ' mm']].map(([k, v]) => '<dt' + (FIN_DT[k] ? ' title="' + FIN_DT[k] + '"' : '') + '>' + k + '</dt><dd>' + v + '</dd>').join('');
-  $('fin-def').innerHTML = '<b>Air gap</b>＝相鄰兩片之間的空氣間隙（參數控制台的「鰭片 Air Gap」）；<b>Fin pitch</b>＝兩片的中心距＝' + (r.isDC ? '鰭尖' : '') + '厚度 ' + g.Fin_t + ' ＋ air gap ' + g.Gap +
+  $('fin-def').innerHTML = '<b>Air gap</b>＝相鄰兩片之間的空氣間隙（' + (r.isDC ? '這裡寫鰭尖；參數控制台填的是根部' : '參數控制台的「鰭片 Air Gap」') + '）；<b>Fin pitch</b>＝兩片的中心距＝' + (r.isDC ? '鰭尖' : '') + '厚度 ' + g.Fin_t + ' ＋ air gap ' + g.Gap +
     (r.isDC ? '。拔模後根部變厚，根部的 air gap 剩 ' + f2(r.G_root) + '（pitch 不變）' : '') + '。片數＝散熱器寬 ÷ pitch 排得下的片數。';
   const fe = $('fin-edge'); fe.hidden = !edge.length;
   if (edge.length) { const g2 = fl.length > 2 ? (fl[1].z - fl[1].t / 2) - EMB_EDGE_T : null;
