@@ -1334,7 +1334,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
     <div class="sb-tabpane" role="tabpanel" data-pane="mg" id="fr2-margin-slot"><div class="fr2-xy-hint">Top／Bottom＝Y（上下）、Left／Right＝X（左右）</div></div>
     <label class="sb-sub" title="厚度方向：RF 板的天線面往前蓋（上）、背面往後殼（下）">疊構</label>
     <label title="fr2_b2b：板對板連接器配好之後的高度。疊板＝RF 板到 Digital／PWR 板的距離（RF 在上：RF 背面 → Digital 正面；Digital 在上：RF 天線面 → Digital 背面），連接器在兩片重疊的那一條 RF 板邊；平對接＝連接器在對齊的那一面往外凸多高（跨在兩片之間）。都在 RF 板的中線上">連接器高度 (mm)</label><input type="number" id="fr2_b2b" step="0.1" min="0" onchange="recalc()">
-    <label title="fr2_base_h：PCB 離下蓋（後殼）內壁多高＝板子的基準點是後殼基座內面（0）。最底下那片板子的背面離基座多高：0＝貼基座（背面的元件在基座挖凹槽讓開），其他板子照疊構跟著連動；跟殼體尺寸（後腔、前腔）無關。單位 mm">PCB離下蓋內壁高</label><input type="number" id="fr2_base_h" step="0.5" min="0" onchange="recalc()">
+    <label title="fr2_base_h：PCB 離下蓋（後殼）內壁多高＝板子的基準點是後殼基座內面（0）。最底下那片板子的背面離基座多高：0＝貼基座（背面的元件在基座挖凹槽讓開，太深就在鰭片側局部外凸），其他板子照疊構跟著連動；跟殼體尺寸（後腔、前腔）無關。單位 mm">PCB離下蓋內壁高</label><input type="number" id="fr2_base_h" step="0.5" min="0" onchange="recalc()">
     <label title="fr2_cav_r：後殼的腔（殼體尺寸）＝後殼基座內面 → 後殼開口（跟前蓋合起來的那一面）。板子照「PCB離下蓋內壁高」擺在裡面，殼體放不下板子就擋計算">後腔深度 (mm)</label><input type="number" id="fr2_cav_r" step="0.5" min="0" onchange="recalc()">
     <label title="fr2_cav_f：前蓋的腔（殼體尺寸）＝前蓋開口 → 前蓋內面；整片塑膠罩＝天線罩開口 → 罩內面。天線面到前蓋內面是推導值（寫在下面）；熱往前蓋的元件經凸台＋TIM 貼前蓋">前腔深度 (mm)</label><input type="number" id="fr2_cav_f" step="0.5" min="0" onchange="recalc()">
     <label class="fr2-fmetal-only" title="fr2_fc_t：前蓋基座（前鰭片的基板）厚度">前蓋基座厚 (mm)</label><input type="number" id="fr2_fc_t" class="fr2-fmetal-only" step="0.5" onchange="recalc()">
