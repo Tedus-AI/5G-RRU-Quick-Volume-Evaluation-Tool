@@ -1636,6 +1636,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
     <p class="fr2-only" style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">FR2 3D：後殼（鰭片）、RF 板與天線陣列、BF IC、板對板連接器、Digital／PWR 板、前蓋（塑膠窗旁的鰭片照掃描角斜切）與塑膠天線罩，全部由參數控制台與兩面散熱的計算產生。BF IC 的排法設定<b>跟著專案存</b>（按「💾 儲存專案」）。</p>
     <p class="fr1-only" style="color:#64748b;font-size:0.82rem;margin-bottom:10px;">寫實 3D 模型：外殼、腔體濾波器、屏蔽罩、PCB、元件與基板凹槽全部由參數控制台與元件設定產生。元件的橫向位置、轉向、數位 I/O、天線座與屏蔽罩設定<b>跟著專案存</b>（按「💾 儲存專案」）；元件相對高度在這裡改會直接寫回元件設定並重算。</p>
     <div id="tab3-msg" hidden></div>
+    <div id="tab3-skip"></div>   <!-- 缺高度／尺寸、沒畫進 3D 的元件（render3dSkip） -->
     <div id="tab3-3d"></div>
     <div id="tab3-fr2" hidden></div>   <!-- FR2 專案：viewer3dFr2.js（打開 3D 頁才載入）掛在這裡 -->
   </div>
@@ -6315,9 +6316,34 @@ function r2For3d(x){
   if(!q.on)return {on:false,txt:r2Lines(x)[0]};
   return {on:true,Tc2:x.Tj-q.q*q.theta,Tpcb:q.face==='bot'?x.Tj-q.q*(q.theta+q.Rvia):null,txt:r2Lines(x)[0]};
 }
+/* 3D 要畫一顆元件，至少要知道擺在哪（元件相對高度）、多大（E-Pad 長寬）。會發熱的元件缺這些會被必填檢查擋下計算；
+   **0 W 的元件免填**（compMissing）→ 走得到 3D，位置算成 NaN、連外框與鏡頭都變 NaN → 整個 3D 空白又沒有任何訊息
+   （使用者回報 2026-12：一顆沒填尺寸的 0 W 電感）。→ 這幾顆不送進 3D（FR1、FR2 共用），在 3D 上面列出來；只影響 3D，計算不變。
+   不用檢查的：FR1 的腔體濾波器（整台一個，不照元件擺）、FR2 的 BF IC（位置照天線陣列排、大小有暫定值）。 */
+const REQ_3D=['Height(mm)','Pad_L','Pad_W'];
+function miss3d(c){
+  if(isFr2()?Fr2Calc.isBfic(c):compRole(c.Type,c.Component,_num(c.Pad_L))==='filter')return [];
+  return REQ_3D.filter(k=>!_hasVal(c[k],true));
+}
+function list3dSkip(){
+  const out=[];
+  ['rf','digital','pwr'].forEach(cat=>(components[cat]||[]).forEach((c,idx)=>{
+    if(!c||c._excluded||!(_num(c.Qty)>0))return;const f=miss3d(c);
+    if(f.length)out.push({cat,idx,name:c.Component||'(未命名)',fields:f});
+  }));
+  return out;
+}
+/* 琥珀色提醒（不是錯誤：體積與溫度照算）；L 空的 → 清掉 */
+function render3dSkip(L){
+  const el=document.getElementById('tab3-skip');if(!el)return;
+  el.innerHTML=L&&L.length?'<div class="ls-note">⚠ <b>'+L.length+' 顆元件沒有畫進 3D</b>：缺高度或尺寸，不知道要擺在哪、畫多大（都是 0 W，體積與溫度不受影響）。'+
+    '元件相對高度在元件設定填，E-Pad 到 AI-Thermal 填；不需要這顆的話，在元件設定按 👁 排除。<ul>'+
+    L.map(x=>'<li><b>'+_vEsc(x.name)+'</b><span class="ls-cat">'+x.cat.toUpperCase()+'</span>　缺 '+
+      x.fields.map(f=>'<a href="javascript:void(0)" onclick="jumpToMissing(\''+x.cat+'\','+x.idx+',\''+f+'\')">'+_vEsc(COL_LABELS[f]||f)+'</a>').join('、')+'</li>').join('')+'</ul></div>':'';
+}
 function build3dData(){
   const R=calcResults,g=G,fe=finEffective(g),hv=calcHValue(g.Gap,R.Fin_Height,R.h_ctx),fs=document.getElementById('fin_tech_selector_v2');
-  const rows=R.rows.map(x=>{
+  const rows=R.rows.filter(x=>!miss3d(x).length).map(x=>{   // 缺高度／尺寸的不送（見 miss3d）
     const s=(projThermalSpecs||{})[specKey3d(x.Component)];
     return {key:x._cid||String(x.Component),name:String(x.Component||''),cat:x._src,type:x.Type||'',qty:x.Qty,P:x['Power(W)'],hgt:x['Height(mm)'],
       padL:x.Pad_L,padW:x.Pad_W,thick:x['Thick(mm)'],bt:x.Board_Type,tim:x.TIM_Type,timModel:x.TIM_Model||'',timT:x.TIM_t,
@@ -6344,7 +6370,7 @@ function renderTab3(force){
   const msg=document.getElementById('tab3-msg'),box=document.getElementById('tab3-3d'),boxF=document.getElementById('tab3-fr2');
   if(isFr2()){box.hidden=true;renderTab3Fr2(R,msg,boxF);return;}   // FR2：自己的檢視器（viewer3dFr2.js）
   boxF.hidden=true;
-  const show=html=>{msg.innerHTML=html;msg.hidden=!html;box.hidden=!!html;};
+  const show=html=>{msg.innerHTML=html;msg.hidden=!html;box.hidden=!!html;render3dSkip(html?null:list3dSkip());};
   if(R.blocked){show(calcGateHtml(R.missing,R.badGlobals));return;}
   if(R.drc_failed||R.Fin_Height<=0){show('<div class="drc-error">🚫 '+(R.drc_msg||'無效尺寸')+'</div>');return;}
   if(!window.RRU3D){const f=window.__rru3dFail;
@@ -6369,7 +6395,7 @@ function fr2v3dLoad(){
 function build3dDataFr2(){
   const R=calcResults,f=R.fr2,g=G,fin=v=>isFinite(v)?v:0;
   // 每列：跟 FR1 的 build3dData 同一組欄位（3D 的熱分佈、游標提示、TIM 都用它）＋ FR2 的 bfic、sink
-  const rows=R.rows.map(x=>{
+  const rows=R.rows.filter(x=>!miss3d(x).length).map(x=>{   // 缺高度／尺寸的不送（見 miss3d）
     const s=(projThermalSpecs||{})[specKey3d(x.Component)];
     return {key:x._cid||String(x.Component),name:String(x.Component||''),cat:x._src,type:x.Type||'',qty:x.Qty,P:x['Power(W)'],hgt:x['Height(mm)'],
       padL:x.Pad_L,padW:x.Pad_W,thick:x['Thick(mm)'],bt:x.Board_Type,tim:x.TIM_Type,timModel:x.TIM_Model||'',timT:x.TIM_t,
@@ -6444,7 +6470,7 @@ function r3fOnEdit(E){
   recalc();
 }
 function renderTab3Fr2(R,msg,boxF){
-  const show=html=>{msg.innerHTML=html;msg.hidden=!html;boxF.hidden=!!html;};
+  const show=html=>{msg.innerHTML=html;msg.hidden=!html;boxF.hidden=!!html;render3dSkip(html?null:list3dSkip());};
   if(R.blocked){show(calcGateHtml(R.missing,R.badGlobals));return;}
   if(!R.fr2||!R.fr2.lay||!R.fr2.lay.housing){show(fr2NotYetHtml('3D 模擬視圖'));return;}
   if(!window.RRU3DFR2){
@@ -9016,6 +9042,7 @@ async function generatePDFReport() {
       content.push({text: '', pageBreak:'after'});
       content.push({text: '6. 3D Simulation / 3D \u6a21\u64ec\u8996\u5716', style:'heading1'});
       content.push({image: chartImages['3d'], width: 480, alignment:'center', margin:[0,10,0,10]});
+      const sk3=list3dSkip();if(sk3.length)content.push({text:'沒有畫進 3D 的元件（缺高度或尺寸，0 W、不影響計算）：'+sk3.map(x=>x.name).join('、'),fontSize:8,color:'#8a4b06',margin:[0,0,0,8]});
       content.push({
         table:{body:[[
           {text:'L: '+R.L_hsk.toFixed(1)+' mm', fontSize:8, alignment:'center'},
