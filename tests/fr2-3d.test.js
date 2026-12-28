@@ -913,12 +913,13 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   const U2 = await scanU();
   ok('離基座 8：板子全部往上 8（Digital 8、RF 19.6）、殼體不動（開口 15、前蓋內面 29）；DDR 改成從基座長凸台、沒有凹槽', near(U2.up.dg, 8) && near(U2.up.rf, 19.6) && near(U2.up.rim, 15) && near(U2.up.fin, 29) &&
      U2.pockets === 0 && U2.dd.every(o => !o.pk && o.ped > 0), { up: U2.up, dd: U2.dd, pk: U2.pockets });
-  // 基座太薄：凹槽底到鰭片側不到 3 mm → 不挖、提醒把離基座高度加大
+  // 基座太薄：凹槽底到鰭片側不到 3 mm → 照挖、鰭片側補肉外凸（同 FR1；使用者 2026-12，細節見 fr2-boss-3d.test.js）
   await page.evaluate(() => { document.getElementById('fr2_base_h').value = 0; document.getElementById('t_base').value = 3.5; recalc(); switchTab(3); });
   await page.waitForFunction(() => RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().stack.tBase === 3.5 && RRU3DFR2.dbg.P().stack.baseH === 0, null, { timeout: 90000 });
   await page.waitForTimeout(300);
   const U3 = await scanU();
-  ok('基座 3.5（只能挖 0.5）→ DDR 的凹槽太深：不挖、元件分頁提醒「離基座高度至少 … mm」', U3.dd.every(o => o.deep && o.tall) && /凹槽太深/.test(U3.warn) && /PCB離下蓋內壁高」至少/.test(U3.warn), { dd: U3.dd, w: U3.warn });
+  const U3b = await page.evaluate(() => { const Y = RRU3DFR2.dbg.LAY(), t = RRU3DFR2.dbg.P().stack.tBase; return { b: Y.bosses.map(b => b.h), want: Math.max(...Y.pockets.map(q => q.depth)) - (t - 3), asm: document.getElementById('f3d-a-ped-s').textContent }; });
+  ok('基座 3.5 → DDR 的凹槽照挖、鰭片側補肉外凸（凹槽底留 3 mm）；沒有「凹槽太深」的提醒，「假設」分頁寫出補肉', U3.dd.every(o => o.pk && o.tim && !o.tall) && U3.w.rboss > 0 && near(Math.max(...U3b.b), U3b.want) && !/凹槽太深/.test(U3.warn) && /補肉.*DDR.*外凸/.test(U3b.asm), { dd: U3.dd, w: U3.warn, U3b });
   // 疊層剖面：逐段寫離基座多高
   const U4 = await page.evaluate(() => { document.getElementById('t_base').value = 7; recalc(); return new Promise(r => setTimeout(() => { const D = RRU3DFR2.dbg; document.querySelector('.f3d #f3d-t-sec').click();
     setTimeout(() => { const t = document.getElementById('f3d-stackup').textContent; document.querySelector('.f3d #f3d-t-sec').click(); r(t); }, 400); }, 1200)); });

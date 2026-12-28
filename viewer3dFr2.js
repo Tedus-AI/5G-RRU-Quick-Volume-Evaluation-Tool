@@ -1319,8 +1319,9 @@ const BOARD_OF_CAT = { RF: 'rf', DIGITAL: 'dg', PWR: 'pw' };
 const THRU = bt => bt === 'Thermal Via' || bt === 'Copper Coin';   // 熱穿過板子 → 本體在另一面
 const timOfRow = r => !r.tim || r.tim === 'None' ? 0 : (r.timT > 0 ? r.timT : 0.5);
 /* 基準點（使用者定義 2026-12）：後殼基座內面＝0、最底下那片板子離基座「離基座高度」（fr2_base_h）。貼基座時板子背面的元件／TIM／連接器
-   在基座挖凹槽讓開（同 FR1：凹槽四周比接觸面大 0.5 mm；熱往後殼的 TIM 貼凹槽底）。凹槽底到鰭片側至少留 T_MIN，不夠＝提醒把離基座高度加大 */
-const T_MIN = 3.0, PK_C = 0.5;
+   在基座挖凹槽讓開（同 FR1：凹槽四周比接觸面大 0.5 mm；熱往後殼的 TIM 貼凹槽底）。凹槽底到鰭片側不到 T_MIN → 在鰭片側局部外凸（補肉，
+   四周肉厚 BOSS_WALL；同 FR1 的規則，使用者 2026-12：原本 FR2 只提醒、不挖也不外凸） */
+const T_MIN = 3.0, PK_C = 0.5, BOSS_WALL = 3.0;
 const ovl = (a, b, c = 0.8) => a.x0 < b.x1 + c && b.x0 < a.x1 + c && a.z0 < b.z1 + c && b.z0 < a.z1 + c;
 function layout() {
   const d = P, lay = d.lay, st = d.stack, th = d.th, g = d.g, E = ed(), L = lay.L, W = lay.W;
@@ -1335,7 +1336,6 @@ function layout() {
   const sinkIn = { rear: yCavR, front: yFC };
   const pl = d.bf && d.bf.plan && d.bf.plan.ok ? d.bf.plan : null;
   const inst = [], occ = { rf: [], dg: [], pw: [] }, src = { ait: 0, data: 0, prov: 0 }, clamped = [], overlaps = [], tall = [], cross = [], scan = [], pks = [];
-  const pkMax = Math.max(0, st.tBase - T_MIN);   // 凹槽最深可以挖多少（基座剩 T_MIN）
   const FR2 = window.Fr2Calc, yIn = (a0, a1, b) => a0 < b.y1 - 0.01 && a1 > b.y0 + 0.01;
   const rows = d.rows.slice().sort((a, b) => ((b.bfic && pl ? 1 : 0) - (a.bfic && pl ? 1 : 0)) || ((b.W || 0) - (a.W || 0)));
   rows.forEach(r => {
@@ -1389,12 +1389,11 @@ function layout() {
       if (!(o.fx > 0 && o.fz > 0)) { o.fx = bL; o.fz = bW; }
       // 基座挖凹槽：熱往後殼的 TIM 底低過基座內面 → TIM 貼凹槽底（接觸面 ＋0.5）；本體掛在板子朝後殼那一面、低過基座內面 → 讓開（本體 ＋0.5、深度再多 0.5）
       const bLow = Math.min(y0, y0 + away * h);
-      o.pk = null; o.pkNeed = 0;
+      o.pk = null;
       if (sink === 'rear' && o.pedH < -0.05) o.pk = { depth: -o.pedH, tim: true, cx: o.x, cz: o.z, lx: o.fx + 2 * PK_C, lz: o.fz + 2 * PK_C };
       else if (bLow < sinkIn.rear - 0.05) o.pk = { depth: sinkIn.rear - bLow + PK_C, tim: false, cx: o.x, cz: o.z, lx: bL + 2 * PK_C, lz: bW + 2 * PK_C };
       if (o.pk && sink === 'rear' && o.pk.tim) o.pedH = 0;
-      if (o.pk && o.pk.depth > pkMax + 1e-6) { o.pkNeed = o.pk.depth; o.pk = null; o.deep = true; }
-      o.tall = o.deep || o.pedH < -0.05; if (o.tall) tall.push(o);
+      o.tall = o.pedH < -0.05; if (o.tall) tall.push(o);
       if (o.pk) pks.push({ x0: o.pk.cx - o.pk.lx / 2, x1: o.pk.cx + o.pk.lx / 2, z0: o.pk.cz - o.pk.lz / 2, z1: o.pk.cz + o.pk.lz / 2, depth: o.pk.depth, insts: [o] });
       // 檢查（使用者定義 2026-12）：凸台（含 TIM）或元件本體要穿過另一片板子 → 提醒（例：RF 板背面的元件落在跟 Digital 重疊的那一段、
       // Digital 的元件往前蓋走卻在 RF 板底下）；熱往前蓋的凸台落在天線掃描範圍（含塑膠窗）裡 → 提醒
@@ -1412,9 +1411,7 @@ function layout() {
   const conn = lay.conn && lay.b2b > 0 && isFinite(lay.conn.y0) ? Object.assign({}, lay.conn) : null;   // y0／y1＝Fr2Calc 算好的（疊板：RF 背面 → Digital 正面；平對接：對齊的那一面往外凸）
   const wall = Math.min(g.wall || 3, L / 2, W / 2), pipes = [];   // 熱管不參與計算 → 不畫（使用者 2026-12）
   // 連接器在背面往外凸（平對接・背面對齊）低過基座內面 → 基座挖凹槽讓開
-  let connDeep = 0;
-  if (conn && conn.y0 < yCavR - 0.05) { const dep = yCavR - conn.y0 + PK_C;
-    if (dep > pkMax + 1e-6) connDeep = dep; else pks.push({ x0: conn.x0 - PK_C, x1: conn.x1 + PK_C, z0: conn.z0 - PK_C, z1: conn.z1 + PK_C, depth: dep, insts: [], conn: true }); }
+  if (conn && conn.y0 < yCavR - 0.05) pks.push({ x0: conn.x0 - PK_C, x1: conn.x1 + PK_C, z0: conn.z0 - PK_C, z1: conn.z1 + PK_C, depth: yCavR - conn.y0 + PK_C, insts: [], conn: true });
   // 凹槽：夾在外框牆裡面（離牆 0.3）、重疊的合成一個（外框、取最深的；凹槽的孔不可以互相重疊）
   const ix0 = wall + 0.3, ix1 = L - wall - 0.3, iz0 = wall + 0.3, iz1 = W - wall - 0.3;
   let pockets = pks.map(q => Object.assign({}, q, { x0: Math.max(ix0, q.x0), x1: Math.min(ix1, q.x1), z0: Math.max(iz0, q.z0), z1: Math.min(iz1, q.z1) })).filter(q => q.x1 - q.x0 > 0.2 && q.z1 - q.z0 > 0.2);
@@ -1430,10 +1427,23 @@ function layout() {
   }
   // 凹槽合併後變深：TIM 在凹槽底 → 那幾顆的 TIM 往下（凹槽深度以合併後的為準，熱照工具的計算，只是 3D 的位置）
   pockets.forEach(q => q.insts.forEach(o => { if (o.pk && o.pk.tim && q.depth > o.pk.depth + 1e-6) { const d = q.depth - o.pk.depth; o.timY = [o.timY[0] - d, o.timY[1]]; o.pk.depth = q.depth; } }));
+  // 補肉：凹槽底到鰭片側不到 T_MIN（或已經穿出基座）→ 鰭片側局部外凸，讓凹槽底留 T_MIN、四周留 BOSS_WALL；重疊的合成一塊（同 FR1 的 bossesNow）
+  const bosses = [];
+  pockets.forEach(q => { const h = q.depth - (st.tBase - T_MIN); q.deep = h > 1e-6; if (!q.deep) return;
+    bosses.push({ x0: Math.max(0, q.x0 - BOSS_WALL), x1: Math.min(L, q.x1 + BOSS_WALL), z0: Math.max(0, q.z0 - BOSS_WALL), z1: Math.min(W, q.z1 + BOSS_WALL), h, pks: [q] }); });
+  for (let again = true; again;) {
+    again = false;
+    outer: for (let i = 0; i < bosses.length; i++) for (let j = i + 1; j < bosses.length; j++) {
+      const a = bosses[i], b = bosses[j];
+      if (a.x0 < b.x1 + 0.5 && b.x0 < a.x1 + 0.5 && a.z0 < b.z1 + 0.5 && b.z0 < a.z1 + 0.5) {
+        bosses[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1), h: Math.max(a.h, b.h), pks: a.pks.concat(b.pks) };
+        bosses.splice(j, 1); again = true; break outer;
+      }
+    }
+  }
   // BF IC 分隔牆：長在 BF IC 走的那一面（後殼才有：前蓋在陣列那裡是塑膠窗）
   const bfo = inst.find(o => o.bf), wallOn = !!(pl && pl.wallRect && (!bfo || bfo.sink === 'rear'));
-  LAY = { yRF0, yCavR, yBase0, yFC, yFC1, yRim, sinkIn, boards, inst, pl, wall, b2bRect: ov, conn, pipes, clamped, overlaps, tall, cross, scan, src, pockets, pkMax, connDeep,
-    baseNeed: Math.max(0, ...inst.filter(o => o.deep).map(o => o.pkNeed - pkMax), connDeep ? connDeep - pkMax : 0),   // 不挖這麼深要把離基座高度加大多少
+  LAY = { yRF0, yCavR, yBase0, yFC, yFC1, yRim, sinkIn, boards, inst, pl, wall, b2bRect: ov, conn, pipes, clamped, overlaps, tall, cross, scan, src, pockets, bosses,
     wallRect: wallOn && pl.wallRect && yRF0 - 0.3 - yCavR > 0.5 ? pl.wallRect : null, wallOff: !!(pl && pl.wallRect && !wallOn), yTop: Math.max(yFC1 + (d.front.FH || 0), lay.win ? lay.radGap + lay.radT : -Infinity), yBot: yBase0 - (d.rear.FH || 0) };
 }
 
@@ -1542,8 +1552,12 @@ function finN(q) { return q && q.nfReal != null && q.nfReal !== q.nf ? q.nfReal 
 function baseR() { const L = P.lay.L, W = P.lay.W; return Math.max(0.5, Math.min(r3d('base'), L / 2 - 0.5, W / 2 - 0.5)); }
 /* 剖面輪廓（x、y 平面）→ Shape：外形一律整理成順時針（ExtrudeGeometry 的側面法線才朝外） */
 /* 鰭片側面輪廓（x＝長度、y＝高度，y 從 0 到 yTip）：兩端鰭尖那兩個角圓角 r（四分之一圓） */
-function finSideRound(a, b, yTip, r) {
-  const sg = yTip < 0 ? -1 : 1, pts = [[a, 0], [b, 0]], N = 8;
+/* notch＝根部的缺口 [[x0, x1, 從基板算起幾 mm]…]（凹槽伸進補肉的那一段，鰭片從凹槽底往外長） */
+function finSideRound(a, b, yTip, r, notch) {
+  const sg = yTip < 0 ? -1 : 1, pts = [], N = 8, ns = notch || [], n0 = ns[0], n1 = ns[ns.length - 1];
+  if (!(n0 && n0[0] <= a)) pts.push([a, 0]);
+  ns.forEach(([x0, x1, s]) => { if (x0 > a) pts.push([x0, 0]); pts.push([Math.max(a, x0), sg * s], [Math.min(b, x1), sg * s]); if (x1 < b) pts.push([x1, 0]); });
+  if (!(n1 && n1[1] >= b)) pts.push([b, 0]);
   for (let i = 0; i <= N; i++) { const t = (i / N) * Math.PI / 2; pts.push([b - r + r * Math.cos(t), yTip - sg * r + sg * r * Math.sin(t)]); }
   for (let i = 0; i <= N; i++) { const t = Math.PI / 2 + (i / N) * Math.PI / 2; pts.push([a + r + r * Math.cos(t), yTip - sg * r + sg * r * Math.sin(t)]); }
   return pts;
@@ -1715,28 +1729,51 @@ function pedMesh(o) {
 /* 鰭片的溫度：每個頂點照 x（基板溫度）與離基板的距離 s（1D 鰭片方程式） */
 function paintFin(geo, k, sOf) { const pos = geo.attributes.position, tv = new Float32Array(pos.count), sw = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) { const q = sOf(pos.getY(i)); tv[i] = finT(k, pos.getX(i), q); sw[i] = finDec(k, q); } geo.userData.tv = tv; geo.userData.spw = sw; geo.userData.sinkK = k; return thermAttr(geo); }
+/* 補肉（後殼鰭片側的局部外凸，同 FR1）：凹槽底以下＝實心、以上挖凹槽、比較淺的凹槽塞回一塊當底。
+   往上跟基座重疊 0.2 mm（接縫不會透出細白點）；靠近殼邊圓角（eR）時多接 eR，才不會跟圓角之間懸空 */
+function buildBosses(grp, eR) {
+  const L = P.lay.L, W = P.lay.W, { yBase0, yCavR } = LAY;
+  (LAY.bosses || []).forEach(b => {
+    const near = eR > 0.05 && Math.min(b.x0, b.z0, L - b.x1, W - b.z1) < eR, yT = yBase0 + (near ? Math.max(eR, 0.2) : 0.2), yB = yBase0 - b.h;
+    const pk = b.pks.map(q => ({ q, y: yCavR - q.depth })).filter(k => k.y < yT - 0.02), yF = Math.min(yT, ...pk.map(k => k.y)), rect = [b.x0, b.z0, b.x1, b.z1, 1], hole = q => [q.x0, q.z0, q.x1, q.z1, 0.4];
+    const outer = (x, z) => x < b.x0 + 1.05 || x > b.x1 - 1.05 || z < b.z0 + 1.05 || z > b.z1 - 1.05;
+    const add = (g, mats, cls) => { const m = mesh(paintX(regroup(g, cls), 'rear'), mats, 'shell'); m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = 'rboss'; m.userData.boss = b; grp.add(m); reg('rear', m); };
+    const M = [MAT.powder, MAT.alRaw, MAT.alMach];
+    add(slab(rect, [], yB, yF - yB, 0), M, (x, y, z, ny) => ny > 0.9 && pk.length ? 2 : 0);
+    if (yT - yF > 0.01) add(slab(rect, pk.map(k => hole(k.q)), yF, yT - yF, 0), M, (x, y, z, ny) => Math.abs(ny) > 0.1 || outer(x, z) ? 0 : 2);
+    pk.forEach(k => { if (k.y - yF > 0.01) add(slab(hole(k.q), [], yF, k.y - yF, 0), M, () => 2); });
+  });
+}
+function bossNames(b) { return [...new Set(b.pks.flatMap(q => q.insts.map(o => o.row.name).concat(q.conn ? ['板對板連接器'] : [])))]; }
+/* 補肉一句話：誰、外凸多少；免外凸要把「PCB離下蓋內壁高」加到多少（每加高 1 mm 凹槽淺 1 mm） */
+function bossTxt() { return LAY.bosses.map(b => bossNames(b).join('＋') + ' 外凸 ' + f1(b.h) + ' mm').join('；'); }
+function bossFree(h) { return '要完全不外凸：「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + h) + ' mm'; }
 /* ── 後殼：基板（鰭片側烤漆、腔體側壓鑄面）＋外框牆（到前蓋）＋鰭片＋凸台＋BF IC 分隔牆＋熱管 ── */
 function buildRear() {
   const grp = new THREE.Group(); grp.name = 'rear';
   const L = P.lay.L, W = P.lay.W, w = LAY.wall, { yBase0, yCavR, yRim } = LAY;
   const bR = baseR();
   // 基座凹槽（板子貼基座時，背面的元件／TIM／連接器讓開）：下層實心基板到「最深的凹槽底」，上層（外框牆裡面那一圈、厚＝最深的凹槽）挖穿凹槽、比較淺的凹槽塞回一塊當底
-  const PK = LAY.pockets || [], D = PK.length ? Math.max(...PK.map(q => q.depth)) : 0, yLow = yCavR - D;
-  const eR = edgeR(bR, yLow - yBase0);
-  filletSlab([0, 0, L, W, bR], [], yBase0, yLow - yBase0, eR, -1, 0.8).forEach((g, i) => {
-    const m = i === 2 ? mesh(paintX(g, 'rear'), MAT.powder, 'shell') : mesh(paintX(regroup(g, (x, y, z, ny) => ny > 0.9 ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw], 'shell');
+  // 太深的凹槽（q.deep：基座剩不到 T_MIN）：兩層都挖穿，底由鰭片側的補肉接住（buildBosses）；還沒穿出基座的，在基座裡塞回一塊當底
+  const PK = LAY.pockets || [], DP = PK.filter(q => q.deep), SH = PK.filter(q => !q.deep), D = SH.length ? Math.max(...SH.map(q => q.depth)) : 0, yLow = yCavR - D;
+  const hole = q => [q.x0, q.z0, q.x1, q.z1, 0.4], inPk = (x, z) => DP.some(q => x > q.x0 - 0.05 && x < q.x1 + 0.05 && z > q.z0 - 0.05 && z < q.z1 + 0.05);
+  const eR = Math.min(edgeR(bR, yLow - yBase0), ...DP.map(q => Math.min(q.x0, q.z0, L - q.x1, W - q.z1) - 0.3));   // 殼邊圓角不切到挖穿的凹槽
+  filletSlab([0, 0, L, W, bR], DP.map(hole), yBase0, yLow - yBase0, eR, -1, DP.length ? 0 : 0.8).forEach((g, i) => {
+    const m = i === 2 ? mesh(paintX(g, 'rear'), MAT.powder, 'shell')
+      : mesh(paintX(regroup(g, (x, y, z, ny) => ny > 0.9 ? 1 : Math.abs(ny) < 0.1 && inPk(x, z) ? 2 : 0), 'rear'), [MAT.powder, MAT.alRaw, MAT.alMach], 'shell');
     m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = i === 2 ? 'redge' : 'rbase'; grp.add(m); reg('rear', m);
   });
   // 外框牆的內外側照法線分（朝外殼中心＝內側裸鋁、朝外＝烤漆）。⚠ 原本看位置（離外緣 w 以內＝外側）：外殼四角 R 大（> 約 10）時，
   // 外側圓角的中段會落進「內側」的範圍 → 那一段塗成裸鋁，看起來一塊深灰（使用者回報 2026-12）
   if (D > 0) {
     const inner = [w, w, L - w, W - w, Math.max(0.5, bR - w)];
-    const up = mesh(paintX(regroup(slab(inner, PK.map(q => [q.x0, q.z0, q.x1, q.z1, 0.4]), yLow, D, 0), (x, y, z, ny) => ny > 0.9 ? 1 : ny < -0.9 ? 0 : 2), 'rear'), [MAT.powder, MAT.alRaw, MAT.alMach], 'shell');
+    const up = mesh(paintX(regroup(slab(inner, PK.map(hole), yLow, D, 0), (x, y, z, ny) => ny > 0.9 ? 1 : ny < -0.9 ? 0 : 2), 'rear'), [MAT.powder, MAT.alRaw, MAT.alMach], 'shell');
     up.userData.therm = 'x'; up.userData.sec = 'alR'; up.userData.what = 'rbase'; grp.add(up); reg('rear', up);
-    PK.forEach(q => { if (!(q.depth < D - 0.01)) return;
-      const m = mesh(paintX(slab([q.x0, q.z0, q.x1, q.z1, 0.4], [], yLow, D - q.depth, 0), 'rear'), MAT.alMach, 'shell');
-      m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = 'pocket'; m.userData.pocket = q; grp.add(m); reg('rear', m); });
   }
+  PK.forEach(q => { const y0 = q.deep ? yBase0 : yLow, t = yCavR - q.depth - y0; if (!(t > 0.01)) return;   // 塞回的底
+    const m = mesh(paintX(slab(hole(q), [], y0, t, 0), 'rear'), MAT.alMach, 'shell');
+    m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = 'pocket'; m.userData.pocket = q; grp.add(m); reg('rear', m); });
+  buildBosses(grp, eR);
   // 外框牆：基座 → 後殼開口（後腔深度；前蓋的裙邊從開口接到前蓋內面，在前蓋那一件）
   const fr = mesh(paintX(regroup(slab([0, 0, L, W, bR], [[w, w, L - w, W - w, Math.max(0.5, bR - w)]], yLow, yRim - yLow, 0.6),
     (x, y, z, ny, nx, nz) => Math.abs(ny) > 0.9 ? 2 : ((x - L / 2) * nx + (z - W / 2) * nz) < 0 ? 1 : 0), 'rear'), [MAT.powder, MAT.alRaw, MAT.alMach], 'shell');
@@ -1745,7 +1782,7 @@ function buildRear() {
   const dw = w + 1.5, dl = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([V(dw, 0, dw), V(L - dw, 0, dw), V(L - dw, 0, W - dw), V(dw, 0, W - dw)]),
     new THREE.LineDashedMaterial({ color: 0xd99a1e, dashSize: 6, gapSize: 4 }));
   dl.computeLineDistances(); dl.position.y = yCavR + 0.08; dl.raycast = () => {}; dl.userData.noCenter = true; dl.userData.aoSkip = true; dl.userData.datum = true; grp.add(dl); DATUM = dl;
-  const R = P.rear, tTip = R.fin_t, gap = R.gap;
+  const R = P.rear, tTip = R.fin_t, gap = R.gap, st = P.stack;
   if (R.nf > 0 && R.FH > 0) {
     const tRoot = R.isDC && R.T_root > tTip ? R.T_root : tTip;
     const zs = window.Fr2Calc.finCenters(W, R.nf, tRoot, R.isDC ? (tTip + gap - tRoot) : gap);
@@ -1753,15 +1790,23 @@ function buildRear() {
     const koR = (R.ko && R.ko.length ? window.Fr2Calc.koRects(R.ko, L, W) : []).map(q => ({ x0: q.x0, x1: q.x1, z0: W - q.z1, z1: W - q.z0 }));
     const segs = zs.map(z => koR.length ? window.Fr2Calc.koKeep(koR, 0, L, z) : [[0, L]]);
     const fR = r3d('fin');
-    const finGeo = (a, b) => {
-      const r = Math.min(fR, R.FH - 0.01, (b - a) / 2 - 0.01);
-      if (!(r > 0.05)) { const g = new THREE.ExtrudeGeometry(shapeXY([[-tRoot / 2, 0], [tRoot / 2, 0], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: b - a, bevelEnabled: false });
-        g.rotateY(Math.PI / 2); if (a) g.translate(a, 0, 0); return paintFin(g, 'rear', y => -y); }
-      const tAvg = (tRoot + tTip) / 2, g = new THREE.ExtrudeGeometry(shapeXY(finSideRound(a, b, -R.FH, r)), { depth: tAvg, bevelEnabled: false, curveSegments: 8 });
+    // 鰭片一律從基座完整長到鰭尖，補肉疊在上面（同 FR1，跟鰭片干涉就呈現干涉）；只有凹槽穿出基座、伸進補肉的那一段從凹槽底往外長（從腔體看進凹槽才不會看到鰭片）
+    const dug = (LAY.pockets || []).filter(q => q.depth > st.tBase + 0.02).map(q => ({ q, s: Math.min(q.depth - st.tBase + 0.3, R.FH - 1) })).filter(k => k.s > 0);
+    const NC = 0.3;   // 缺口比凹槽多 0.3 mm（藏在補肉的肉厚裡）：鰭片的切口不跟凹槽壁共面（會閃出白色破面）
+    const notchOf = (z, a, b) => dug.filter(({ q }) => z + tRoot / 2 > q.z0 - NC && z - tRoot / 2 < q.z1 + NC && q.x0 - NC < b && q.x1 + NC > a).map(({ q, s }) => [Math.max(a, q.x0 - NC), Math.min(b, q.x1 + NC), s]).sort((u, v) => u[0] - v[0]);
+    const finGeo = (a, b, ns = []) => {
+      const sEnd = Math.max(0, ...ns.filter(n => n[0] <= a || n[1] >= b).map(n => n[2])), r = Math.min(fR, R.FH - sEnd - 0.01, (b - a) / 2 - 0.01);
+      if (!(r > 0.05)) {
+        const cut = []; let x = a; ns.forEach(([x0, x1, s]) => { if (x0 > x) cut.push([x, x0, 0]); cut.push([x0, x1, s]); x = x1; }); if (x < b) cut.push([x, b, 0]);
+        const gs = cut.filter(([u, v]) => v - u > 0.01).map(([u, v, s]) => { const w0 = tRoot - (tRoot - tTip) * s / R.FH;
+          const g = new THREE.ExtrudeGeometry(shapeXY([[-w0 / 2, -s], [w0 / 2, -s], [tTip / 2, -R.FH], [-tTip / 2, -R.FH]]), { depth: v - u, bevelEnabled: false }); g.rotateY(Math.PI / 2); if (u) g.translate(u, 0, 0); return g; });
+        const g = gs.length > 1 ? mergeGeometries(gs) : gs[0]; if (gs.length > 1) gs.forEach(q => q.dispose());
+        return paintFin(g, 'rear', y => -y); }
+      const tAvg = (tRoot + tTip) / 2, g = new THREE.ExtrudeGeometry(shapeXY(finSideRound(a, b, -R.FH, r, ns)), { depth: tAvg, bevelEnabled: false, curveSegments: 8 });
       g.translate(0, 0, -tAvg / 2); return paintFin(g, 'rear', y => -y);
     };
     const whole = sg => sg.length === 1 && sg[0][0] <= 0 && sg[0][1] >= L;
-    const plain = zs.filter((z, i) => whole(segs[i]));
+    const asIs = (z, i) => whole(segs[i]) && !notchOf(z, 0, L).length, plain = zs.filter(asIs);
     if (plain.length) {
       const im = new THREE.InstancedMesh(finGeo(0, L), MAT.powderFin, plain.length), m4 = new THREE.Matrix4();
       plain.forEach((z, i) => { m4.makeTranslation(0, yBase0, z); im.setMatrixAt(i, m4); });
@@ -1769,7 +1814,7 @@ function buildRear() {
       grp.add(im); reg('rfin', im);
     }
     const cutG = [];
-    zs.forEach((z, i) => { if (whole(segs[i])) return; segs[i].filter(([a, b]) => b - a >= 0.5).forEach(([a, b]) => { const g = finGeo(a, b); g.translate(0, yBase0, z); cutG.push(g); }); });
+    zs.forEach((z, i) => { if (asIs(z, i)) return; segs[i].filter(([a, b]) => b - a >= 0.5).forEach(([a, b]) => { const g = finGeo(a, b, notchOf(z, a, b)); g.translate(0, yBase0, z); cutG.push(g); }); });
     if (cutG.length) {
       const g = mergeGeometries(cutG); cutG.forEach(q => q.dispose());
       const m = mesh(g, MAT.powderFin, 'fin'); m.castShadow = m.receiveShadow = true; m.userData.sec = 'alR'; m.userData.what = 'rfin'; grp.add(m); reg('rfin', m);
@@ -2677,7 +2722,7 @@ function fillStackup() {
     inner.push([it.k, it.n, it.v, '板厚 · ' + rng(it.y0, it.y1), 'param']);
     yy = it.y0;
   });
-  if (yy - LAY.yCavR > 0.01 || st.baseH >= 0) inner.push(['', 'PCB離下蓋內壁高', f1(yy - LAY.yCavR), 'fr2_base_h · 最底下那片板子 → 下蓋內壁（基準 0）' + (LAY.pockets && LAY.pockets.length ? ' · 基座凹槽 ' + LAY.pockets.length + ' 個' : ''), 'param']);
+  if (yy - LAY.yCavR > 0.01 || st.baseH >= 0) inner.push(['', 'PCB離下蓋內壁高', f1(yy - LAY.yCavR), 'fr2_base_h · 最底下那片板子 → 下蓋內壁（基準 0）' + (LAY.pockets && LAY.pockets.length ? ' · 基座凹槽 ' + LAY.pockets.length + ' 個' : '') + (LAY.bosses.length ? ' · 鰭片側補肉 ' + LAY.bosses.length + ' 處' : ''), 'param']);
   const rows = [
     ['alF', plasticFront() ? '塑膠天線罩' : '前蓋鰭片', plasticFront() ? f1(lay.radT) : f1(F.FH), plasticFront() ? '單面散熱 · 罩厚' : '計算結果 · 窗旁斜切', 'param'],
     ...(plasticFront() ? [] : [['alF', '前蓋基座', st.fcT, 'fr2_fc_t · 塑膠窗開口', 'param']]),
@@ -2847,10 +2892,11 @@ function refreshComp() {
     const row = st.closest('.cr.sub'); if (row) { row.querySelector('.c-eye1').setAttribute('aria-pressed', String(HIDEI.has('c:' + o.key))); row.querySelector('.c-rot1').setAttribute('aria-pressed', String(o.turn)); row.classList.toggle('sel', SELK === 'c:' + o.key);
       const h1 = row.querySelector('.c-h1'); if (h1 && document.activeElement !== h1) { h1.value = o.ownL ? f1(o.h3) : ''; h1.placeholder = isFinite(o.row.hgt) ? f1(o.row.hgt) : ''; h1.classList.toggle('chg', !!o.ownL); } }
   });
-  const w = [], ov = [...new Set(LAY.overlaps.map(o => o.row.name))], tl = [...new Set(LAY.tall.filter(o => !o.deep).map(o => o.row.name))], dp = [...new Set(LAY.tall.filter(o => o.deep).map(o => o.row.name))], cl = [...new Set(LAY.clamped.map(o => o.row.name))];
+  const w = [], ov = [...new Set(LAY.overlaps.map(o => o.row.name))], tl = [...new Set(LAY.tall.map(o => o.row.name))], cl = [...new Set(LAY.clamped.map(o => o.row.name))];
   if (ov.length) w.push('⚠ 跟別的元件重疊（自動排不開）：' + ov.join('、') + ' → 在 3D 上點選後拖開，或改元件相對高度');
   if (tl.length) w.push('⚠ 元件（含 TIM）頂到前蓋、凸台長不出來：' + tl.join('、') + ' → 前腔不夠深，或把「PCB離下蓋內壁高」調低');
-  if (dp.length) w.push('⚠ 要在基座挖的凹槽太深（基座剩不到 ' + T_MIN + ' mm）：' + dp.join('、') + ' →「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + LAY.baseNeed) + ' mm');
+  const bt = LAY.bosses.filter(b => b.h > P.rear.FH + 0.05);
+  if (bt.length) w.push('⚠ 後殼補肉比鰭片還高：' + bt.map(b => bossNames(b).join('＋') + ' ' + f1(b.h) + ' mm').join('、') + '（鰭片 ' + f1(P.rear.FH) + ' mm）→ 整機高沒有算進去；把「PCB離下蓋內壁高」加大');
   const cr = [...new Set(LAY.cross.map(o => o.row.name + '（穿過 ' + o.cross.map(k => LAYER_SHORT[k]).join('、') + '）'))], sc = [...new Set(LAY.scan.map(o => o.row.name))];
   if (cr.length) w.push('⚠ 凸台或本體要穿過另一片板子：' + cr.join('、') + ' → 移開重疊的位置，或在元件設定改走另一面');
   if (sc.length) w.push('⚠ 熱往前蓋的凸台落在天線掃描範圍（含塑膠窗）：' + sc.join('、') + ' → 離天線陣列遠一點，或改走後殼');
@@ -3246,13 +3292,14 @@ function refreshAsm() {
   const prov = [...new Set(L.inst.filter(o => o.body.hK === 'prov' || o.body.sizeK === 'prov').map(o => o.row.name))];
   asmSet('body', prov.length ? '⚠ 暫定（沒有 AI-Thermal 規格）：<b>' + esc(prov.join('、')) + '</b>' : '全部取自 AI-Thermal 規格或元件表',
     prov.length ? '沒有 AI-Thermal 規格：<b>' + esc(prov.join('、')) + '</b> → 暫用同類元件的規格（或 ' + GHOST_H + ' mm 薄片、BF IC 用中心距的 55%）。凸台高度跟著它。' : '全部取自 AI-Thermal 規格或元件表。', prov.length);
-  const tl = [...new Set(L.tall.map(o => o.row.name))], crs = [...new Set(L.cross.map(o => o.row.name))], scs = [...new Set(L.scan.map(o => o.row.name))], pb = tl.length || crs.length || scs.length || L.connDeep > 0;
-  const npk = (L.pockets || []).length, dpk = L.tall.some(o => o.deep) || L.connDeep > 0;
-  asmSet('ped', tl.length ? (dpk ? '⚠ 基座凹槽太深：' : '⚠ 頂到前蓋：') + '<b>' + esc(tl.join('、')) + '</b>' : L.connDeep > 0 ? '⚠ 連接器要在基座挖的凹槽太深' : crs.length ? '⚠ 凸台穿過別的板子：<b>' + esc(crs.join('、')) + '</b>' : scs.length ? '⚠ 凸台在天線掃描範圍：<b>' + esc(scs.join('、')) + '</b>'
-      : '凸台從這顆走的那一面長到元件，中間是 TIM（計算用的填縫厚度）',
+  const tl = [...new Set(L.tall.map(o => o.row.name))], crs = [...new Set(L.cross.map(o => o.row.name))], scs = [...new Set(L.scan.map(o => o.row.name))], pb = tl.length || crs.length || scs.length;
+  const npk = (L.pockets || []).length, nb = L.bosses.length;
+  asmSet('ped', tl.length ? '⚠ 頂到前蓋：<b>' + esc(tl.join('、')) + '</b>' : crs.length ? '⚠ 凸台穿過別的板子：<b>' + esc(crs.join('、')) + '</b>' : scs.length ? '⚠ 凸台在天線掃描範圍：<b>' + esc(scs.join('、')) + '</b>'
+      : nb ? '後殼鰭片側補肉 ' + nb + ' 處：' + esc(bossTxt()) : '凸台從這顆走的那一面長到元件，中間是 TIM（計算用的填縫厚度）',
     '每顆元件一個凸台：從它走的那一面（前蓋或後殼）的內面長到 TIM，TIM 厚＝計算用的填縫厚度（TIM_t；沒有型號時是參數控制台的 t_Pad／t_Putty／t_Grease）；凸台四周比接觸面大 1 mm。接觸面＝工具算 R_TIM 用的同一個面積。' +
-    '<br>板子貼基座（「PCB離下蓋內壁高」小）時，板子背面的元件／TIM／連接器低過基座內面 → 在基座挖凹槽（四周比接觸面大 ' + PK_C + ' mm；熱往後殼的 TIM 貼凹槽底）' + (npk ? '：目前 ' + npk + ' 個' : '') + '；凹槽底到鰭片側至少留 ' + T_MIN + ' mm，不夠就提醒把「PCB離下蓋內壁高」加大。' +
-    (tl.length ? '<br><b>' + (dpk ? '基座凹槽太深' : '元件（含 TIM）頂到前蓋、凸台長不出來') + '</b>：' + esc(tl.join('、')) + (dpk ? ' →「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + L.baseNeed) + ' mm。' : ' → 前腔不夠深，或把「PCB離下蓋內壁高」調低。') : '') +
+    '<br>板子貼基座（「PCB離下蓋內壁高」小）時，板子背面的元件／TIM／連接器低過基座內面 → 在基座挖凹槽（四周比接觸面大 ' + PK_C + ' mm；熱往後殼的 TIM 貼凹槽底）' + (npk ? '：目前 ' + npk + ' 個' : '') + '；凹槽底到鰭片側至少留 ' + T_MIN + ' mm，不夠就在鰭片側局部外凸（補肉，四周肉厚 ' + BOSS_WALL + ' mm）。補肉只改 3D：重量、鰭片面積與溫度照沒有補肉的後殼算。' +
+    (nb ? '<br>補肉：<b>' + esc(bossTxt()) + '</b>。' + bossFree(Math.max(...L.bosses.map(b => b.h))) + '。' : '') +
+    (tl.length ? '<br><b>元件（含 TIM）頂到前蓋、凸台長不出來</b>：' + esc(tl.join('、')) + ' → 前腔不夠深，或把「PCB離下蓋內壁高」調低。' : '') +
     (crs.length ? '<br><b>凸台或本體要穿過另一片板子</b>：' + esc(crs.join('、')) + '（例：RF 板背面的元件落在跟 Digital 重疊的那一段、Digital 的元件往前蓋走卻在 RF 板底下）→ 移開，或在元件設定改走另一面。' : '') +
     (scs.length ? '<br><b>熱往前蓋的凸台落在天線掃描範圍</b>（前腔裡離天線陣列太近；塑膠窗範圍內前蓋根本沒有金屬）：' + esc(scs.join('、')) + '。' : ''), pb);
   asmSet('bf', (L.pl ? 'BF IC ' + L.pl.r + ' × ' + L.pl.c + (L.pl.split ? ' · ' + (L.pl.axis === 'tb' ? '上下' : '左右') + '各半（H／V）＋分隔牆' : '') : '沒有 BF IC 排法'),
@@ -3285,7 +3332,7 @@ function treeItems() {
     { key: 'comp', tag: 'data', name: '元件 × ' + nc + hidTxt('c'), short: 'AI-Thermal ' + (L.src.ait || 0) + ' · 元件表 ' + (L.src.data || 0) + ' · 暫定 ' + (L.src.prov || 0), spec: '本體大小／高度：AI-Thermal 規格 ' + (L.src.ait || 0) + ' · 元件表 ' + (L.src.data || 0) + ' · 暫定 ' + (L.src.prov || 0) },
     { key: 'ped', tag: 'data', name: '凸台＋TIM × ' + ped, short: '殼體 → TIM → 元件', spec: '每顆元件一個凸台（它走的那一面的內面 → TIM）；TIM 厚＝計算用的填縫厚度' },
     { key: 'wallbf', tag: 'data', name: 'BF IC 分隔牆', short: L.wallRect ? '厚 ' + f1(bfWallTh(L.wallRect)) : '不分組', spec: L.wallRect ? bfWallWhere() + '，厚 ' + f1(bfWallTh(L.wallRect)) + ' mm' : '不分組（沒有分隔牆）' },
-    { key: 'rear', tag: 'param', name: '後殼（基板＋外框牆）', short: '基板 ' + st.tBase + ' · 牆 ' + f1(L.wall), spec: '基板 ' + st.tBase + ' · 後腔 ' + f1(st.cavR) + '（基座 → 後殼開口）· 外框牆 ' + f1(L.wall) + (L.pockets && L.pockets.length ? ' · 基座凹槽 ' + L.pockets.length + ' 個' : '') },
+    { key: 'rear', tag: 'param', name: '後殼（基板＋外框牆）', short: '基板 ' + st.tBase + ' · 牆 ' + f1(L.wall), spec: '基板 ' + st.tBase + ' · 後腔 ' + f1(st.cavR) + '（基座 → 後殼開口）· 外框牆 ' + f1(L.wall) + (L.pockets && L.pockets.length ? ' · 基座凹槽 ' + L.pockets.length + ' 個' : '') + (L.bosses.length ? ' · 鰭片側補肉：' + bossTxt() : '') },
     { key: 'rfin', tag: 'param', name: '後殼鰭片 × ' + (R.FH > 0 ? R.nf : 0), short: f1(R.FH) + ' 高', spec: f1(R.FH) + ' 高 · ' + finSpecTxt('rear') },
   ];
 }
@@ -3529,6 +3576,8 @@ function hoverUpdate() {
       editable = g && g !== rru && !x.userData.inst.bf ? g.userData.selKey : false; break; }
     const u = h.object.userData;
     if (u.ped) { html = pedTipHtml(u.ped); break; }
+    if (u.what === 'rboss') { const b = u.boss; html = '<b>補肉</b> <span style="color:var(--ink3)">後殼鰭片側局部外凸</span>' + trow('範圍', f1(b.x1 - b.x0) + ' × ' + f1(b.z1 - b.z0) + ' mm') + trow('外凸', f1(b.h) + ' mm') +
+          '<div style="color:var(--ink3);font-size:0.7rem">' + esc(bossNames(b).join('、')) + '：基座凹槽底剩不到 ' + T_MIN + ' mm → 四周留 ' + BOSS_WALL + ' mm、頂部留 ' + T_MIN + ' mm 肉厚。' + bossFree(b.h) + '</div>'; break; }
     if (u.what === 'wallbf') { html = '<b>HSK 分隔牆</b> <span style="color:var(--ink3)">BF IC ' + bfWallWhere() + '（H／V 極化）</span>' + trow('厚', f1(bfWallTh(LAY.wallRect)) + ' mm') + trow('高', '後殼內面 → RF 板背面前 0.3 mm'); break; }
     if (u.what === 'ant') { const pl = LAY.pl; html = '<b>天線單元</b>' + (pl ? trow('陣列', pl.elemRows + ' × ' + pl.elemCols) + trow('間距（長 × 寬）', f2(pl.px) + ' × ' + f2(pl.pz) + ' mm') : '') + (tfTip(h) ? '<hr>' + tfTip(h) : ''); break; }
     if (u.what === 'b2b') { const q = LAY.conn; html = '<b>板對板連接器</b> <span style="color:var(--ink3)">RF 背面 ↔ Digital 正面</span>' + trow('高', f1(P.lay.b2b) + ' mm（連接器高度）') +
@@ -3575,9 +3624,9 @@ function tipHtml(o, what, hit) {
     if (state.mode === 'therm' && hit) { const part = partOf(hit.object), lp = part.worldToLocal(hit.point.clone()), T = compTempAt(o, lp.y); if (isFinite(T)) h += trow('游標處 ≈', f1(T) + ' °C（散熱面 Tc → 另一面 ≈Tj 內插）'); }
   } else h += trow('功耗', '不發熱');
   h += trow('本體', f1(o.body.L) + ' × ' + f1(o.body.W) + ' × ' + (o.body.h == null ? '?' : f1(o.body.h)) + ' mm') + '<div style="color:var(--ink3);font-size:0.7rem">' + esc(o.body.sizeSrc + ' · 高：' + o.body.hSrc) + '</div>';
-  if (o.deep) h += '<div class="warn">要在基座挖 ' + f1(o.pkNeed) + ' mm 的凹槽，基座剩不到 ' + T_MIN + ' mm →「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + o.pkNeed - LAY.pkMax) + ' mm</div>';
-  else if (o.tall) h += '<div class="warn">元件（含 TIM）頂到前蓋：凸台長不出來</div>';
+  if (o.tall) h += '<div class="warn">元件（含 TIM）頂到前蓋：凸台長不出來</div>';
   if (o.pk) h += '<div style="color:var(--ink3);font-size:0.7rem">基座凹槽 ' + f1(o.pk.depth) + ' mm（板子貼近基座' + (o.pk.tim ? '，TIM 貼凹槽底' : '，讓開本體') + '）</div>';
+  const bo = LAY.bosses.find(b => b.pks.some(q => q.insts.includes(o))); if (bo) h += '<div class="warn">後殼鰭片側補肉（局部外凸）' + f1(bo.h) + ' mm</div>';
   if (o.cross.length) h += '<div class="warn">' + '凸台或本體要穿過 ' + o.cross.map(k => PART_NAME[k]).join('、') + '（往' + SINK_NAME[o.sink] + '的路上有別的板子）</div>';
   if (o.scan) h += '<div class="warn">凸台落在天線掃描範圍（前腔裡、含塑膠窗）：會擋到天線</div>';
   if (o.overlap) h += '<div class="warn">跟別的元件重疊（點選後在 3D 上拖開）</div>';
@@ -4009,7 +4058,7 @@ const PDF_LAYERS = () => {
   const st = P.stack, th = P.th;
   return [
     { n: '後殼鰭片', t: P.rear.FH, col: '#e2e7ec', txt: PC.ink, note: P.rear.FH > 0 ? finN(P.rear) + ' · ' + finSpecTxt('rear') : '不需要' },
-    { n: '後殼基座', t: st.tBase, col: '#9aa8b5', txt: PC.ink, note: 't_base' },
+    { n: '後殼基座', t: st.tBase, col: '#9aa8b5', txt: PC.ink, note: 't_base' + (LAY.bosses.length ? ' · 鰭片側補肉 ' + LAY.bosses.length + ' 處（最高 +' + f1(Math.max(...LAY.bosses.map(b => b.h))) + '）' : '') },
     { n: '後腔', t: st.cavR, col: '#f3f5f7', txt: PC.ink2, note: '基座 → 後殼開口 · 板子在裡面（最底下離基座 ' + f1(st.baseH) + '）' },
     { n: plasticFront() ? '罩的腔' : '前腔', t: st.cavFin, col: '#f3f5f7', txt: PC.ink2, note: plasticFront() ? '開口 → 罩內面' : '開口 → 前蓋內面' },
     { n: plasticFront() ? '塑膠天線罩' : '前蓋基座', t: plasticFront() ? P.lay.radT : st.fcT, col: '#9aa8b5', txt: PC.ink, note: plasticFront() ? '整片塑膠罩' : '塑膠窗' },
