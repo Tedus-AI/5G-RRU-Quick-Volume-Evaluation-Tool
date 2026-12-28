@@ -51,7 +51,7 @@ async function open(browser, url) {
     const B = await open(browser, OLD);
     const rnd = () => { let s = 20261223; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, pick = a => a[Math.floor(r() * a.length)], out = [];
       for (let i = 0; i < 200; i++) {
-        const g = { ...G, h_model: 'emp', T_amb: 35 + r() * 20, Margin: 1 + r() * .4, L_pcb: 250 + r() * 300, W_pcb: 180 + r() * 250, t_base: 4 + r() * 8, Gap: 5 + r() * 12, Fin_t: .8 + r() * 1.5, fin_tech_selector_v2: pick(['Embedded Fin (0.95)', 'Die-casting Fin (0.90)']),
+        const g = { ...G, T_amb: 35 + r() * 20, Margin: 1 + r() * .4, L_pcb: 250 + r() * 300, W_pcb: 180 + r() * 250, t_base: 4 + r() * 8, Gap: 5 + r() * 12, Fin_t: .8 + r() * 1.5, fin_tech_selector_v2: pick(['Embedded Fin (0.95)', 'Die-casting Fin (0.90)']),
           fin_ko: r() < .4 ? [{ at: pick(['bottom', 'left', 'corners']), d: 20 + r() * 40, s: 30 + r() * 60 }] : [], fin_ko_pct: r() < .3 ? r() * 15 : 0 };
         const c = withC((c, q) => { ['Final PA', 'CPU (FPGA)', 'Power Mod'].forEach(n => { q(n)['Power(W)'] *= .5 + r(); q(n)['Limit(C)'] += (r() - .5) * 30; }); });
         const R = computeAll(g, c); out.push(JSON.stringify([R.Volume_L, R.total_weight_kg, R.Fin_Height, R.Fin_Count, R.h_value, R.eff, R.drc_msg, R.rows.map(x => [x.Tj, x.Tc, x.Allowed_dT, x.Tj_Margin])]));
@@ -71,13 +71,13 @@ async function open(browser, url) {
   ok('比平均冷的元件當平均算（≥ 0）：任何選項都不會比「不計」矮', ['dc', 'al', 'hp'].every(k => Object.values(B[k].sp).every(v => v == null || v >= 0) && B[k].FH >= B.off.FH - 1e-9 && B['pa_' + k].FH >= B.pa_off.FH));
   ok('自訂 K 200＝鋁板那一項；基座變厚 → 擴散變小', near(B.cu.FH, B.pa_al.FH, 1e-9) && B.thick.sp['Final PA'] < B.pa_al.sp['Final PA'] * 0.8, [B.cu.FH, B.pa_al.FH, B.thick.sp['Final PA']]);
   const K = await ev(() => { const out = [];
-    for (const [n, g, c] of [['Embedded', {}, PA(185)], ['Die-casting', { fin_tech_selector_v2: 'Die-casting Fin (0.90)', Fin_t: 1.5, Gap: 13 }, PA(200)], ['平行板', { h_model: 'plate' }, PA(185)], ['安全係數 1.2', { Margin: 1.2 }, PA(200)], ['禁長區域', { fin_ko: [{ at: 'bottom', d: 40 }], fin_ko_pct: 5 }, PA(190)]]) {
-      const p = { ...G, base_spread: 'al', ...g }, R = computeAll(p, c), H = fr1HeatSrc(R.rows, p), TW = R.rows.reduce((s, r) => s + (r.Total_W > 0 ? r.Total_W : 0), 0), k = fr1SinkAt(p, R.Fin_Height, TW), f = fr1SpreadAt(p, 200, R.Fin_Height, TW, H.src);
+    for (const [n, g, c] of [['Embedded', {}, PA(185)], ['Die-casting', { fin_tech_selector_v2: 'Die-casting Fin (0.90)', Fin_t: 1.5, Gap: 13 }, PA(200)], ['安全係數 1.2', { Margin: 1.2 }, PA(200)], ['禁長區域', { fin_ko: [{ at: 'bottom', d: 40 }], fin_ko_pct: 5 }, PA(190)]]) {
+      const p = { ...G, base_spread: 'al', ...g }, R = computeAll(p, c), H = fr1HeatSrc(R.rows, p), TW = R.rows.reduce((s, r) => s + (r.Total_W > 0 ? r.Total_W : 0), 0), k = fr1SinkAt(p, R.Fin_Height), f = fr1SpreadAt(p, 200, R.Fin_Height, TW, H.src);
       const i = R.rows.findIndex(r => r.Component === 'Final PA'), s = Math.max(...H.src.map((q, j) => q.i === i ? f.s[j] : -99)), heat = H.src.reduce((a, q) => a + q.q, 0);
       out.push({ n, st: vrState(R), why: R.drc_msg, bal: k.G * R.Min_dT_Allowed / R.Total_Power, s, S: R.rows[i].Spread, heat, TW,
         chain: Math.max(...R.rows.map(r => Math.abs(r.Tj_Margin - (r.Allowed_dT - (R.T_hsk_base - p.T_amb))))), sum: Math.max(...R.rows.map(r => { const b = tempBudget(r, R, p); return Math.abs(b.segs.reduce((a, q) => a + q.v, 0) - (r.T_ref - p.T_amb)); })), ch: R.rows[i].SpreadCh });
     } return out; });
-  ok('熱平衡：h·η·A × 允許溫升 ＝ 熱負載 × 安全係數（五種設定誤差 < 0.3%）', K.every(q => q.st === 'ok' && Math.abs(q.bal - 1) < 3e-3), K.map(q => [q.n, q.st, q.why, q.bal]));
+  ok('熱平衡：h·η·A × 允許溫升 ＝ 熱負載 × 安全係數（四種設定誤差 < 0.3%）', K.every(q => q.st === 'ok' && Math.abs(q.bal - 1) < 3e-3), K.map(q => [q.n, q.st, q.why, q.bal]));
   ok('擴散溫差＝這顆散熱器的基座解出來的那一個（誤差 < 0.1 °C）；熱源加總＝總熱耗', K.every(q => Math.abs(q.s - q.S) < 0.1 && near(q.heat, q.TW, 1e-9)), K.map(q => [q.n, q.s, q.S, q.heat, q.TW]));
   ok('裕度＝允許溫升 − 散熱器溫升；溫升組成加總＝判定溫度 − 環溫；一列取最熱的那一顆', K.every(q => q.chain < 1e-9 && q.sum < 1e-9 && q.ch.length === 4 && near(Math.max(...q.ch), q.S, 1e-12)), K.map(q => [q.n, q.chain, q.sum]));
   const N = await ev(() => { const a = computeAll({ ...G, base_spread: 'dc' }, PA(150)), b = computeAll({ ...G, base_spread: 'dc' }, PA(120)); return { a: [vrState(a), a.drc_msg], b: [vrState(b), vrStateNote ? (vrStateNote(b, G) || {}).text : ''] }; });
@@ -124,7 +124,7 @@ async function open(browser, url) {
     const s = 1.2, e = saFixedEval(g, saScale(c, s), d.fx), H = fr1HeatSrc(computeAllFr1(g, saScale(c, s), null).rows, g), f = fr1SpreadAt(g, 200, R.Fin_Height, TW * s, H.src), sp = Math.max(...H.src.map((q, j) => q.i === i ? f.s[j] : -99));
     const pa = hot.findIndex(r => r.Component === 'Final PA'), r = R.rows[i], want = 185 - (g.T_amb + (R.T_hsk_base - g.T_amb) * s + r['Height(mm)'] * g.Slope + sp + r['Power(W)'] * s * (r.R_int + r.R_TIM + r.R_jc));
     const z = saFixedEval(g, saScale(c, d.hr.sMax), d.fx).min.margin;
-    return { ms, same: Math.max(...b.list.map((q, k) => Math.abs(q.margin - hot[k].Tj_Margin))), got: e.list[pa].margin, want, z, dT: d.hr.dT, min: b.min.margin, alt: d.alt.step, n: d.gap.pts.length, st: d.st }; });
+    return { ms, same: Math.max(...b.list.map((q, k) => Math.abs(q.margin - hot[k].Tj_Margin))), got: e.list[pa].margin, want, z, dT: d.hr.dT, min: b.min.margin, n: d.gap.pts.length, st: d.st }; });
   console.log('     整頁計算 ' + E.ms.toFixed(0) + ' ms');
   ok('固定這顆散熱器：目前工況＝元件表的裕度；熱耗 ×1.2 ＝ 直接解同一片基座（誤差 < 0.05 °C）', E.same < 1e-9 && Math.abs(E.got - E.want) < 0.05, E);
   ok('整頁（含機殼加寬試算）3 秒內算完', E.ms < 3000, E.ms);
