@@ -1195,11 +1195,11 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
                 <li>參數控制台填<strong>根部</strong>厚度 T_root 與根部間隙 G_root；fin pitch = T_root + G_root（根部到鰭尖都一樣），片數由外殼寬與 pitch 決定</li>
                 <li>T_tip（鰭尖厚度）= T_root − 2 × FH × tan(α) ≥ 1.0mm</li>
                 <li>拔模角 α ≥ 0.5°</li>
-                <li>G_root ≥ G_min = max(C1, C2, C3)
+                <li>G_root ≥ G_min = max(C1, C2)
                   <ul>
                     <li>C1 = max(3.0, 0.08 × FH)　模具鋼強度</li>
                     <li>C2 = 4.0mm　自然對流邊界層</li>
-                    <li>C3 = 2 × T_tip　模具充填</li>
+                    <li>C3 = 2 × T_tip　模具充填（只提醒，不擋計算）</li>
                   </ul>
                 </li>
                 <li>AR 高寬比 = FH / T_tip ≤ 45（SSM 極限），> 25 需 Cross Rib + 真空 SSM</li>
@@ -3627,9 +3627,11 @@ function drcDieCasting(FH,T_tip,alpha_deg,Gap,rt){   // rt＝根部輸入（finR
   let G_root=Pitch-T_root;
   if(G_root<=0)errors.push('⛔ Die-casting: G_root='+G_root.toFixed(2)+'mm ≤ 0，鰭片根部重疊！請增大 Gap 或減小拔模角');
   let C1=Math.max(3.0,0.08*FH),C2=4.0,C3=2.0*T_tip;
-  let G_min=Math.max(C1,C2,C3);
-  let binding=C1>=C2&&C1>=C3?'C1 模具鋼強度':(C2>=C3?'C2 自然對流邊界層':'C3 模具充填');
+  // C3（根部間隙 ≥ 2 × 鰭尖厚）只提醒、不擋計算（使用者決定 2026-12）：厚鰭片會誤擋做得出來的設計
+  let G_min=Math.max(C1,C2);
+  let binding=C1>=C2?'C1 模具鋼強度':'C2 自然對流邊界層';
   if(G_root>0&&G_root<G_min)errors.push('⛔ Die-casting: G_root='+G_root.toFixed(2)+'mm < G_min='+G_min.toFixed(1)+'mm（'+binding+'）');
+  else if(G_root>0&&G_root<C3-1e-9)warnings.push('⚠️ Die-casting: 根部間隙 '+G_root.toFixed(1)+' mm < 2 × 鰭尖厚 '+T_tip.toFixed(2)+' ＝ '+C3.toFixed(1)+' mm（C3 模具充填），請跟壓鑄廠確認');
   let AR_dc=FH/T_tip;
   if(AR_dc>45)errors.push('⛔ Die-casting: AR='+AR_dc.toFixed(1)+' > 45，超出 SSM 製程極限');
   else if(AR_dc>25)warnings.push('⚠️ Die-casting: AR='+AR_dc.toFixed(1)+' > 25，需 Cross Rib + 真空 SSM');
