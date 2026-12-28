@@ -1152,7 +1152,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
           <div class="info-card" style="background:#e9f7ef;border:1px solid #b7dfc7;">
             <h3 style="color:#27ae60;">🛠️ 主要功能一覽</h3>
             <ul style="color:#34495e;">
-              <li><strong>元件熱源管理</strong>：讀取 AI-Thermal 的元件清單（這裡只需填「元件相對高度」，其他欄位回 AI-Thermal 修改），支援 Copper Coin、Thermal Via、IC top、Metal Face 與多種 TIM（Grease / Pad / Putty；k 值與填縫厚度可由共用 TIM 型號庫依型號帶入）</li>
+              <li><strong>元件熱源管理</strong>：讀取 AI-Thermal 的元件清單（這裡只需填「元件相對高度」，其他欄位回 AI-Thermal 修改），支援 Copper Coin、Thermal Via、IC top、Metal Face 與多種 TIM（Grease / Pad / Putty；k 值由共用 TIM 型號庫依型號帶入，厚度取 AI-Thermal 的「IC 距離 HSK」）</li>
               <li><strong>元件資料庫</strong>：RF / Digital / PWR 三類元件庫，支援本機 JSON 檔案儲存</li>
               <li><strong>精準熱阻計算</strong>：自動計算 Rjc + Rint + Rtim，考慮局部環溫與高度效應</li>
               <li><strong>Tj_Margin 裕度分析</strong>：全元件 Tj / Tc 裕量色階顯示，超溫自動觸發紅色警告</li>
@@ -1437,7 +1437,7 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
     <label class="r2-only" title="h_PCB：2R（另一面經 via 到 PCB）元件用。機殼裡 PCB 表面對空氣的 h，對流＋輻射、每一面；密閉機殼多半 5～12。PCB 等效 K 與板厚在 AI-Thermal 的 EE/RF/PWR 頁設定">PCB 表面 h (W/m²K)</label><input class="r2-only" type="number" id="h_PCB" step="0.5" min="0" onchange="recalc()">
     <label class="sb-sub">熱介面材料 TIM</label>
     <button class="tim-lib-btn" onclick="timLibViewOpen()" title="檢視全工具共用的 TIM 型號庫（k 值與填縫厚度）。本工具唯讀，新增／修改請到 AI-Thermal">TIM 型號庫</button>
-    <div class="tim-lib-hint" title="每顆元件的 k 與填縫厚度由它選用的型號決定（型號在 AI-Thermal 的元件清單選；型號、k、廠商可參照 TIM 管理工具）。本工具只能檢視，新增／修改型號請到 AI-Thermal。">唯讀檢視；修改請到 AI-Thermal</div>
+    <div class="tim-lib-hint" title="每顆元件的 k 由它選用的型號決定（型號在 AI-Thermal 的元件清單選；型號、k、廠商可參照 TIM 管理工具）；厚度用 AI-Thermal TH/ME 頁的「IC 距離 HSK」，沒填數字才用型號的填縫厚度。本工具只能檢視，新增／修改型號請到 AI-Thermal。">唯讀檢視；修改請到 AI-Thermal</div>
     <label class="sb-sub fr2-coin">錫片 Solder</label>
     <div class="row2 fr2-coin"><div><label title="K_Solder：錫片導熱係數">錫片 K (W/m·K)</label><input type="number" id="K_Solder" step="1" onchange="recalc()"></div><div><label title="t_Solder：錫片厚度">錫片厚度 (mm)</label><input type="number" id="t_Solder" step="0.05" onchange="recalc()"></div></div>
     <label class="fr2-coin" title="Voiding：錫片有效面積率，0.5 ~ 1.0（建議 0.75）">有效面積率 Voiding</label><input class="fr2-coin" type="number" id="Voiding" step="0.05" min="0.1" max="1" placeholder="0.75" title="0.5 ~ 1.0（建議 0.75）" onchange="recalc()">
@@ -1509,8 +1509,8 @@ body:not(.r2-on) .sidebar .r2-only{display:none!important;}   /* PCB 表面 h：
           本工具只讀不寫 —— 要新增或修改型號，請到 AI-Thermal 的 Tab2「🧪 TIM 型號庫」。<br>
           標「TIM 管理工具」的型號：<b>型號、k、廠商參照 TIM 管理工具</b>（TIM 材料在那裡建立），填縫厚度在 AI-Thermal 填；
           TIM 管理工具改了 k，要等 AI-Thermal 開型號庫並儲存後，這裡才會用新值。<br>
-          算 <code>R_TIM</code> 用的是 <b>k</b> 與 <b>填縫厚度</b>（壓縮後實際填在縫隙裡的厚度）；
-          「預設厚度」是材料原始片厚，僅供規格書參考。</p>
+          算 <code>R_TIM</code> 用這裡的 <b>k</b>；厚度優先用每顆元件的<b>「IC 距離 HSK」</b>（AI-Thermal 的 TH/ME 頁），
+          沒填數字才用這裡的<b>填縫厚度</b>（壓縮後實際填在縫隙裡的厚度）。「預設厚度」是材料原始片厚，僅供規格書參考。</p>
         <div id="timLibViewBody"></div>
         <div class="tlv-actions">
           <a class="cloud-close tim-lib-go" href="https://tedus-ai.github.io/AI-Thermal-pad-and-stud-size-Evaluation-Tool/" target="_blank" rel="noopener">↗ 前往 AI-Thermal 維護型號庫</a>
@@ -2483,7 +2483,7 @@ const COL_TIPS = {
   'Pad_L':'IC E-PAD 長度或 PA 封裝底部長度或元件散熱端的長度 (mm)','Pad_W':'IC E-PAD 寬度或 PA 封裝底部寬度或元件散熱端的寬度 (mm)',
   'Thick(mm)':'熱需傳導穿過的厚度。自動帶入：導熱方式 = Thermal Via 取 AI-Thermal 該分類的 PCB 板厚（沒設定就擋計算）、Copper Coin 取參數控制台的「銅塊厚度」；IC top／Metal Face／None 不穿板故不適用（顯示 —）',
   'Board_Type':'元件導熱到 HSK 表面的方式。Copper Coin＝銅塊穿板；Thermal Via＝導熱孔穿板；IC top＝從封裝上表面散熱（不穿板，R_int=0、接觸面積取 Pad_L×Pad_W）；Metal Face＝金屬散熱面：腔體濾波器本體、模組底板、法蘭直接貼散熱器（不穿板，算法同 IC top）；None＝不計基板路徑。此欄由 AI-Thermal Tab2 的「主散熱路徑」推導',
-  'TIM_Type':'元件底部與散熱器之間的 TIM。下方可再選「型號」：選了型號就改用 TIM 型號庫登錄的 k 與填縫厚度（型號庫在 AI-Thermal 工具維護），沒選型號則沿用參數控制台的 K/t。Board_Type = Copper Coin 的元件其 die-attach Solder 已內建於 R_int，此欄填 Grease 或 None 即可',
+  'TIM_Type':'元件底部與散熱器之間的 TIM。下方可再選「型號」：選了型號就用 TIM 型號庫登錄的 k（型號庫在 AI-Thermal 工具維護），沒選型號則用專案預設的 K。厚度用 AI-Thermal TH/ME 頁的「IC 距離 HSK」，沒填數字才用型號庫的填縫厚度或專案預設。Board_Type = Copper Coin 的元件其 die-attach Solder 已內建於 R_int，此欄填 Grease 或 None 即可',
   'R_jc':'結點到殼的內部熱阻 (°C/W)',
   'Limit(C)':'元件允許最高運作溫度。下方小下拉是「限溫對象」：這個溫度指的是 Tj（晶片接面）還是 Tc（外殼）；選「自動」時依 AI-Thermal 的元件類型判定，沒有類型才看 PWR 類／名稱含 DDR、SFP → Tc，其餘 Tj'
 };
@@ -2498,7 +2498,7 @@ const TAB2_TIPS = {
   'Drop':'從判定溫度的位置傳到散熱器表面的溫差。以 Tj 判定：單顆功耗 × (Rjc + R_int + R_TIM)；以 Tc 判定：單顆功耗 × (R_int + R_TIM)（限溫管的是外殼，不含 Rjc）',
   'R_jc':'結點到殼的內部熱阻 (°C/W)，取自規格書',
   'R_int':'元件穿過 PCB (Via) 或銅塊 (Coin) 傳導至底部的熱阻值。導熱方式 IC top／Metal Face／None 不穿板 → 顯示「—」。Thermal Via：◆ = 逐顆 K_eff（AI-Thermal「Thermal Via 計算」，R_int ＝ 板厚 ÷ (K_eff × 焊盤面積)）；⚠ = via 配置有問題（照用）；沒有記號 = 通用值 K_Via（滑鼠移到數字上看原因）',
-  'R_TIM':'元件或銅塊底部與散熱器之間的接觸熱阻 (由 TIM 材料與面積決定)。介面材料 None → 顯示「—」。◆ = k/t 取自 TIM 型號庫的型號；⚠ = 來源有問題（滑鼠移到數字上看說明）',
+  'R_TIM':'元件或銅塊底部與散熱器之間的接觸熱阻 (由 TIM 材料與面積決定)。介面材料 None → 顯示「—」。厚度用 AI-Thermal TH/ME 頁的「IC 距離 HSK」，沒填數字才用型號庫的填縫厚度。◆ = k 取自 TIM 型號庫的型號；⚠ = 來源有問題（滑鼠移到數字上看說明）',
   'Limit(C)':'元件允許最高運作溫度'
 };
 const TAB2_LABELS = {'Allowed_dT':'允許溫升','Tj_Margin':'Tj／Tc 裕度','Tj':'Tj','Tc':'Tc','Total_W':'總功耗','Loc_Amb':'局部環溫','Drop':'內部溫降','R_jc':'Rjc','R_int':'基板熱阻','R_TIM':'介面熱阻','Limit(C)':'限溫'};
@@ -2639,7 +2639,7 @@ const PWR_DEFAULT = {Component:"New_PWR",Qty:1,"Power(W)":0,"Height(mm)":30,Pad_
 //
 // 每筆：{ model, timType:'Grease'|'Pad'|'Putty', k, thickness, gapThickness, gapUnlock, vendor, note, ... }
 //   k            → 導熱係數 (W/m·K)，對應參數控制台的 K_<Type>
-//   gapThickness → 壓縮後「實際填在縫隙裡」的厚度 (mm)，對應 t_<Type>，是 R_TIM 的分子
+//   gapThickness → 壓縮後「實際填在縫隙裡」的厚度 (mm)，對應 t_<Type>；元件的「IC 距離 HSK」沒填數字時才用它（timGapOf）
 //   thickness    → 材料原始片厚（Pad 買來 2.5mm），只供規格書參考，計算不可用
 //     佐證：本工具預設 t_Pad=1.7 等於 AI-Thermal Tab2 的「IC 距離 HSK」，不是 TIM 片厚 2.5。
 // =====================================================
@@ -2738,46 +2738,76 @@ const TIM_LEGACY_PARAM = {
 
 function _timNum(v){ const n = parseFloat(v); return isFinite(n) ? String(+n.toFixed(4)) : '-'; }
 
+/* 這顆的 TIM 厚度（mm）＝AI-Thermal TH/ME 頁的「IC 距離 HSK」（thermal_specs[元件].icToHSK，唯讀）：TIM 壓縮後就是把這段間隙填滿，
+   同一款 Pad 用在不同元件間隙常常不一樣（使用者決定 2026-12；原本一律用型號庫的填縫厚度）。
+   回傳 { t, raw, why }：t > 0 → 用它；沒填、「直觸」→ t = null（退回型號庫的填縫厚度／專案預設 t_<Type>）；
+   看不懂的字（「0.5~1」、0、負值）→ t = null 且 bad = true（退回＋琥珀色提醒，不猜）。
+   row 沒有元件名稱（2R 另一面的 TIM）→ 不查：那一面沒有這個欄位。 */
+function timGapOf(row){
+  if(!row || !row.Component) return {t:null, raw:'', why:'', bad:false};
+  const sp = ViaCalc.specFor(row, projThermalSpecs).spec;
+  const raw = String((sp && sp.icToHSK) == null ? '' : (sp && sp.icToHSK)).trim();
+  if(!raw || raw === '-' || raw === '—') return {t:null, raw:'', why:'「IC 距離 HSK」沒填', bad:false};
+  if(raw === '直觸') return {t:null, raw, why:'「IC 距離 HSK」是直觸', bad:false};
+  const m = raw.match(/^(\d+(?:\.\d+)?|\.\d+)\s*(?:mm)?$/i), v = m ? parseFloat(m[1]) : NaN;
+  if(v > 0) return {t:v, raw, why:'', bad:false};
+  return {t:null, raw, why:'「IC 距離 HSK」填的是「' + raw + '」，不是大於 0 的數字', bad:true};
+}
+
 /* 一列元件的 TIM k / t 到底取自哪裡 —— 單一事實來源，計算與畫面都走這支。
-   優先序：① 型號（tim_library 的 k + gapThickness）
-          ② 參數控制台 K_<Type> / t_<Type>（fallback 不可省：型號庫還沒建完的專案要照舊算得出來）
-          ③ 舊類型（Pad2／Solder）殘留的 global_params
-   回傳 { k, t, src, label, detail, warn }
-     src: 'model' 型號 | 'global' 參數控制台 | 'legacy' 舊類型 | 'none' 無 TIM | 'missing' 查不到來源
+   t：① AI-Thermal TH/ME 頁的「IC 距離 HSK」（timGapOf）② 跟 k 同一個來源的厚度
+   k：① 型號（tim_library 的 k）② 專案預設 K_<Type>（fallback 不可省：型號庫還沒建完的專案要照舊算得出來）
+   舊類型（Pad2／Solder）：k、t 都用殘留的 global_params，不看 IC 距離 HSK（維持既有計算值）
+   回傳 { k, t, src, tSrc, label, detail, warn }
+     src: 'model' 型號 | 'global' 專案預設 | 'legacy' 舊類型 | 'none' 無 TIM | 'missing' 查不到來源（k 的來源）
+     tSrc: 'ic' IC 距離 HSK；其他＝跟 src 同一個來源
      warn 有值 → 畫面用琥珀色提醒（紅色留給 Fail／超溫，見 UX 慣例：紅色保留給 Fail/錯誤） */
+const TIM_IC_LABEL = '（t＝IC 距離 HSK）';
 function resolveTim(row, g){
   const type  = String((row && row.TIM_Type)  || '').trim();
   const model = String((row && row.TIM_Model) || '').trim();
   g = g || {};
   if(type === 'None') return {k:1, t:0, src:'none', label:'無 TIM', detail:'TIM_Type = None → R_TIM 不計入'};
 
-  let warn = '';
+  const std = TIM_PARAM_TYPES.includes(type);
+  const gp = std ? timGapOf(row) : {t:null, raw:'', why:'', bad:false};
+  // k 有了 → 決定 t：lt＝同來源的厚度（型號庫的填縫厚度／t_<Type>）、ltName＝它的名稱。兩個都沒有 → null
+  const pick = (k, lt, ltName) => {
+    if(!(k > 0)) return null;
+    if(gp.t > 0) return {k, t:gp.t, tSrc:'ic', tl:TIM_IC_LABEL,
+      txt:'厚度 t=' + _timNum(gp.t) + ' mm＝AI-Thermal TH/ME 頁的「IC 距離 HSK」'
+        + (lt > 0 && Math.abs(lt - gp.t) > 1e-9 ? '（' + ltName + ' ' + _timNum(lt) + ' mm 沒有採用）' : '')};
+    if(!(lt > 0)) return null;
+    return {k, t:lt, tSrc:'', tl:'', txt:'厚度 t=' + _timNum(lt) + ' mm＝' + ltName + (gp.why ? '（' + gp.why + '）' : '')};
+  };
+  let warn = gp.bad ? gp.why + ' → 暫時改用' + (model ? '型號庫的填縫厚度' : '專案預設厚度') + '，請到 AI-Thermal 改成數字' : '';
+  const addWarn = w => { warn = warn ? w + '；' + warn : w; };
   if(model){
-    if(TIM_PARAM_TYPES.includes(type)){
+    if(std){
       const rec = timLibFindByModel(type, model);
       if(rec){
-        const k = parseFloat(rec.k), t = parseFloat(rec.gapThickness);
-        if(k > 0 && t > 0){
-          return {k, t, src:'model', model, label:'型號 ' + model,
-            detail:'k=' + _timNum(k) + ' W/m·K、填縫厚度 t=' + _timNum(t) + ' mm'
-                   + '（TIM 型號庫' + (rec.vendor ? '｜' + rec.vendor : '') + '）'};
+        const r = pick(parseFloat(rec.k), parseFloat(rec.gapThickness), '型號庫的填縫厚度');
+        if(r){
+          return {k:r.k, t:r.t, src:'model', tSrc:r.tSrc || 'model', model, label:'型號 ' + model + r.tl,
+            detail:'k=' + _timNum(r.k) + ' W/m·K＝型號 ' + model + '（TIM 型號庫' + (rec.vendor ? '｜' + rec.vendor : '') + '）\n' + r.txt, warn};
         }
-        warn = '型號「' + model + '」在型號庫裡缺 k 或填縫厚度 → 暫時改用專案預設值';
+        addWarn('型號「' + model + '」在型號庫裡缺 ' + (parseFloat(rec.k) > 0 ? '填縫厚度，「IC 距離 HSK」也沒有數字' : 'k') + ' → 暫時改用專案預設值');
       }else{
-        warn = timLibLoaded ? '型號「' + model + '」已不在型號庫 → 暫時改用專案預設值'
-                            : '型號庫尚未載入（資料庫未連線）→ 暫時改用專案預設值';
+        addWarn(timLibLoaded ? '型號「' + model + '」已不在型號庫 → 暫時改用專案預設值'
+                             : '型號庫尚未載入（資料庫未連線）→ 暫時改用專案預設值');
       }
     }else{
-      warn = '型號「' + model + '」與 TIM 類型「' + (type || '未選') + '」不相符 → 忽略型號';
+      addWarn('型號「' + model + '」與 TIM 類型「' + (type || '未選') + '」不相符 → 忽略型號');
     }
   }
 
-  if(TIM_PARAM_TYPES.includes(type)){
-    const k = parseFloat(g['K_' + type]), t = parseFloat(g['t_' + type]);
-    if(k > 0 && t > 0){
-      return {k, t, src:'global', label:'專案預設值 K_' + type + '／t_' + type,
-        detail:'k=' + _timNum(k) + ' W/m·K、t=' + _timNum(t) + ' mm（此專案 global_params 的預設值，未選型號）'+
-               '。要用真實型號的值，請到 AI-Thermal 為這顆元件選一個 TIM 型號', warn};
+  if(std){
+    const r = pick(parseFloat(g['K_' + type]), parseFloat(g['t_' + type]), '專案預設值 t_' + type);
+    if(r){
+      return {k:r.k, t:r.t, src:'global', tSrc:r.tSrc || 'global',
+        label:'專案預設值 K_' + type + (r.tl || '／t_' + type),
+        detail:'k=' + _timNum(r.k) + ' W/m·K＝專案預設值 K_' + type + '（未採用型號）\n' + r.txt +
+               '\n要用真實型號的 k，請到 AI-Thermal 為這顆元件選一個 TIM 型號', warn};
     }
     return {k:1, t:0, src:'missing', label:'查不到 K_' + type + '／t_' + type,
       detail:'R_TIM 以 0 計入', warn:'此專案沒有 K_' + type + '／t_' + type + ' 可用 → R_TIM 以 0 計入（低估熱阻）。請到 AI-Thermal 為這顆元件選一個 TIM 型號'};
@@ -3629,7 +3659,7 @@ function calcThermalResistance(row0,g){
   let tw=row.Qty*row['Power(W)'];let dr=row['Power(W)']*((lr.ref==='Tc'?0:row.R_jc)+ri+rt);let adt=row['Limit(C)']-dr-la;
   return{Base_L:bl,Base_W:bw,Loc_Amb:la,R_int:ri,R_TIM:rt,Total_W:tw,Drop:dr,Allowed_dT:adt,
     Temp_Label:lr.ref,Limit_Ref_Auto:lr.auto,Limit_Ref_Why:lr.why,
-    TIM_k:ti.k,TIM_t:ti.t,TIM_Src:ti.src,TIM_SrcLabel:ti.label,TIM_SrcDetail:ti.detail||'',TIM_Warn:ti.warn||'',
+    TIM_k:ti.k,TIM_t:ti.t,TIM_Src:ti.src,TIM_tSrc:ti.tSrc||'',TIM_SrcLabel:ti.label,TIM_SrcDetail:ti.detail||'',TIM_Warn:ti.warn||'',
     Via_Src:vi?vi.src:'',Via_K:vi?vi.k:NaN,Via_APad:vi&&vi.src==='keff'?vi.r.aPad:NaN,Via_Label:vi?vi.label:'',Via_Detail:vi?vi.detail:'',Via_Warn:vi?vi.warn:'',Via_Why:vi?vi.why:''};
 }
 
@@ -5496,9 +5526,11 @@ function timSourceNoteHtml(row){
    欄位夠寬就一行，不夠就整段換到第二行（不會變成「Tgrease」／「2500」）。 */
 function timSrcSegHtml(t){
   t=String(t||'');
-  const m=t.match(/^(←\s*\S+)\s+(.+)$/);
   const seg=x=>'<span class="tim-note-seg">'+_vEsc(x)+'</span>';
-  return m?seg(m[1])+' '+seg(m[2]):seg(t);
+  let tail='';
+  if(t.endsWith(TIM_IC_LABEL)){t=t.slice(0,-TIM_IC_LABEL.length);tail=seg(TIM_IC_LABEL);}
+  const m=t.match(/^(←\s*\S+)\s+(.+)$/);
+  return (m?seg(m[1])+' '+seg(m[2]):seg(t))+tail;
 }
 
 /* 選型號。空值一律「不寫 key」而不是寫 ''：共用 DB 規則——寫 '' 會覆蓋掉對方工具的預設值，
@@ -5733,17 +5765,18 @@ function exportCompExcel(mode){
   var wb=XLSX.utils.book_new();
   var cats=mode==='all'?['rf','digital','pwr']:[mode];
   var catLabels={rf:'RF Component',digital:'Digital Component',pwr:'PWR Component'};
-  // 匯出多一欄「TIM 型號」：k/t 可能取自型號庫，少了它匯出的表看不出熱阻怎麼來的
+  // 匯出多兩欄「TIM 型號」「TIM 厚度」：k 取自型號庫、厚度取自 IC 距離 HSK（或型號庫），少了它們匯出的表看不出熱阻怎麼來的
   // 限溫後面多一欄「限溫對象」：同一個限溫數字，Tj 與 Tc 的意思差很多
   // 導熱方式後面多一欄「Via K」：Thermal Via 的基板熱阻用逐顆 K_eff（AI-Thermal）還是通用值 K_Via、為什麼
-  var xCols=COLS.concat(['TIM_Model']);xCols.splice(xCols.indexOf('Limit(C)')+1,0,'Limit_Ref');xCols.splice(xCols.indexOf('Board_Type')+1,0,'_via_k');
-  var xLabels=Object.assign({},COL_LABELS,{'TIM_Model':'TIM 型號','Limit_Ref':'限溫對象','_via_k':'Via K（Thermal Via）'});
+  var xCols=COLS.concat(['TIM_Model','_tim_t']);xCols.splice(xCols.indexOf('Limit(C)')+1,0,'Limit_Ref');xCols.splice(xCols.indexOf('Board_Type')+1,0,'_via_k');
+  var xLabels=Object.assign({},COL_LABELS,{'TIM_Model':'TIM 型號','_tim_t':'TIM 厚度(mm)／來源','Limit_Ref':'限溫對象','_via_k':'Via K（Thermal Via）'});
   if(isFr2()&&!fr2Single()){xCols.splice(xCols.indexOf('Board_Type')+1,0,'_fr2_sink');xLabels._fr2_sink='走哪一面散熱器（FR2）';}
   var header=xCols.map(c=>xLabels[c]);
   cats.forEach(function(cat){
     var rows=components[cat];
     var data=[header];
     rows.forEach(function(r){data.push(xCols.map(function(c){
+      if(c==='_tim_t'){var ti=resolveTim(r,G);return ti.t>0?_timNum(ti.t)+'（'+(ti.tSrc==='ic'?'IC 距離 HSK':ti.tSrc==='model'?'型號庫填縫厚度':'專案預設')+'）':'';}
       if(c==='Limit_Ref'){var lr=CompMerge.limitRef(r,cat);return lr.auto?'自動 '+lr.ref+'（'+lr.why+'）':lr.ref;}
       if(c==='_via_k'){var vi=viaKInfo(r,G);if(!vi)return '';
         return vi.src==='keff'?'逐顆 K_eff '+_vf(vi.k,3)+' W/m·K（AI-Thermal）'+(vi.warn?'；⚠ '+vi.warn:''):'通用值 K_Via '+_vf(vi.k,2)+'：'+vi.why;}
@@ -5756,7 +5789,7 @@ function exportCompExcel(mode){
     data.push(sumRow);
     var ws=XLSX.utils.aoa_to_sheet(data);
     // Column widths
-    ws['!cols']=xCols.map(function(c){return{wch:c==='Component'?18:c==='_via_k'?30:c==='_fr2_sink'?24:c==='Board_Type'||c==='TIM_Type'||c==='TIM_Model'?14:12};});
+    ws['!cols']=xCols.map(function(c){return{wch:c==='Component'?18:c==='_via_k'?30:c==='_fr2_sink'||c==='_tim_t'?24:c==='Board_Type'||c==='TIM_Type'||c==='TIM_Model'?14:12};});
     XLSX.utils.book_append_sheet(wb,ws,catLabels[cat]);
   });
   var fname=mode==='all'?'Components_All.xlsx':catLabels[mode].replace(/\s/g,'_')+'.xlsx';
@@ -5838,7 +5871,7 @@ function renderTab1(){
       if(c==='R_TIM'&&!f.na){
         tip=(r.TIM_SrcDetail||'')+(r.TIM_Warn?'\n⚠ '+r.TIM_Warn:'');
         if(r.TIM_Warn)inner='<span class="tim-mark tim-mark-warn" title="'+_vEsc(r.TIM_Warn)+'">⚠</span>'+inner;
-        else if(r.TIM_Src==='model')inner='<span class="tim-mark" title="'+_vEsc('k/t 來自 TIM 型號庫：'+(r.TIM_SrcLabel||''))+'">◆</span>'+inner;
+        else if(r.TIM_Src==='model')inner='<span class="tim-mark" title="'+_vEsc('k 來自 TIM 型號庫：'+(r.TIM_SrcLabel||''))+'">◆</span>'+inner;
       }
       // R_int（Thermal Via）同理：◆＝逐顆 K_eff（AI-Thermal Thermal Via 計算）、⚠＝via 配置有問題（照用）；通用值只在 tooltip 說明原因
       if(c==='R_int'&&!f.na&&r.Via_Src){
@@ -7415,7 +7448,7 @@ function handleFileLoad(e){let f=e.target.files[0];if(!f)return;let r=new FileRe
   layout3d=d.layout3d&&typeof d.layout3d==='object'?CompMerge.clone(d.layout3d):null;   // 3D 頁的調整跟著檔案走
   layout3dFr2=d.layout3d_fr2&&typeof d.layout3d_fr2==='object'?CompMerge.clone(d.layout3d_fr2):null;   // FR2 3D 頁的調整（BF IC 排法、高度改成自己填）
   kcpReset();   // 匯出檔不含機構圖定位的紀錄
-  setProjThermalSpecs(d.thermal_specs);   // 檔案裡有 AI-Thermal 的規格（完整專案 document）才有；本工具匯出的專案檔沒有 → Thermal Via 用通用值
+  setProjThermalSpecs(d.thermal_specs);   // 檔案裡有 AI-Thermal 的規格（完整專案 document）才有；本工具匯出的專案檔沒有 → Thermal Via 用通用值、TIM 厚度用型號庫的填縫厚度
   setProjPcbThickness(d.pcb_thickness,d.pcb_k);   // 同上：完整專案 document／本工具匯出的 JSON 才有 → 沒有就擋計算（板厚一律用 AI-Thermal 的）
   setProjAitTamb(d);
   setProjBand(d.band);   // 頻段：本工具匯出的檔案有帶（FR2 專案）；沒有＝FR1。要在 loadGlobalsForProject 之前（預設值提示依頻段）
@@ -7429,7 +7462,7 @@ function handleFileLoad(e){let f=e.target.files[0];if(!f)return;let r=new FileRe
   normalizeComps();
   migrateThickGlobals(d.global_params);recalc();
   projBase=null;markProjectClean();_staleNotice=null;renderStaleBanner();   // 新專案：沒有「載入時」可以合併
-  alert('✅ 已匯入為「未儲存的新專案」'+(nm?'「'+nm+'」':'')+'。\n按「💾 儲存專案」會建立新專案，不會覆蓋資料庫裡現有的專案。'+missingSummaryText());}catch(err){alert('Error: '+err.message);}};r.readAsText(f);e.target.value='';}
+  alert('✅ 已匯入為「未儲存的新專案」'+(nm?'「'+nm+'」':'')+'。\n按「💾 儲存專案」會建立新專案，不會覆蓋資料庫裡現有的專案。'+(d.thermal_specs?'':'\n檔案裡沒有 AI-Thermal 的「IC 距離 HSK」→ TIM 厚度用型號庫的填縫厚度（或專案預設），結果可能跟原專案不同。')+missingSummaryText());}catch(err){alert('Error: '+err.message);}};r.readAsText(f);e.target.value='';}
 
 // =====================================================
 // 專案名稱：單一事實來源
@@ -7661,11 +7694,14 @@ async function checkProjectFreshness(force){
 }
 // 換成資料庫最新的 thermal_specs 並重算；Thermal Via 用的 K 有變才提示（quiet：外面另有提示時不重複跳）
 function refreshThermalSpecs(ts,quiet){
-  const before=viaKSig();
+  const before=viaKSig(),tBefore=timGapSig();
   setProjThermalSpecs(CompMerge.clone(ts));
   dbSpecs3dCache=null;
   recalc();
-  if(!quiet&&viaKSig()!==before)CompMerge.toast('🔄 AI-Thermal 的 Thermal Via 設計有更新 → 已重算基板熱阻。'+viaKChangeText(),6000);
+  if(quiet)return;
+  const msg=[viaKSig()!==before?'Thermal Via 設計有更新 → 已重算基板熱阻。'+viaKChangeText():'',
+    timGapSig()!==tBefore?'「IC 距離 HSK」有更新 → 已重算 TIM 熱阻。':''].filter(Boolean);
+  if(msg.length)CompMerge.toast('🔄 AI-Thermal 的 '+msg.join(''),6000);
 }
 // AI-Thermal 改了分類 PCB 板厚 → 換成最新的並重算。板厚是推導值（不是使用者的修改）：原本沒有未存修改就維持「沒有未存修改」
 function refreshPcbThickness(d,quiet){   // d＝資料庫最新的專案（pcb_thickness、pcb_k）
@@ -7683,6 +7719,10 @@ function viaKSig(){
     if(vi)out.push((c._cid||c.Component)+':'+vi.src+':'+(vi.src==='keff'?(+vi.k).toFixed(6):vi.why)+':'+vi.warn);
   }));
   return out.join('|');
+}
+// 每顆元件算 R_TIM 用的厚度的指紋（IC 距離 HSK／型號庫／專案預設）：同樣在存檔、複製、切回分頁時比對前後
+function timGapSig(){
+  return ['rf','digital','pwr'].map(cat=>(components[cat]||[]).map(c=>{const ti=c&&resolveTim(c,G);return ti?(c._cid||c.Component)+':'+ti.t:'';}).join('|')).join('|');
 }
 function viaKChangeText(){
   let k=0,n=0;
@@ -7906,8 +7946,9 @@ async function cloudSaveProject(opts){
   const kp=await kcpPersist(docId);   // 📐 機構圖定位：新開的圖面壓縮上傳＋工作紀錄（kcp_layouts）
   // Thermal Via 的逐顆 K_eff 讀 thermal_specs：換成「這個 document 現在在資料庫裡的」那一份
   // （AI-Thermal 可能剛改過 via 設計；匯入的檔案另存成新專案時，新文件沒有 AI-Thermal 的資料）
-  const viaBefore=viaKSig();
+  const viaBefore=viaKSig(),timBefore=timGapSig();
   setProjThermalSpecs(CompMerge.clone(curSpecs));
+  const timChanged=timGapSig()!==timBefore;   // 只比規格換掉前後（之後合併進來的 TIM 類型／型號另有合併摘要）
   setProjPcbThickness(curPcb[0],curPcb[1]);
   setProjAitTamb(curDoc);
   adoptWrittenProject(docId,written,reParams);
@@ -7921,7 +7962,7 @@ async function cloudSaveProject(opts){
   variantsCache=null; renderTab0();   // 專案集合改變 → 失效快選快取，下次重繪重新聚合
   const note=[merged?CompMerge.summaryText(merged):'',kp.note||'',
     refDropped?'清掉 '+refDropped+' 顆元件的失效參照（來源專案已刪除或已找不到同名元件）':''].filter(Boolean).join('\n');
-  const viaNote=viaKSig()!==viaBefore?viaKChangeText():'';
+  const viaNote=[viaKSig()!==viaBefore?viaKChangeText():'',timChanged?'AI-Thermal 的「IC 距離 HSK」跟載入時不同 → TIM 厚度已換成資料庫最新的並重算。':''].filter(Boolean).join('\n');
   // 成功而且沒有要讀的事 → 下方提示幾秒就好，不必每存一次就按一次「確定」（有合併、衝突之類要看的才跳對話框）
   const done='✅ 專案「'+written.project_name+'」已儲存！'+(note?'\n'+note:'')+(viaNote?'\n'+viaNote:'');
   if(note||viaNote||r3dSaving)say(done);else if(!auto)CompMerge.toast(done);
@@ -7972,13 +8013,15 @@ async function confirmCopyProject(){
     variantsCache=null; renderTab0();
     projectIdentitySet(docId,name);   // 複製後切換到新專案（之後存檔寫到新 id）
     // AI-Thermal 的資料（thermal_specs，含 Thermal Via 設計）不跟著複製 → 畫面改用複本在資料庫裡實際有的那一份
-    const viaBefore=viaKSig(),pcbBefore=pcbThickSig();
+    const viaBefore=viaKSig(),pcbBefore=pcbThickSig(),timBefore=timGapSig();
     setProjThermalSpecs(CompMerge.clone(existing&&existing.thermal_specs));
     setProjPcbThickness(existing&&existing.pcb_thickness,existing&&existing.pcb_k);
     setProjAitTamb(existing);
     recalc();
+    const timLost=timGapSig()!==timBefore;
     const aiLost=viaKSig()!==viaBefore||pcbThickSig()!==pcbBefore;
-    const viaNote=aiLost?'\n\n注意：AI-Thermal 的資料（含 Thermal Via 設計與分類 PCB 板厚）不會跟著複製；PCB 板厚一律用 AI-Thermal 的 → 請先到 AI-Thermal 的 EE/RF/PWR 頁替這個複本設定板厚，才算得出來。'+viaKChangeText():'';
+    const viaNote=(aiLost?'\n\n注意：AI-Thermal 的資料（含 Thermal Via 設計與分類 PCB 板厚）不會跟著複製；PCB 板厚一律用 AI-Thermal 的 → 請先到 AI-Thermal 的 EE/RF/PWR 頁替這個複本設定板厚，才算得出來。'+viaKChangeText():'')
+      +(timLost?'\n\n注意：AI-Thermal 的「IC 距離 HSK」不會跟著複製 → 複本的 TIM 厚度改用型號庫的填縫厚度（或專案預設），溫度與體積會跟原專案不同。要一樣，請到 AI-Thermal 的 TH/ME 頁替複本填「IC 距離 HSK」。':'');
     kcpReset();   // 複本沒有機構圖定位的紀錄（圖面屬於原專案；位置已經在元件與 3D 調整裡）
     projBase=projBaseFrom(fields);fr2AntGp=projBase&&projBase.global_params;markProjectClean();_staleNotice=null;renderStaleBanner();
     closeCopyModal();
@@ -8549,9 +8592,11 @@ async function generatePDFReport() {
                     alignment:'center', fillColor: sus ? '#fffbeb' : fill};
           }
           // TIM 類型底下附型號：螢幕看得到型號，PDF 也要看得到（三方同步）
-          if (h === 'TIM_Type' && row.TIM_Model) {
+          // 再附實際採用的厚度（IC ＝ AI-Thermal 的「IC 距離 HSK」）
+          if (h === 'TIM_Type' && (row.TIM_Model || TIM_PARAM_TYPES.includes(row.TIM_Type))) {
+            const ti = resolveTim(row, G);
             return {text:[{text:String(row[h] != null ? row[h] : '') + '\n', fontSize:7},
-                          {text:String(row.TIM_Model), fontSize:5.5, color:'#64748b'}],
+                          {text:[row.TIM_Model ? String(row.TIM_Model) : '', ti.t > 0 ? 't ' + _timNum(ti.t) + (ti.tSrc === 'ic' ? ' IC' : '') : ''].filter(Boolean).join('  '), fontSize:5.5, color:'#64748b'}],
                     alignment:'left', fillColor: fill};
           }
           // Thermal Via 底下附這顆用的 K（逐顆 K_eff／通用值 K_Via）：螢幕元件表看得到，PDF 也要看得到
@@ -8571,7 +8616,8 @@ async function generatePDFReport() {
       });
       const totalP = active.reduce((s,r) => s + (r['Power(W)']||0) * (r.Qty||0), 0);
       const sus = active.map(r => ({r, s: CompMerge.limitSuspect(r)})).filter(x => x.s);
-      const notes = [{text: '限溫後的 Tj／Tc ＝ 限溫對象（* ＝ 未指定、自動判定）。', fontSize:6, color:'#64748b', margin:[0,3,0,0]}];
+      const notes = [{text: '限溫後的 Tj／Tc ＝ 限溫對象（* ＝ 未指定、自動判定）。' +
+        (active.some(r => TIM_PARAM_TYPES.includes(r.TIM_Type)) ? '介面材料的 t ＝ 計算用的 TIM 厚度 mm（IC ＝ AI-Thermal 的「IC 距離 HSK」；沒標 ＝ 型號庫的填縫厚度或專案預設）。' : ''), fontSize:6, color:'#64748b', margin:[0,3,0,0]}];
       const vis = active.map(r => ({r, vi: viaKInfo(r, G)})).filter(x => x.vi);
       if (vis.length) notes.push({text: 'Thermal Via 底下的 K：K_eff ＝ AI-Thermal「Thermal Via 計算」的逐顆等效 K（基板熱阻 R_int ＝ 板厚 ÷ (K_eff × 焊盤面積)）；' +
         'K_Via 通用 ＝ 參數控制台的通用值（沒有完整的 via 設計時使用：擴散面積、÷ Via 製程係數）；(!) ＝ via 配置有問題（K_eff 照用）。' +

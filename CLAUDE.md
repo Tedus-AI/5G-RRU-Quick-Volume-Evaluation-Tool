@@ -42,7 +42,7 @@
       //            rru_result（存檔時的設計結果：鰭片高、片數、外型、h、η、K_FIN、有效鰭片長涵蓋率 fin_cover；熱網路工具 06 唯讀，見「鰭片係數與設計結果」；
       //                        FR2 專案是兩顆散熱器的形狀 { band:'FR2', ok:false, …, rear, front, radome_mm, stack_top, base_h_mm, rear_cav_mm, front_cav_mm, ant_front_mm }；fin_count＝全寬排得下的片數、fin_count_real＝實際長得出來的，見「FR1／FR2 分路」）
       // AI-Thermal Tab2 寫: thermal_specs（含 Thermal Via 計算頁的 thermal_specs[元件].via）, hidden_components,
-      //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize），永遠不寫
+      //                     ⚠ 本工具**唯讀** thermal_specs（3D 元件大小、Thermal Via 逐顆 K_eff：via、epadSize、TIM 厚度：icToHSK），永遠不寫
       //                     param_temp, param_temp_custom,
       //                     param_backoff, param_backoff_rt,
       //                     param_duplex, param_duplex_rt,
@@ -91,14 +91,30 @@
 | 欄位 | AI-Thermal UI 標題 | 意義 | 對應本工具 |
 |---|---|---|---|
 | `k` | k (W/m·K) | 導熱係數 | `K_Pad` / `K_Putty` / `K_Grease` |
-| `gapThickness` | 填縫厚度(mm) | **壓縮後實際填在縫隙裡**的厚度 | `t_Pad` / `t_Putty` / `t_Grease` |
+| `gapThickness` | 填縫厚度(mm) | **壓縮後實際填在縫隙裡**的厚度 | `t_Pad` / `t_Putty` / `t_Grease`（元件的「IC 距離 HSK」沒填數字時才用） |
 | `thickness` | 預設厚度(mm) | 材料**原始片厚**（Pad 買來 2.5mm） | 無（僅供規格書參考，計算不可用）|
 
 佐證：本工具預設 `t_Pad = 1.7` 等於 AI-Thermal Tab2 的「IC 距離 HSK = 1.7」，而不是
-「TIM 厚度 2.5」→ `calcRow` 要的就是壓縮後的縫隙厚度。**餵給 `R_TIM` 的是 `gapThickness`。**
+「TIM 厚度 2.5」→ `calcRow` 要的就是壓縮後的縫隙厚度。
+
+#### TIM 厚度＝每顆元件的「IC 距離 HSK」（使用者決定，2026-12）⚠️ 改 `resolveTim` 前先看這裡
+
+同一款 Pad 用在不同元件，間隙常常不一樣（使用者的例子：ADMV48281 的 IC 距離 HSK 是 1 mm，原本用型號庫的 1.5 mm 算）→
+**k 屬於材料（型號庫），厚度屬於元件**：`timGapOf(row)` 讀 `thermal_specs[元件].icToHSK`（AI-Thermal TH/ME 頁，**唯讀**；`ViaCalc.specFor`，認得 `_renamed_from`）。
+
+- 大於 0 的數字（`1`、`1.2 mm`）→ 用它；沒填、`直觸` → 退回型號的 `gapThickness`／`t_<Type>`（不提醒，tooltip 寫原因）；
+  看不懂的（`0.5~1`、`0`、`abc`）→ 同樣退回＋琥珀色 ⚠（不猜、不當 0）。TH/ME 頁的「TIM 厚度」（原始片厚）仍然不用。
+- 每一種導熱方式都用它（穿板的元件＝PCB／銅塊底面到散熱器的間隙）。舊類型 Pad2／Solder 照舊用殘留的 `t_*`；
+  2R 另一面的 TIM 沒有這個欄位 → 型號庫的填縫厚度。
+- 結果多一個 `tSrc`／列上的 `TIM_tSrc`（`'ic'`＝IC 距離 HSK；`src`／`TIM_Src` 仍是 k 的來源）。畫面：元件表「← 型號 X（t＝IC 距離 HSK）」、
+  tooltip 寫出沒有採用的填縫厚度；Excel「TIM 厚度(mm)／來源」；PDF 介面材料底下 `t 1 IC`；3D 的 TIM 厚、基板凹槽深（`timT`）跟著它。
+- ⚠ AI-Thermal 選 TIM 類型時會自動帶入預設（Pad 1.7、Putty 0.5、Grease 直觸）→ 沒有改過的元件就是用預設值算。
+- 切回分頁、存檔後 `thermal_specs` 變了 → 重算並提示（`timGapSig`）；複製專案、本工具匯出的 JSON 不含 `thermal_specs` → 退回型號庫的填縫厚度，提示寫出來。
+- 契約測試：`tests/tim-gap.test.js`。
 
 `calcThermalResistance` 取 TIM 的 k / t 一律走 `resolveTim(row, g)`（單一事實來源，計算與畫面共用）：
 
+0. 厚度：元件的「IC 距離 HSK」有數字 → 一律用它（上一節）；以下各項的厚度只在它沒有數字時才用。
 1. `row.TIM_Model` 有值且在 `tim_library` 查得到（比對 `timType` ＋型號名，不分大小寫）
    → 用該型號的 `k` 與 `gapThickness`；
 2. 否則沿用 `global_params` 的 `K_<Type>` / `t_<Type>`（**fallback 不可省**，否則型號庫還沒
