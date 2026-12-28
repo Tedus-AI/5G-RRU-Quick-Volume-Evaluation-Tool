@@ -53,8 +53,16 @@ const near = (a, b, t = 0.01) => Math.abs(a - b) <= t, DC = 'Die-casting Fin (0.
   await set({ fin_root_t: 2.5, Draft_Angle: 1.25 }); d = await st();
   ok('根部 2.5、拔模 1.25 → 鰭尖不到 1 mm：DRC 寫出根部、拔模角、鰭片高與怎麼改', /鰭尖太薄：根部 2\.5 mm、拔模角 1\.25°/.test(d.drc) && /加大根部厚度或減小拔模角/.test(d.drc), d);
 
+  const c3 = await page.evaluate(() => { const f = (H, t, a, g) => { const r = drcDieCasting(H, t, a, g); return { e: r.errors.join(), w: r.warnings.join() }; };
+    return { thick: f(60, 5, 1, 11), ok: f(60, 2.5, 1, 11.1), eq: f(20, 3, 1, 6 + 40 * Math.tan(Math.PI / 180)), c1: f(75, 2, 1, 7.9), c2: f(30, 1.5, 1, 4.8) }; });
+  ok('C3（根部間隙 < 2 × 鰭尖厚）只提醒、不擋計算，寫出兩個數字', !c3.thick.e && /根部間隙 8\.9 mm < 2 × 鰭尖厚 5\.00 ＝ 10\.0 mm（C3 模具充填）/.test(c3.thick.w), c3.thick);
+  ok('符合 C3（含剛好 2 倍）→ 不提醒；C1、C2 照樣擋計算、不重複提醒 C3', !/C3/.test(c3.ok.w + c3.eq.w) && /C1 模具鋼強度/.test(c3.c1.e) && /C2 自然對流/.test(c3.c2.e) && !/C3/.test(c3.c1.w + c3.c2.w), c3);
+  await set({ fin_root_t: 7, fin_root_gap: 7, Draft_Angle: 1 }); d = await st();
+  const c3u = await page.evaluate(() => { switchTab(2); const t = document.getElementById('tab2').textContent; switchTab(0); return { w: calcResults.drc_warn, V: calcResults.Volume_L, t: /DRC 提醒/.test(t) && /C3 模具充填/.test(t), rr: rruDesignResult(G, components).ok }; });
+  ok('實際設計（根部 7／7）：體積算得出來、報告寫「DRC 提醒」與 C3', !d.drc && c3u.V > 0 && /C3/.test(c3u.w) && c3u.t && c3u.rr === true, [d, c3u]);
+
   console.log('\n[C] 切換製程');
-  await set({ fin_root_t: 5.6, fin_tech_selector_v2: EMB }); let c = await st();
+  await set({ fin_root_t: 5.6, fin_root_gap: 8, fin_tech_selector_v2: EMB }); let c = await st();
   ok('切回 Embedded：厚度、air gap 還是 1.2／11.6，結果跟原本一樣', c.t === 1.2 && c.g === 11.6 && c.V === e0.V && c.FH === e0.FH, c);
   await set({ fin_tech_selector_v2: DC }); c = await st();
   ok('再切到壓鑄：根部值還在', c.rt === 5.6 && c.rg === 8, c);
