@@ -4,8 +4,8 @@
    - 引擎與介面照 FR1 的 viewer3d.js（使用者要求 2026-12：「把整個 FR1 有的功能都搬過來」）：寫實材質＋GTAO＋陰影、
      組裝／爆炸／拆機攤開、部件複選＋翻轉、視角方塊（正交、左旋右旋、平移）、尺寸標註、標籤、剖面（依溫度上色）、
      透視、熱分佈（色階、色帶、等溫線、固定範圍、最高溫標記、探針）、直立安裝、全螢幕、儲存、📷、兩頁 PDF、模型樹、
-     個別隱藏、游標提示、移動（拖曳元件）。FR1 的 viewer3d.js 一行都不動；兩支各自獨立（FR1 專用的濾波器、屏蔽罩、
-     天線座、I/O 這裡沒有）。
+     個別隱藏、游標提示、移動（拖曳元件）、數位 I/O（接頭清單、位置）。FR1 的 viewer3d.js 一行都不動；兩支各自獨立（FR1 專用的濾波器、屏蔽罩、
+     天線座這裡沒有）。
    - FR2 的結構（使用者的實際疊構，2026-12；由下往上）：後殼＝下方 heatsink（基板＋外框牆＋凸台＋BF IC 分隔牆＋鰭片）＋熱管（埋在後殼基板）
        → Digital 板＋PWR 板（同一水平，在 RF 板背面往下「連接器高度」處）→ RF 板（正面＝天線單元；跟 Digital 重疊的那一條邊、RF 中線上有板對板連接器）
        → 前蓋＝上蓋（塑膠窗開口＋凸台＋鰭片：窗旁照掃描角斜切）＋塑膠天線罩。
@@ -14,7 +14,7 @@
        熱往前蓋的凸台落在天線掃描範圍裡 → 提醒（元件分頁、游標提示、假設 ④）。
    - 資料只由工具餵（RRU3DFR2.update(data, hooks)，見檔尾）：參數控制台＋computeAllFr2 的結果（lay、兩面散熱器、熱管）
      ＋元件（每列的溫度、熱阻）＋BF IC 的排法（工具算好的 fr2BfPlan），3D 不自己排 BF IC、不自己算熱。
-   - 使用者在這一頁的調整交給工具（hooks.onEdit）：BF IC 排法 → layout3d_fr2.bf；元件橫向位置／轉向 → layout3d_fr2.posW／turn；
+   - 使用者在這一頁的調整交給工具（hooks.onEdit）：BF IC 排法 → layout3d_fr2.bf；元件橫向位置／轉向 → layout3d_fr2.posW／turn；數位 I/O 清單 → layout3d_fr2.io；
      元件相對高度 → 寫回元件設定的 Height(mm) 並重算。按「💾 儲存專案」才寫進資料庫。
    - 樣式全部限定在 .f3d、id 一律 f3d- 前綴；查 DOM 用 $()（f3d- 前綴）或 ROOT.querySelector。
    - 看 CLAUDE.md「FR2 3D 模擬視圖」一節再改。
@@ -427,7 +427,8 @@ const F3D_CSS = `
 .f3d .lg-bar i.iso{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,0.75);}
 
 /* ── FR2 專用（viewer3dFr2.js）── */
-.f3d .stabs{grid-template-columns:repeat(7,auto);}
+.f3d .stabs{grid-template-columns:repeat(8,auto);gap:0;}
+.f3d .stabs button{font-size:0.72rem;padding:6px 2px;}
 .f3d .stag{font:600 11px var(--ui);color:#0b4f8a;background:rgba(255,255,255,0.88);border:1px solid #6fb6f0;border-radius:5px;padding:2px 7px;white-space:nowrap;pointer-events:none;line-height:1.35;}
 .f3d .stag small{display:block;font-weight:500;font-size:10px;color:#36597a;}
 .f3d .btag{font:600 11px var(--ui);color:#fff;background:rgba(15,20,26,0.86);border:1px solid var(--bc,#5fd4dc);border-radius:5px;padding:2px 7px;white-space:nowrap;pointer-events:none;line-height:1.35;}
@@ -554,7 +555,7 @@ const F3D_HTML = `
         <span class="val" id="f3d-sec-val"></span>
         <button type="button" class="tbtn" id="f3d-sec-bn" title="剖面移到瓶頸元件的位置">到瓶頸元件</button>
       </div>
-      <div class="hidebar" id="f3d-hidebar" hidden><span id="f3d-hidebar-t"></span><button type="button" class="pbtn" id="f3d-hidebar-all" title="個別隱藏的元件全部顯示回來">全部顯示</button></div>
+      <div class="hidebar" id="f3d-hidebar" hidden><span id="f3d-hidebar-t"></span><button type="button" class="pbtn" id="f3d-hidebar-all" title="個別隱藏的元件、接頭全部顯示回來">全部顯示</button></div>
       <div class="selbar" id="f3d-selbar" hidden><span id="f3d-selbar-t"></span><button type="button" class="pbtn ghost" id="f3d-selbar-hide" title="在 3D 隱藏選取的這一個（H）；清單上的 👁 或左下「全部顯示」可以再顯示">隱藏</button><button type="button" class="pbtn" id="f3d-selbar-done" title="取消選取（Esc 或點 3D 空白處也可以）">完成</button></div>
       <div class="hint" id="f3d-hint">左鍵旋轉 · 右鍵或 Shift＋左鍵平移 · 滾輪縮放 · 右上方塊／十字鈕切正視（⟲⟳ 轉 90°）· 游標停在元件上看數據</div>
       <div class="pname" id="f3d-pname" aria-hidden="true"></div>
@@ -566,6 +567,7 @@ const F3D_HTML = `
       <div class="stabs" role="tablist" aria-label="側欄分頁">
         <button type="button" role="tab" id="f3d-tab-comp" data-tab="comp" aria-selected="true" aria-controls="f3d-pn-comp">元件</button>
         <button type="button" role="tab" id="f3d-tab-bf" data-tab="bf" aria-selected="false" aria-controls="f3d-pn-bf">BF IC</button>
+        <button type="button" role="tab" id="f3d-tab-io" data-tab="io" aria-selected="false" aria-controls="f3d-pn-io">I/O</button>
         <button type="button" role="tab" id="f3d-tab-stk" data-tab="stk" aria-selected="false" aria-controls="f3d-pn-stk">疊板</button>
         <button type="button" role="tab" id="f3d-tab-fin" data-tab="fin" aria-selected="false" aria-controls="f3d-pn-fin">鰭片</button>
         <button type="button" role="tab" id="f3d-tab-therm" data-tab="therm" aria-selected="false" aria-controls="f3d-pn-therm">熱分佈</button>
@@ -582,6 +584,14 @@ const F3D_HTML = `
       <section class="card" id="f3d-pn-bf" role="tabpanel" aria-labelledby="f3d-tab-bf" hidden>
         <h2>BF IC 排列 <small class="cnt2">跟著天線陣列</small></h2>
         <div id="f3d-bf"></div>
+      </section>
+      <section class="card" id="f3d-pn-io" role="tabpanel" aria-labelledby="f3d-tab-io" hidden>
+        <h2>數位 I/O <span class="cnt2" id="f3d-io-cnt"></span><button type="button" class="hlp" data-hfor="f3d-io-help" aria-label="說明：數位 I/O" aria-expanded="false">i</button></h2>
+        <div class="hlpc" id="f3d-io-help">接頭在後殼的 I/O 端（下方那一面）。<b>橫向</b>＝接頭中心距外殼左側（從天線面看、I/O 端朝下）；<b>高度</b>＝接頭中心距下蓋內壁（後殼基座內面＝基準 0）。◀ ▶ ▼ ▲ 微調（Shift＝10 mm），也可以直接打數字，清空＝回到自動；在 3D 上點選後按住它可以拖。<b>SFP 光口跟 PCB 上的 SFP 籠綁在一起</b>：左右一起動，高度固定對齊籠子。接頭框超出後殼基座就在鰭片側補肉。只影響 3D，不影響體積與溫度（SFP 籠的橫向位置除外：有選「基座擴散」時照新位置算）。</div>
+        <ol class="plist" id="f3d-io-list"></ol>
+        <div class="padd"><select class="fld" id="f3d-io-add-t" aria-label="要新增的 I/O 類型"></select><button type="button" class="pbtn" id="f3d-io-add">＋ 新增</button><button type="button" class="pbtn ghost" id="f3d-io-reset" title="回到預設清單（SFP、RJ45、電源、Debug port、Signal），位置回到自動">重設</button></div>
+        <p class="note warn" id="f3d-io-warn" hidden></p>
+        <p class="note est" id="f3d-io-note" hidden></p>
       </section>
       <section class="card" id="f3d-pn-stk" role="tabpanel" aria-labelledby="f3d-tab-stk" hidden>
         <h2>疊板與排列<button type="button" class="hlp" data-hfor="f3d-stk-help" aria-label="說明：疊板與排列" aria-expanded="false">i</button></h2>
@@ -1310,7 +1320,7 @@ function contactOf(r) {
    但 3D 要能逐顆擺 → 只改 3D，不改溫度計算（溫度照元件設定的高度）。BF IC 的排法另外在 bf（工具處理） */
 const HOST = { E: null, onEdit: null, onSave: null };
 let SKIP_REBUILD = false, REFRAME = false;
-const normEdit = v => Object.assign({ posW: {}, turn: {}, posL: {} }, v || {});
+const normEdit = v => Object.assign({ posW: {}, turn: {}, posL: {}, io: null }, v || {});   // io＝數位 I/O 清單（null＝預設）
 function ed() { if (!HOST.E) HOST.E = normEdit(null); return HOST.E; }
 let LAY = null;
 const PART_KEYS = ['front', 'rf', 'dg', 'pw', 'rear'];      // 由上（前蓋＝上蓋、天線面那一側）到下（後殼＝下方 heatsink）；Digital、PWR 同一水平
@@ -1323,6 +1333,63 @@ const timOfRow = r => !r.tim || r.tim === 'None' ? 0 : (r.timT > 0 ? r.timT : 0.
    四周肉厚 BOSS_WALL；同 FR1 的規則，使用者 2026-12：原本 FR2 只提醒、不挖也不外凸） */
 const T_MIN = 3.0, PK_C = 0.5, BOSS_WALL = 3.0;
 const ovl = (a, b, c = 0.8) => a.x0 < b.x1 + c && b.x0 < a.x1 + c && a.z0 < b.z1 + c && b.z0 < a.z1 + c;
+/* ── 數位 I/O（同 FR1；使用者回報 2026-12：FR2 3D 沒有 I/O）──
+   接頭裝在後殼的 I/O 端（x＝0 的端面）。清單存 layout3d_fr2.io：[{ id, type, pos（距外殼左側 mm，null＝自動）, y?（中心距下蓋內壁＝基準 0，沒有＝自動）}]；
+   沒動過＝不寫（用預設清單）。三大類：SFP／電源（白色凸台＋黑色開口）、Signal（小圓孔＋金屬圈）、Debug port（金屬框＋黑色開口）；其他＝RJ45、AISG、接地。
+   ⚠ SFP 光口跟第 k 顆 SFP 籠綁在一起，但跟 FR1 相反：橫向以籠子為準（存在元件的 posW）→ 籠子的位置、溫度計算（基座擴散）都不因為多了 I/O 而改變 */
+const IO_CLASS = [['sfp', 'SFP／電源'], ['sig', 'Signal'], ['dbg', 'Debug port'], ['etc', '其他']];
+const IO_TYPES = { sfp: { n: 'SFP 光口', s: 'SFP', w: 19, c: 'sfp' }, pwr: { n: '電源', s: '電源', w: 19, c: 'sfp' },
+                   sig: { n: 'Signal', s: 'SIG', w: 7, c: 'sig' }, dbg: { n: 'Debug port', s: 'DBG', w: 28, c: 'dbg' },
+                   rj45: { n: 'RJ45 網路', s: 'RJ45', w: 21, c: 'etc' }, aisg: { n: 'AISG', s: 'AISG', w: 22, c: 'etc' },
+                   gnd: { n: '接地', s: '接地', w: 14, c: 'etc' } };
+const ioClassOf = t => (IO_CLASS.find(c => c[0] === ((IO_TYPES[t] || {}).c || 'etc')) || IO_CLASS[3])[1];
+const PORT_MARGIN = 16, IO_FH = { sfp: 13.8, rj45: 21, pwr: 14, aisg: 21, dbg: 14, sig: 7, gnd: 12 };
+let UID = 1;
+const uid = p => p + (UID++) + Math.random().toString(36).slice(2, 6);
+function defaultIO() {
+  const n = Math.max(1, P.rows.filter(r => roleOf(r) === 'sfp').reduce((s, r) => s + Math.max(0, Math.floor(r.qty || 0)), 0));
+  return [...Array.from({ length: n }, () => ({ id: uid('io'), type: 'sfp', pos: null })),
+    { id: uid('io'), type: 'rj45', pos: null }, { id: uid('io'), type: 'pwr', pos: null }, { id: uid('io'), type: 'dbg', pos: null }, { id: uid('io'), type: 'sig', pos: null }];
+}
+const DEF_IO = new Map();
+function ioList() {
+  const E = ed(); if (Array.isArray(E.io)) return E.io;
+  const k = P.key + '|' + P.rows.filter(r => roleOf(r) === 'sfp').map(r => r.qty).join(); if (!DEF_IO.has(k)) DEF_IO.set(k, defaultIO()); return DEF_IO.get(k);
+}
+const ioLabel = i => { const L = ioList(), it = L[i]; if (!it) return ''; const t = IO_TYPES[it.type] || { s: String(it.type) }, same = L.filter(x => x.type === it.type);   // 不認得的類型照原字顯示
+  return t.s + (same.length > 1 ? same.indexOf(it) + 1 : ''); };
+let LIVE_IO = null;                                // 拖曳／方向鍵途中的位置 { id, z, y }（還沒寫回）
+/* 每個接頭的位置：z 距外殼左側、y 模型座標、fh／fw 端面上的框、o＝綁在一起的 SFP 籠。
+   固定的（籠子、手動）先放，自動的在整個寬度上依順序等分，撞到別的就往旁邊找空位 */
+function ioLayoutOf(C) {
+  const list = ioList(), W = P.lay.W, n = list.length, cages = C.inst.filter(o => o.role === 'sfp'); let ns = 0;
+  const out = list.map((it, i) => {
+    const o = it.type === 'sfp' ? cages[ns++] || null : null, w = (IO_TYPES[it.type] || { w: 20 }).w, ch = o ? (o.body.h > 0 ? o.body.h : 9.8) : null, fh = o ? ch + 4 : IO_FH[it.type] || 14;
+    const lv = LIVE_IO && LIVE_IO.id === it.id ? LIVE_IO : null, pos = lv && lv.z != null ? lv.z : it.pos, yy = lv && lv.y != null ? lv.y - C.yCavR : it.y;
+    const q = { it, i, o, w, fw: w, fh, ch, lock: !!o, auto: o ? o.auto : typeof pos !== 'number', z: o ? (o.zl != null ? o.zl : o.z) : typeof pos === 'number' ? pos : null };
+    // 高度：SFP 對齊籠子；自動＝後腔中間，框留在後殼端牆裡（下緣離鰭片側至少留補肉厚）；後腔太淺放不下 → 往前蓋那邊超出接合面
+    const lo = C.yBase0 - 15, hi = Math.max(lo, C.yFC1 - fh / 2 - 0.5), b = C.yBase0 + BOSS_WALL + fh / 2;
+    q.yLo = lo; q.yHi = hi; q.yAuto = !o && typeof yy !== 'number';
+    q.y = o ? o.y0 + o.away * ch / 2 : typeof yy === 'number' ? Math.min(Math.max(C.yCavR + yy, lo), hi) : Math.min(Math.max(b, Math.min((C.yCavR + C.yRim) / 2, C.yRim - fh / 2)), hi);
+    return q;
+  });
+  const put = out.filter(q => q.z != null);
+  out.forEach(q => {
+    if (q.z != null) return;
+    const zc = PORT_MARGIN + (W - 2 * PORT_MARGIN) * (q.i + 0.5) / n, free = (z, gap) => z >= q.w / 2 + 3 && z <= W - q.w / 2 - 3 && !put.some(p => Math.abs(p.z - z) < (p.w + q.w) / 2 + gap);
+    for (const gap of [14, 6, 2]) for (let k = 0; k <= W && q.z == null; k++) { if (free(zc + k, gap)) q.z = zc + k; else if (free(zc - k, gap)) q.z = zc - k; }   // 先留得下插頭的間隔，擠不下再縮
+    if (q.z == null) q.z = zc;
+    put.push(q);
+  });
+  return out;
+}
+const ioLayout = () => ioLayoutOf(LAY);
+function ioWarnings(lay) {
+  const W = P.lay.W, out = [], s = lay.slice().sort((a, b) => a.z - b.z);
+  s.forEach(p => { if (p.z - p.w / 2 < 3 || p.z + p.w / 2 > W - 3) out.push(ioLabel(p.i) + ' 超出外殼寬度'); });
+  for (let k = 1; k < s.length; k++) if (s[k].z - s[k - 1].z < (s[k].w + s[k - 1].w) / 2 + 2) out.push(ioLabel(s[k - 1].i) + ' 與 ' + ioLabel(s[k].i) + ' 重疊');
+  return out;
+}
 function layout() {
   const d = P, lay = d.lay, st = d.stack, th = d.th, g = d.g, E = ed(), L = lay.L, W = lay.W;
   // 厚度方向的位置＝工具的計算（Fr2Calc.layout 的 ys；使用者的實際疊構）：由上往下 前蓋 → RF 板 → Digital＋PWR 板（同一水平）→ 後殼
@@ -1430,13 +1497,16 @@ function layout() {
   // 補肉：凹槽底到鰭片側不到 T_MIN（或已經穿出基座）→ 鰭片側局部外凸，讓凹槽底留 T_MIN、四周留 BOSS_WALL；重疊的合成一塊（同 FR1 的 bossesNow）
   const bosses = [];
   pockets.forEach(q => { const h = q.depth - (st.tBase - T_MIN); q.deep = h > 1e-6; if (!q.deep) return;
-    bosses.push({ x0: Math.max(0, q.x0 - BOSS_WALL), x1: Math.min(L, q.x1 + BOSS_WALL), z0: Math.max(0, q.z0 - BOSS_WALL), z1: Math.min(W, q.z1 + BOSS_WALL), h, pks: [q] }); });
+    bosses.push({ x0: Math.max(0, q.x0 - BOSS_WALL), x1: Math.min(L, q.x1 + BOSS_WALL), z0: Math.max(0, q.z0 - BOSS_WALL), z1: Math.min(W, q.z1 + BOSS_WALL), h, pks: [q], ports: [] }); });
+  // I/O 接頭的框（＋肉厚）低過後殼基座的鰭片側 → 端牆那裡一樣補肉（同 FR1）
+  ioLayoutOf({ inst, yBase0, yCavR, yRim, yFC1 }).forEach(p => { const h = yBase0 - (p.y - p.fh / 2 - BOSS_WALL); if (h > 0.01)
+    bosses.push({ x0: 0, x1: Math.min(L, Math.min(g.Btm, 15) + BOSS_WALL), z0: Math.max(0, p.z - p.fw / 2 - BOSS_WALL), z1: Math.min(W, p.z + p.fw / 2 + BOSS_WALL), h, pks: [], ports: [p] }); });
   for (let again = true; again;) {
     again = false;
     outer: for (let i = 0; i < bosses.length; i++) for (let j = i + 1; j < bosses.length; j++) {
       const a = bosses[i], b = bosses[j];
       if (a.x0 < b.x1 + 0.5 && b.x0 < a.x1 + 0.5 && a.z0 < b.z1 + 0.5 && b.z0 < a.z1 + 0.5) {
-        bosses[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1), h: Math.max(a.h, b.h), pks: a.pks.concat(b.pks) };
+        bosses[i] = { x0: Math.min(a.x0, b.x0), x1: Math.max(a.x1, b.x1), z0: Math.min(a.z0, b.z0), z1: Math.max(a.z1, b.z1), h: Math.max(a.h, b.h), pks: a.pks.concat(b.pks), ports: a.ports.concat(b.ports) };
         bosses.splice(j, 1); again = true; break outer;
       }
     }
@@ -1729,6 +1799,45 @@ function pedMesh(o) {
 /* 鰭片的溫度：每個頂點照 x（基板溫度）與離基板的距離 s（1D 鰭片方程式） */
 function paintFin(geo, k, sOf) { const pos = geo.attributes.position, tv = new Float32Array(pos.count), sw = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) { const q = sOf(pos.getY(i)); tv[i] = finT(k, pos.getX(i), q); sw[i] = finDec(k, q); } geo.userData.tv = tv; geo.userData.spw = sw; geo.userData.sinkK = k; return thermAttr(geo); }
+/* I/O 端子（示意，依參考照片）。全部是 (group, yc, zc)：在 x=0 的端面往 −x 長出來 */
+function cylX(r1, r2, h, seg, mat, x, yc, zc) { const m = mesh(new THREE.CylinderGeometry(r1, r2, h, seg), mat, 'deco'); m.rotation.z = Math.PI / 2; m.position.set(x, yc, zc); return m; }
+function buildSFPPort(group, yc, zc, ch = 9.8) {  // SFP 光口：白色凸台＋金屬籠＋黑色開口（開口高＝SFP 籠高）
+  const a = mesh(new RoundedBoxGeometry(5, ch + 4, 19, 3, 1.6), MAT.powder, 'deco'); a.position.set(-2.4, yc, zc);
+  group.add(a, box(0.6, ch + 1.6, 15, MAT.steel, 'deco', -5.05, yc, zc), box(0.4, ch - 0.2, 13, MAT.hole, 'deco', -5.3, yc, zc));
+}
+function buildRJ45(group, yc, zc) {            // 防水 RJ45：圓形螺紋座＋方形插孔
+  group.add(cylX(9.5, 10.5, 5, 48, MAT.powder, -2.5, yc, zc), cylX(7.8, 7.8, 4, 48, MAT.plastic, -6.5, yc, zc), box(0.5, 7, 8.5, MAT.hole, 'deco', -8.6, yc, zc));
+}
+function buildPower(group, yc, zc) {           // 電源口：跟 SFP 光口同一類外觀（白色凸台＋金屬框＋黑色開口）
+  buildSFPPort(group, yc, zc, IO_FH.pwr - 4);
+}
+function buildAISG(group, yc, zc) {            // AISG（圓形 8 pin）：座＋六角螺帽＋本體＋黑色插面
+  group.add(cylX(10, 10.5, 3, 48, MAT.powder, -1.5, yc, zc), cylX(9, 9, 4.5, 6, MAT.metal, -5.2, yc, zc), cylX(6.6, 6.6, 8, 40, MAT.metal, -10.5, yc, zc),
+            cylX(5, 5, 0.4, 32, MAT.plastic, -14.6, yc, zc));
+}
+function buildDebug(group, yc, zc) {           // Debug port：金屬框＋黑色開口
+  const fr = mesh(new RoundedBoxGeometry(2, 14, 28, 2, 1.2), MAT.steel, 'deco'); fr.position.set(-1, yc, zc);
+  group.add(fr, box(0.4, 9.5, 23, MAT.hole, 'deco', -2.1, yc, zc));
+}
+function buildSignal(group, yc, zc) {          // Signal：小圓孔＋金屬圈（像信號燈）
+  group.add(cylX(2.4, 2.4, 0.5, 24, MAT.hole, -0.25, yc, zc), cylX(3.4, 3.4, 0.8, 24, MAT.steel, -0.1, yc, zc));
+}
+function buildGnd(group, yc, zc) {             // 接地：墊片＋螺柱＋螺帽
+  const pad = mesh(new RoundedBoxGeometry(2, 12, 12, 2, 1), MAT.metal, 'deco'); pad.position.set(-1, yc, zc);
+  group.add(pad, cylX(2.5, 2.5, 10, 20, MAT.steel, -6.5, yc, zc), cylX(4.2, 4.2, 3, 6, MAT.metal, -4.5, yc, zc));
+}
+const PORT_BUILD = { sfp: buildSFPPort, rj45: buildRJ45, pwr: buildPower, aisg: buildAISG, dbg: buildDebug, sig: buildSignal, gnd: buildGnd };
+function buildIO() {
+  const io = new THREE.Group(); io.name = 'io';
+  ioLayout().forEach(p => {
+    const pg = new THREE.Group(); pg.userData = { selKey: 'io:' + p.it.id, port: p };
+    (PORT_BUILD[p.it.type] || buildDebug)(pg, p.y, p.z, p.ch || undefined);
+    const el = document.createElement('div'); el.className = 'ptag'; el.textContent = ioLabel(p.i);
+    const t = new CSS2DObject(el); t.position.set(-18, p.y + p.fh / 2 + 6, p.z); t.userData.portTag = true; pg.add(t);
+    io.add(pg);
+  });
+  return io;
+}
 /* 補肉（後殼鰭片側的局部外凸，同 FR1）：凹槽底以下＝實心、以上挖凹槽、比較淺的凹槽塞回一塊當底。
    往上跟基座重疊 0.2 mm（接縫不會透出細白點）；靠近殼邊圓角（eR）時多接 eR，才不會跟圓角之間懸空 */
 function buildBosses(grp, eR) {
@@ -1744,7 +1853,7 @@ function buildBosses(grp, eR) {
     pk.forEach(k => { if (k.y - yF > 0.01) add(slab(hole(k.q), [], yF, k.y - yF, 0), M, () => 2); });
   });
 }
-function bossNames(b) { return [...new Set(b.pks.flatMap(q => q.insts.map(o => o.row.name).concat(q.conn ? ['板對板連接器'] : [])))]; }
+function bossNames(b) { return [...new Set(b.pks.flatMap(q => q.insts.map(o => o.row.name).concat(q.conn ? ['板對板連接器'] : [])).concat(b.ports.map(p => ioLabel(p.i) + ' 接頭')))]; }
 /* 補肉一句話：誰、外凸多少；免外凸要把「PCB離下蓋內壁高」加到多少（每加高 1 mm 凹槽淺 1 mm） */
 function bossTxt() { return LAY.bosses.map(b => bossNames(b).join('＋') + ' 外凸 ' + f1(b.h) + ' mm').join('；'); }
 function bossFree(h) { return '要完全不外凸：「PCB離下蓋內壁高」至少 ' + f1(P.stack.baseH + h) + ' mm'; }
@@ -1827,6 +1936,7 @@ function buildRear() {
     const m = mesh(paintX(geo, 'rear'), MAT.alRaw, 'ped'); m.userData.therm = 'x'; m.userData.sec = 'alR'; m.userData.what = 'wallbf'; grp.add(m); reg('wallbf', m);
   }
   LAY.inst.filter(o => o.sink === 'rear').forEach(o => { const p = pedMesh(o), t = timMesh(o); if (p) { grp.add(p); reg('ped', p); } if (t) { grp.add(t); reg('ped', t); } });
+  const io = buildIO(); grp.add(io); grp.userData.io = io; if (io.children.length) reg('io', ...io.children);   // 數位 I/O：在 I/O 端的端面上
   return grp;
 }
 /* ── 天線掃描範圍（使用者的步驟 1–3，2026-12）：① 天線禁置區＝天線陣列的方框直直往上（橘色虛線）；
@@ -2219,7 +2329,7 @@ function updateVis() {
   const showTag = state.lbl && !SEC.on && (state.st === 'exp' || (state.st === 'asm' && state.mode === 'xray'));
   btags.forEach(t => { t.visible = !t.userData.none && showTag && (!state.solo || state.solo.includes(t.userData.part)); });
   if (DATUM) DATUM.visible = showTag && (!state.solo || state.solo.includes('rear')) && !HIDE.rear;
-  scanVis();
+  scanVis(); updateTags();
   vcLabels();
   hidebarPlace();
   legendFit();
@@ -2822,14 +2932,15 @@ function capBeforeRender(r, s, c, geo, mat) {
 const TAGS = { param: '參數', data: '元件表', ait: 'AI-Thermal', deco: '示意', prov: '暫定', edit: '可編輯' };
 const tg = k => '<span class="tag ' + k + '">' + TAGS[k] + '</span>';
 let TAB = 'comp';
-const TABS = ['comp', 'bf', 'stk', 'fin', 'therm', 'asm', 'model'];
+const TABS = ['comp', 'bf', 'io', 'stk', 'fin', 'therm', 'asm', 'model'];
 function setTab(t) {
   TAB = t;
   ROOT.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
   TABS.forEach(k => { $('pn-' + k).hidden = k !== t; });
+  updateTags();
 }
 function renderPanels() { renderComp(); refreshPanels(); }
-function refreshPanels() { if (compSig() !== COMP_SIG) renderComp(); refreshComp(); renderBf(); renderStk(); renderFin(); refreshAsm(); refreshTherm(); buildTree(); fillPanels(); }
+function refreshPanels() { if (compSig() !== COMP_SIG) renderComp(); refreshComp(); refreshPorts(); renderBf(); renderStk(); renderFin(); refreshAsm(); refreshTherm(); buildTree(); fillPanels(); }
 let COMP_SIG = '';
 const compSig = () => LAY ? LAY.inst.map(o => o.key + (o.bf ? 'b' : '')).join('|') + '|' + LAYERS.map(k => LAY.boards[k] ? LAY.boards[k].sink : '-').join(',') : '';
 const CEXP = new Set();
@@ -2966,6 +3077,114 @@ function wireComp() {
       setPosW(o, s === '' ? null : v); saveEdit();
     }
   });
+}
+/* ── 數位 I/O 清單（同 FR1）：類型、橫向、高度、↑↓ 順序、✕ 刪除、＋ 新增、👁 隱藏 ── */
+/* 類型下拉依大類分組；存的類型不認得 → 補一個「（未知）」選項，不靜默改掉 */
+function typeOpts(sel) {
+  const unk = sel && !IO_TYPES[sel] ? '<option value="' + esc(sel) + '" selected>' + esc(sel) + '（未知）</option>' : '';
+  return unk + IO_CLASS.map(([c, cn]) => '<optgroup label="' + cn + '">' + Object.entries(IO_TYPES).filter(([, t]) => t.c === c)
+    .map(([k, t]) => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + t.n + '</option>').join('') + '</optgroup>').join('');
+}
+let PORT_SIG = '';
+const portSig = () => ioList().map(it => it.id + ':' + it.type).join('|');
+function renderPorts() {
+  const list = ioList(); PORT_SIG = portSig();
+  $('io-list').innerHTML = list.map((it, i) => { const N = '第 ' + (i + 1) + ' 個'; const b = (a, txt, tip) => '<button type="button" class="ibtn" data-a="' + a + '" title="' + tip + '（Shift＝10 mm）" aria-label="' + N + tip + '">' + txt + '</button>';
+    return '<li data-i="' + i + '"><span class="pn"></span><select class="fld p-t" aria-label="' + N + '的類型">' + typeOpts(it.type) + '</select>' +
+    '<span class="pbx"><button type="button" class="ibtn eye" data-a="h" aria-pressed="false" aria-label="在 3D 隱藏' + N + '">' + EYE + '</button><button type="button" class="ibtn" data-a="u" title="順序往前" aria-label="順序往前"' + (i ? '' : ' disabled') + '>↑</button><button type="button" class="ibtn" data-a="d" title="順序往後" aria-label="順序往後"' + (i < list.length - 1 ? '' : ' disabled') + '>↓</button>' +
+    '<button type="button" class="ibtn" data-a="x" title="刪除" aria-label="刪除">✕</button></span>' +
+    '<div class="pl2"><span>橫向</span><input class="fld p-z" type="text" inputmode="decimal" autocomplete="off" aria-label="' + N + '的橫向位置 (mm)">' + b('l', '◀', '往左') + b('r', '▶', '往右') +
+    '<span></span><span>高度</span><input class="fld p-y" type="text" inputmode="decimal" autocomplete="off" aria-label="' + N + '的高度 (mm)">' + b('dn', '▼', '往下') + b('up', '▲', '往上') + '</div></li>'; }).join('');
+  $('io-add-t').innerHTML = typeOpts(null);
+}
+function refreshPorts() {
+  if (!LAY) return;
+  if (portSig() !== PORT_SIG || !$('io-add-t').options.length) renderPorts();
+  const lay = ioLayout();
+  $('io-cnt').textContent = lay.length + ' 個';
+  $('io-list').querySelectorAll('li').forEach(li => {
+    const p = lay[+li.dataset.i]; if (!p) return;
+    li.querySelector('.pn').textContent = ioLabel(p.i);
+    const inp = li.querySelector('.p-z'), iy = li.querySelector('.p-y'), h = f1(p.y - LAY.yCavR);
+    if (document.activeElement !== inp) { inp.value = f1(p.z); inp.classList.remove('bad'); }
+    inp.classList.toggle('chg', !p.auto);
+    inp.title = '中心距外殼左側（mm，從天線面看）：' + (p.auto ? '自動' : '手動（清空＝回到自動）') + (p.o ? '。跟 PCB 上的 SFP 籠一起動' : '');
+    if (document.activeElement !== iy) { iy.value = p.lock ? h + ' 對齊籠' : h; iy.classList.remove('bad'); }
+    iy.readOnly = p.lock; iy.tabIndex = p.lock ? -1 : 0; iy.classList.toggle('ref', p.lock); iy.style.gridColumn = p.lock ? 'span 3' : '';
+    iy.classList.toggle('chg', !p.lock && !p.yAuto);
+    iy.title = p.lock ? 'SFP 光口的高度固定對齊 PCB 上的 SFP 籠' : '接頭中心距下蓋內壁（mm，基準 0）：' + (p.yAuto ? '自動（後腔中間）' : '手動（清空＝回到自動）');
+    li.querySelectorAll('[data-a="dn"],[data-a="up"]').forEach(b => { b.hidden = p.lock; });
+    const k = 'io:' + p.it.id, hid = HIDEI.has(k), eb = li.querySelector('.eye');
+    li.classList.toggle('sel', SELK === k); li.classList.toggle('hid', hid);
+    eb.setAttribute('aria-pressed', String(hid)); eb.title = hid ? '已在 3D 隱藏（再按一下顯示）' : '在 3D 隱藏這一個（不影響計算）';
+  });
+  const w = ioWarnings(lay), el = $('io-warn'), nt = $('io-note'), nb = LAY.bosses.filter(b => b.ports.length), over = lay.filter(p => p.y + p.fh / 2 > LAY.yRim + 0.05);
+  el.hidden = !w.length; el.textContent = w.length ? '⚠ ' + w.join('；') : '';
+  const ns = []; if (nb.length) ns.push('後殼鰭片側補肉：' + nb.map(b => bossNames(b).join('、') + ' +' + f1(b.h) + ' mm').join('；'));
+  if (over.length) ns.push('框超出後殼開口、跨到前蓋：' + over.map(p => ioLabel(p.i) + ' ' + f1(p.y + p.fh / 2 - LAY.yRim) + ' mm').join('、'));
+  nt.hidden = !ns.length; nt.textContent = ns.join('。');
+  nt.title = over.length ? '接頭的框比後殼端牆高（後腔 ' + f1(P.stack.cavR) + ' mm）→ 機構上要加深後腔，或把接頭往下移' : '';
+}
+/* 改清單：在複本上改，交給工具存成 layout3d_fr2.io（null＝回到預設） */
+function ioEdit(fn) {
+  const l = fn ? ioList().map(it => Object.assign({}, it)) : null; if (fn) fn(l);
+  ed().io = l; saveEdit({ io: l });
+}
+/* 選取鍵 io:<id> → 可以動的範圍；SFP 有籠子的只能左右（移的是籠子） */
+function portTgt(k) {
+  if (!LAY || !k || !k.startsWith('io:')) return null;
+  const p = ioLayout().find(q => 'io:' + q.it.id === k); if (!p) return null;
+  const r2 = v => Math.round(v * 2) / 2, W = P.lay.W, clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+  return { k, id: p.it.id, p, cage: p.o, z: p.z, y: p.y, cz: z => p.o ? clampZ(p.o, r2(z)) : clamp(r2(z), p.w / 2, W - p.w / 2), cy: y => p.lock ? p.y : clamp(LAY.yCavR + r2(y - LAY.yCavR), p.yLo, p.yHi) };
+}
+function livePort(t, z, y) {
+  if (t.cage) { liveMove(t.cage, t.cage.x, z); return; }
+  LIVE_IO = { id: t.id, z: Math.abs(z - t.z) > 0.01 ? z : null, y: Math.abs(y - t.y) > 0.01 ? y : null }; ioLive();
+}
+function commitPort(t, z, y) {                      // 只寫有動到的那個方向（只拖高度就不把橫向鎖成手動）
+  LIVE_IO = null;
+  const dz = Math.abs(z - t.z) > 0.01, dy = !t.p.lock && Math.abs(y - t.y) > 0.01;
+  if (t.cage) { if (dz) { setPosW(t.cage, z - t.cage.bd.r.z0); saveEdit(); } else rebuild(null, true); return; }
+  if (!dz && !dy) { rebuild(null, true); return; }
+  ioEdit(l => { const it = l.find(q => q.id === t.id); if (dz) it.pos = Math.round(z * 2) / 2; if (dy) it.y = Math.round((y - LAY.yCavR) * 10) / 10; });
+}
+/* 拖曳途中：只重建 I/O 那一組 */
+function ioLive() {
+  const old = REAR.userData.io, nw = buildIO(); REAR.remove(old); disposeTree(old); REAR.add(nw); REAR.userData.io = nw; parts.io = nw.children.slice();
+  applyModeTo(nw); applyHide(); updateTags(); selBoxSync();
+}
+function wirePorts() {
+  const L = $('io-list'), at = e => { const li = e.target.closest('li'); return li ? { li, i: +li.dataset.i, it: ioList()[+li.dataset.i] } : null; };
+  L.addEventListener('change', e => {
+    const q = at(e); if (!q || !q.it) return; const c = e.target.classList, inp = e.target, i = q.i;
+    if (c.contains('p-t')) { const v = inp.value; ioEdit(l => { l[i].type = v; delete l[i].y; }); return; }
+    const isZ = c.contains('p-z'); if (!isZ && !c.contains('p-y')) return;
+    const s = inp.value.trim(), v = parseFloat(s), t = portTgt('io:' + q.it.id); if (!t || (!isZ && t.p.lock)) return;
+    const back = () => { const p = ioLayout()[i]; if (p) inp.value = f1(isZ ? p.z : p.y - LAY.yCavR); };
+    if (s === '' || s === '自動') {                 // 清空＝回到自動
+      if (t.cage) { setPosW(t.cage, null); saveEdit(); } else ioEdit(l => { if (isZ) l[i].pos = null; else delete l[i].y; });
+    } else if (isFinite(v)) commitPort(t, isZ ? t.cz(v) : t.z, isZ ? t.y : t.cy(LAY.yCavR + v));   // 亂打 → 放回原值
+    back();
+  });
+  L.addEventListener('click', e => {
+    const q = at(e); if (!q || !q.it) return; const i = q.i, k = 'io:' + q.it.id, b = e.target.closest('[data-a]'), a = b && b.dataset.a;
+    if (!a) { if (!/INPUT|SELECT|OPTION/.test(e.target.tagName)) select(k, true); return; }
+    if (a === 'h') { hideSet([k], !HIDEI.has(k)); return; }
+    if (a === 'u' && i > 0) ioEdit(l => { [l[i - 1], l[i]] = [l[i], l[i - 1]]; });
+    else if (a === 'd' && i < ioList().length - 1) ioEdit(l => { [l[i + 1], l[i]] = [l[i], l[i + 1]]; });
+    else if (a === 'x') { if (SELK === k) SELK = null; ioEdit(l => l.splice(i, 1)); }
+    else if (/^(l|r|up|dn)$/.test(a)) { const t = portTgt(k), st = e.shiftKey ? 10 : 1; if (!t) return; SELK = k;
+      commitPort(t, t.cz(t.z + (a === 'l' ? -st : a === 'r' ? st : 0)), t.cy(t.y + (a === 'dn' ? -st : a === 'up' ? st : 0))); }
+  });
+  $('io-add').addEventListener('click', () => { const it = { id: uid('io'), type: $('io-add-t').value, pos: null }; SELK = 'io:' + it.id; ioEdit(l => l.push(it)); });
+  $('io-reset').addEventListener('click', () => { if (SELK && SELK.startsWith('io:')) SELK = null; ioEdit(null); });
+}
+function portTip(p, t, z, y) {                      // t 有值＝拖曳中
+  const ty = IO_TYPES[p.it.type] || { n: String(p.it.type) }, cls = ioClassOf(p.it.type), zz = z == null ? p.z : z, yy = y == null ? p.y : y, h = yy - p.fh / 2 - BOSS_WALL < LAY.yBase0 - 0.01 ? LAY.yBase0 - (yy - p.fh / 2 - BOSS_WALL) : 0;
+  return '<b>' + ioLabel(p.i) + '</b> <span style="color:var(--ink3)">' + esc(ty.n) + (ty.n.indexOf(cls) < 0 ? '（' + cls + '）' : '') + '</span>' +
+    trow('位置', '距外殼左側 ' + f1(zz) + ' mm' + (!t && p.auto ? '（自動）' : '')) + trow('高度', '距下蓋內壁 ' + f1(yy - LAY.yCavR) + ' mm' + (p.lock ? '（對齊 SFP 籠）' : !t && p.yAuto ? '（自動）' : '')) +
+    (h ? trow('補肉', '框低過後殼基座 → 鰭片側加高 ' + f1(h) + ' mm') : '') +
+    '<div style="color:var(--ink3);font-size:0.7rem;margin-top:3px">' + (p.lock ? '左右移動時 PCB 上的 SFP 籠一起動' : t ? '左右、上下都能拖 · Shift 只動一個方向' : '點選後按住它可以拖；清單在「I/O」分頁') + '</div>';
 }
 /* ── BF IC 排列（同 PR 2；工具算排法，這裡只交出設定） ──
    使用者定義（2026-12）：分組＝H／V 極化各一半 → 左右各半（預設）或上下各半，兩組之間是後殼的 HSK 分隔牆（哪一半是 H 不指定）；
@@ -3298,7 +3517,7 @@ function refreshAsm() {
       : nb ? '後殼鰭片側補肉 ' + nb + ' 處：' + esc(bossTxt()) : '凸台從這顆走的那一面長到元件，中間是 TIM（計算用的填縫厚度）',
     '每顆元件一個凸台：從它走的那一面（前蓋或後殼）的內面長到 TIM，TIM 厚＝計算用的填縫厚度（TIM_t；沒有型號時是參數控制台的 t_Pad／t_Putty／t_Grease）；凸台四周比接觸面大 1 mm。接觸面＝工具算 R_TIM 用的同一個面積。' +
     '<br>板子貼基座（「PCB離下蓋內壁高」小）時，板子背面的元件／TIM／連接器低過基座內面 → 在基座挖凹槽（四周比接觸面大 ' + PK_C + ' mm；熱往後殼的 TIM 貼凹槽底）' + (npk ? '：目前 ' + npk + ' 個' : '') + '；凹槽底到鰭片側至少留 ' + T_MIN + ' mm，不夠就在鰭片側局部外凸（補肉，四周肉厚 ' + BOSS_WALL + ' mm）。補肉只改 3D：重量、鰭片面積與溫度照沒有補肉的後殼算。' +
-    (nb ? '<br>補肉：<b>' + esc(bossTxt()) + '</b>。' + bossFree(Math.max(...L.bosses.map(b => b.h))) + '。' : '') +
+    (nb ? '<br>補肉：<b>' + esc(bossTxt()) + '</b>。' + (L.bosses.some(b => b.pks.length) ? bossFree(Math.max(...L.bosses.filter(b => b.pks.length).map(b => b.h))) + '。' : '') : '') +
     (tl.length ? '<br><b>元件（含 TIM）頂到前蓋、凸台長不出來</b>：' + esc(tl.join('、')) + ' → 前腔不夠深，或把「PCB離下蓋內壁高」調低。' : '') +
     (crs.length ? '<br><b>凸台或本體要穿過另一片板子</b>：' + esc(crs.join('、')) + '（例：RF 板背面的元件落在跟 Digital 重疊的那一段、Digital 的元件往前蓋走卻在 RF 板底下）→ 移開，或在元件設定改走另一面。' : '') +
     (scs.length ? '<br><b>熱往前蓋的凸台落在天線掃描範圍</b>（前腔裡離天線陣列太近；塑膠窗範圍內前蓋根本沒有金屬）：' + esc(scs.join('、')) + '。' : ''), pb);
@@ -3333,6 +3552,7 @@ function treeItems() {
     { key: 'ped', tag: 'data', name: '凸台＋TIM × ' + ped, short: '殼體 → TIM → 元件', spec: '每顆元件一個凸台（它走的那一面的內面 → TIM）；TIM 厚＝計算用的填縫厚度' },
     { key: 'wallbf', tag: 'data', name: 'BF IC 分隔牆', short: L.wallRect ? '厚 ' + f1(bfWallTh(L.wallRect)) : '不分組', spec: L.wallRect ? bfWallWhere() + '，厚 ' + f1(bfWallTh(L.wallRect)) + ' mm' : '不分組（沒有分隔牆）' },
     { key: 'rear', tag: 'param', name: '後殼（基板＋外框牆）', short: '基板 ' + st.tBase + ' · 牆 ' + f1(L.wall), spec: '基板 ' + st.tBase + ' · 後腔 ' + f1(st.cavR) + '（基座 → 後殼開口）· 外框牆 ' + f1(L.wall) + (L.pockets && L.pockets.length ? ' · 基座凹槽 ' + L.pockets.length + ' 個' : '') + (L.bosses.length ? ' · 鰭片側補肉：' + bossTxt() : '') },
+    { key: 'io', tag: 'edit', name: '數位 I/O × ' + ioList().length + hidTxt('io'), short: ioList().map((_, i) => ioLabel(i)).join('、') || '沒有', spec: '後殼 I/O 端的接頭：' + (ioList().map((_, i) => ioLabel(i)).join('、') || '沒有') + '（示意；「I/O」分頁調整）' },
     { key: 'rfin', tag: 'param', name: '後殼鰭片 × ' + (R.FH > 0 ? R.nf : 0), short: f1(R.FH) + ' 高', spec: f1(R.FH) + ' 高 · ' + finSpecTxt('rear') },
   ];
 }
@@ -3346,21 +3566,22 @@ function applyHide() {
   hidePaint(); thermVisSync();
 }
 function hidKeys() {
-  const n = { c: 0, bf: 0 }; if (!LAY) return n;
-  HIDEI.forEach(k => { const o = LAY.inst.find(q => 'c:' + q.key === k); if (o) n[o.bf ? 'bf' : 'c']++; });
+  const n = { c: 0, bf: 0, io: 0 }; if (!LAY) return n;
+  const ios = new Set(ioList().map(it => 'io:' + it.id));
+  HIDEI.forEach(k => { const o = LAY.inst.find(q => 'c:' + q.key === k); if (o) n[o.bf ? 'bf' : 'c']++; else if (ios.has(k)) n.io++; });
   return n;
 }
 const hidTxt = t => { const n = hidKeys()[t]; return n ? '（個別隱藏 ' + n + '）' : ''; };
 function hideSet(keys, on) {
   keys.forEach(k => { if (on) HIDEI.add(k); else HIDEI.delete(k); });
   if (on && SELK && keys.includes(SELK)) select(null);
-  applyHide(); refreshComp(); buildTree(); selbarPaint();
+  applyHide(); refreshComp(); refreshPorts(); buildTree(); updateTags(); selbarPaint();
 }
 function hidePaint() {
   const bar = $('hidebar'); if (!bar) return;
-  const n = hidKeys(), tot = n.c + n.bf;
+  const n = hidKeys(), tot = n.c + n.bf + n.io;
   bar.hidden = !tot; if (!tot) return;
-  $('hidebar-t').innerHTML = '已隱藏 ' + [['元件', n.c], ['BF IC', n.bf]].filter(q => q[1]).map(q => q[0] + ' <b>' + q[1] + '</b>').join(' · ');
+  $('hidebar-t').innerHTML = '已隱藏 ' + [['元件', n.c], ['BF IC', n.bf], ['I/O', n.io]].filter(q => q[1]).map(q => q[0] + ' <b>' + q[1] + '</b>').join(' · ');
   hidebarPlace();
 }
 function hidebarPlace() {       // 疊在左下的操作提示／選取列（剖面時是剖面工具列）上面
@@ -3407,26 +3628,32 @@ function selectRefresh() {
   if (SELK && !o) SELK = null;
   if (o) { holder.updateMatrixWorld(true); selBox = new THREE.BoxHelper(o, 0x0fb5c2); selBox.material.depthTest = false; selBox.renderOrder = 10; scene.add(selBox); }
   if (SELK) { const q = LAY.inst.find(x => 'c:' + x.key === SELK); if (q && q.row.qty > 1 && !q.bf) CEXP.add(q.row.key); }
-  refreshComp(); selbarPaint();
+  refreshComp(); refreshPorts(); updateTags(); selbarPaint();
 }
 function select(k, keepTab) {
   SELK = k;
-  if (k && !keepTab && state.edit) setTab('comp');
+  const io = !!k && k.startsWith('io:');
+  if (k && !keepTab && state.edit) setTab(io ? 'io' : 'comp');
   selectRefresh();
+  if (io) { const li = $('io-list').querySelector('li.sel'); if (li) li.scrollIntoView({ block: 'nearest' }); return; }
   const q = k && LAY.inst.find(x => 'c:' + x.key === k);
   if (q) { const row = ROOT.querySelector('.cr.sub[data-row="' + CSS.escape(q.row.key) + '"][data-i="' + q.i + '"]:not([hidden])') || ROOT.querySelector('.cr[data-row="' + CSS.escape(q.row.key) + '"]'); if (row) row.scrollIntoView({ block: 'nearest' }); }
 }
 function selbarPaint() {
   const on = !!SELK; $('selbar').hidden = !on; $('hint').hidden = on;
   if (!on) { hidebarPlace(); return; }
-  const o = LAY.inst.find(q => 'c:' + q.key === SELK);
-  const h = o ? '已選取 <b>' + esc(o.row.name) + (o.row.qty > 1 ? ' #' + (o.i + 1) : '') + '</b>' + (o.bf ? ' · BF IC 跟著天線陣列排（「BF IC」分頁）' : ' · 按住拖曳移動 · ←→ 橫向 · ↑↓ ' + (multiOf(o) ? '3D 位置（這一顆）' : '相對高度') + ' · R 轉 90°') : '';
+  const o = LAY.inst.find(q => 'c:' + q.key === SELK), t = portTgt(SELK);
+  const h = t ? '已選取 <b>' + esc(ioLabel(t.p.i)) + '</b> · 按住拖曳移動 · ←→ 橫向' + (t.p.lock ? '（PCB 上的 SFP 籠一起動）' : ' · ↑↓ 高度') : o ? '已選取 <b>' + esc(o.row.name) + (o.row.qty > 1 ? ' #' + (o.i + 1) : '') + '</b>' + (o.bf ? ' · BF IC 跟著天線陣列排（「BF IC」分頁）' : ' · 按住拖曳移動 · ←→ 橫向 · ↑↓ ' + (multiOf(o) ? '3D 位置（這一顆）' : '相對高度') + ' · R 轉 90°') : '';
   $('selbar-t').innerHTML = h + ' · H 隱藏';
   const hb = $('selbar-hide'), hid = HIDEI.has(SELK); hb.textContent = hid ? '顯示' : '隱藏';
   hb.title = hid ? '這一個已在 3D 隱藏：按一下顯示回來（H）' : '在 3D 隱藏選取的這一個（H）；元件分頁的 👁 或左下「全部顯示」可以再顯示';
   hidebarPlace();
 }
-function updateTags() {}                          // FR1 的接頭小標籤（FR2 沒有 I/O、天線座）
+function updateTags() {                           // 接頭上的小標籤（SFP1、RJ45…）：「移動」模式或打開「I/O」分頁時顯示；工具列「標籤」關掉、後殼沒顯示、接頭隱藏時不顯示
+  const io = REAR && REAR.userData.io; if (!io) return;
+  const on = state.lbl && (state.edit || TAB === 'io') && !HIDE.io && (!state.solo || state.solo.includes('rear'));
+  io.children.forEach(pg => pg.children.forEach(o => { if (!o.userData.portTag) return; o.visible = on && !HIDEI.has(pg.userData.selKey); o.element.classList.toggle('sel', pg.userData.selKey === SELK); }));
+}
 function selBoxSync() { if (!selBox || !SELK) return; const o = findSel(SELK); if (o) { holder.updateMatrixWorld(true); selBox.setFromObject(o); } }
 const dragPlane = new THREE.Plane(), dragPt = new THREE.Vector3();
 function rayLocal(e, grp) {
@@ -3493,13 +3720,22 @@ function moveTip(e, o, nx, nz) {
   tip.hidden = false;
   if (e) { tip.style.left = Math.min(e.clientX - sr.left + 16, sr.width - 280) + 'px'; tip.style.top = Math.max(8, e.clientY - sr.top + 14) + 'px'; }
 }
-function liveMove(o, nx, nz) { const g = findSel('c:' + o.key); if (g) g.position.set(nx, 0, nz); selBoxSync(); }
+function liveMove(o, nx, nz) { const g = findSel('c:' + o.key); if (g) g.position.set(nx, 0, nz); if (o.role === 'sfp') { o.zl = nz; ioLive(); } selBoxSync(); }   // SFP 籠：它的光口一起動
 /* 按住拖曳：「移動」模式＝按在任何元件上；沒開「移動」＝只有按在已選取的那一顆上（使用者要求 2026-12：選了就能直接拖）。
    按在其他地方照舊：左鍵旋轉、右鍵／Shift＋左鍵平移；沒移動超過 4 px 照樣是點選；放探針中不拖；BF IC 不能拖。 */
 stage.addEventListener('pointerdown', e => {
   if (THV.placing || e.button !== 0 || e.target !== canvas || (!state.edit && !SELK)) return;
   const k = pickEditable(e); if (!k) return;
   if (!state.edit && k !== SELK) return;                 // 沒開「移動」：按在別的元件上＝旋轉（放開才選取）
+  const pt = portTgt(k);
+  if (pt) {                                               // I/O 接頭：在端面上左右、上下拖
+    if (state.edit) select(k);
+    controls.enabled = false; canvas.setPointerCapture(e.pointerId);
+    const aim = dragAim(e, REAR, V(1, 0, 0), V(0, pt.y, pt.z), [V(0, 1, 0), V(0, 0, 1)]);
+    drag = { port: pt, part: REAR, aim, x0: e.clientX, y0: e.clientY, moved: false, pid: e.pointerId, cur: null };
+    drag.grab = aim.edge ? aim.origin.clone() : rayLocal(e, REAR);
+    canvas.style.cursor = 'grabbing'; return;
+  }
   const o = instAt(k); if (!o) return;
   if (state.edit) select(k);
   if (o.bf) return;                                       // BF IC 跟著天線陣列排，不能拖
@@ -3516,6 +3752,14 @@ canvas.addEventListener('pointermove', e => {
   if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 4) return;
   drag.moved = true;
   const p = dragLocal(e, drag, drag.part); if (!p || !drag.grab) return;
+  if (drag.port) {
+    const t = drag.port; let dy = p.y - drag.grab.y, dw = p.z - drag.grab.z;
+    if (e.shiftKey) { if (Math.abs(dy) > Math.abs(dw)) dw = 0; else dy = 0; }
+    const z = t.cz(t.z + dw), y = t.cy(t.y + dy); drag.cur = { z, y }; livePort(t, z, y);
+    const tip = $('tip'), sr = stage.getBoundingClientRect(); tip.innerHTML = portTip(t.p, t, z, y); tip.hidden = false;
+    tip.style.left = Math.min(e.clientX - sr.left + 16, sr.width - 280) + 'px'; tip.style.top = Math.max(8, e.clientY - sr.top + 14) + 'px';
+    return;
+  }
   const o = drag.o; let dx = p.x - drag.grab.x, dz = p.z - drag.grab.z;
   if (e.shiftKey) { if (Math.abs(dx) > Math.abs(dz)) dz = 0; else dx = 0; }
   const nx = clampX(o, Math.round((o.x + dx) * 2) / 2), nz = clampZ(o, Math.round((o.z + dz) * 2) / 2);
@@ -3525,18 +3769,25 @@ function endDrag() {
   if (!drag) return;
   const d = drag; drag = null; controls.enabled = true; canvas.style.cursor = '';
   try { canvas.releasePointerCapture(d.pid); } catch (err) { /* 已釋放 */ }
-  if (d.moved && d.cur) { $('tip').hidden = true; commitMove(d.o, d.cur.x, d.cur.z); }
+  if (d.moved && d.cur) { $('tip').hidden = true; if (d.port) commitPort(d.port, d.cur.z, d.cur.y); else commitMove(d.o, d.cur.x, d.cur.z); }
 }
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
-function keyStop() { if (!KJOB) return; const j = KJOB; KJOB = null; $('tip').hidden = true; commitMove(j.o, j.x, j.z); }
+function keyStop() { if (!KJOB) return; const j = KJOB; KJOB = null; $('tip').hidden = true; if (j.port) commitPort(j.port, j.z, j.y); else commitMove(j.o, j.x, j.z); }
 window.addEventListener('keydown', e => {
   if (!onScreen()) return;
   if (e.key === 'Escape' && THV.placing) { e.preventDefault(); probePlacing(false); return; }
   if (e.key === 'Escape' && SELK) { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA|BUTTON/.test(a.tagName) && a.closest('.side')) a.blur(); keyStop(); e.preventDefault(); select(null); return; }
   if (!SELK || /INPUT|SELECT|TEXTAREA/.test((document.activeElement || {}).tagName || '')) return;
-  const o = instAt(SELK); if (!o) return;
+  const o = instAt(SELK), pt = o ? null : portTgt(SELK); if (!o && !pt) return;
   if ((e.key === 'h' || e.key === 'H') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!e.repeat) hideSet([SELK], !HIDEI.has(SELK)); return; }
+  if (pt) {                                               // I/O 接頭：←→ 橫向、↑↓ 高度（放開才寫回）
+    const a = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (!a) return;
+    e.preventDefault();
+    if (!KJOB || !KJOB.port || KJOB.port.k !== SELK) { keyStop(); const t = portTgt(SELK); if (!t) return; KJOB = { port: t, z: t.z, y: t.y }; }
+    const t = KJOB.port, st = e.shiftKey ? 10 : 1; KJOB.z = t.cz(KJOB.z + a[0] * st); KJOB.y = t.cy(KJOB.y + a[1] * st); livePort(t, KJOB.z, KJOB.y);
+    return;
+  }
   if (o.bf) return;
   if ((e.key === 'r' || e.key === 'R') && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); if (!e.repeat) { setTurn([o], !o.turn); saveEdit(); } return; }
   const ax = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [1, 0], ArrowDown: [-1, 0] }[e.key]; if (!ax) return;
@@ -3572,12 +3823,13 @@ function hoverUpdate() {
   let html = null, editable = false;
   for (const h of hits) {
     let x = h.object; while (x && x !== rru && !(x.userData && (x.userData.inst || x.userData.selKey))) x = x.parent;
+    if (x && x !== rru && x.userData.port) { html = portTip(x.userData.port); editable = x.userData.selKey; break; }
     if (x && x !== rru && x.userData.inst) { html = tipHtml(x.userData.inst, h.object.userData.what || 'comp', h); let g = x; while (g && g !== rru && !(g.userData && g.userData.selKey)) g = g.parent;   // 本體網格自己也有 inst（沒有 selKey）→ 往上找到元件群組
       editable = g && g !== rru && !x.userData.inst.bf ? g.userData.selKey : false; break; }
     const u = h.object.userData;
     if (u.ped) { html = pedTipHtml(u.ped); break; }
     if (u.what === 'rboss') { const b = u.boss; html = '<b>補肉</b> <span style="color:var(--ink3)">後殼鰭片側局部外凸</span>' + trow('範圍', f1(b.x1 - b.x0) + ' × ' + f1(b.z1 - b.z0) + ' mm') + trow('外凸', f1(b.h) + ' mm') +
-          '<div style="color:var(--ink3);font-size:0.7rem">' + esc(bossNames(b).join('、')) + '：基座凹槽底剩不到 ' + T_MIN + ' mm → 四周留 ' + BOSS_WALL + ' mm、頂部留 ' + T_MIN + ' mm 肉厚。' + bossFree(b.h) + '</div>'; break; }
+          '<div style="color:var(--ink3);font-size:0.7rem">' + esc(bossNames(b).join('、')) + '：' + (b.pks.length ? '基座凹槽底剩不到 ' + T_MIN + ' mm' : '接頭的框低過後殼基座') + ' → 四周留 ' + BOSS_WALL + ' mm、頂部留 ' + T_MIN + ' mm 肉厚。' + (b.pks.length ? bossFree(b.h) : '') + '</div>'; break; }
     if (u.what === 'wallbf') { html = '<b>HSK 分隔牆</b> <span style="color:var(--ink3)">BF IC ' + bfWallWhere() + '（H／V 極化）</span>' + trow('厚', f1(bfWallTh(LAY.wallRect)) + ' mm') + trow('高', '後殼內面 → RF 板背面前 0.3 mm'); break; }
     if (u.what === 'ant') { const pl = LAY.pl; html = '<b>天線單元</b>' + (pl ? trow('陣列', pl.elemRows + ' × ' + pl.elemCols) + trow('間距（長 × 寬）', f2(pl.px) + ' × ' + f2(pl.pz) + ' mm') : '') + (tfTip(h) ? '<hr>' + tfTip(h) : ''); break; }
     if (u.what === 'b2b') { const q = LAY.conn; html = '<b>板對板連接器</b> <span style="color:var(--ink3)">RF 背面 ↔ Digital 正面</span>' + trow('高', f1(P.lay.b2b) + ' mm（連接器高度）') +
@@ -3695,7 +3947,7 @@ new ResizeObserver(() => {
 }).observe(stage);
 
 /* 工具列與側欄 */
-const HINTS = { view: '左鍵旋轉 · 右鍵或 Shift＋左鍵平移 · 滾輪縮放 · 右上方塊／十字鈕切正視（⟲⟳ 轉 90°）· 游標停在元件上看數據 · 點選元件後按住它可以拖曳移動', edit: '移動模式：拖曳元件＝長度＋橫向（放開寫回元件設定；Shift 只動一個方向）· R 轉 90° · 方向鍵微調 · BF IC 跟著天線陣列排、不能拖 · 點空白處或 Esc 取消選取' };
+const HINTS = { view: '左鍵旋轉 · 右鍵或 Shift＋左鍵平移 · 滾輪縮放 · 右上方塊／十字鈕切正視（⟲⟳ 轉 90°）· 游標停在元件上看數據 · 點選元件後按住它可以拖曳移動', edit: '移動模式：拖曳元件＝長度＋橫向（放開寫回元件設定；Shift 只動一個方向）· R 轉 90° · 方向鍵微調 · BF IC 跟著天線陣列排、不能拖 · I/O 接頭左右、上下拖 · 點空白處或 Esc 取消選取' };
 ROOT.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => frame(b.dataset.view)));
 /* 自己轉／平移過 → 畫面已經不是那個預設視角：按鈕不再亮（再按一次就回正）；轉場還在跑就中斷，不跟使用者搶鏡頭 */
 controls.addEventListener('start', () => { camTween = null; });
@@ -3796,7 +4048,7 @@ $('selbar-hide').addEventListener('click', () => { if (SELK) hideSet([SELK], !HI
 $('hidebar-all').addEventListener('click', () => hideSet([...HIDEI], false));
 $('tree').addEventListener('change', e => { const li = e.target.closest('li'); if (!li) return; HIDE[li.dataset.part] = !e.target.checked; applyHide(); });
 $('tree').addEventListener('click', e => { const li = e.target.closest('li'); if (li && e.target.tagName !== 'INPUT') flash(li.dataset.part); });
-wireComp();
+wireComp(); wirePorts();
 /* 說明鈕（i）：側欄的長說明收在旁邊的 .hlpc（畫面不顯示），游標移過去／鍵盤聚焦顯示泡泡、點一下固定（觸控）、Esc 或點別處關掉。
    泡泡掛在 .r3d 底下（全螢幕時也看得到）、夾在視窗內；內容每次打開時才複製 → 永遠是最新的動態說明 */
 (function wireHelp() {
@@ -4026,7 +4278,8 @@ function pdfShots() {
       FF: P.front.FH > 0 ? [fr.pt(env(L, LAY.yFC1, W)), fr.pt(env(L, LAY.yFC1 + P.front.FH, W))] : null };
     tp.d = { W: [tp.pt(env(L, yt, 0)), tp.pt(env(L, yt, W))] };
     lf.d = { W: [lf.pt(env(0, yb, 0)), lf.pt(env(0, yb, W))], H: [lf.pt(env(0, yb, 0)), lf.pt(env(0, yt, 0))] };
-    lf.ports = [];
+    lf.ports = REAR.userData.io.children.map(pg => { const b = new THREE.Box3(); pg.traverse(x => { if (x.isMesh) b.expandByObject(x); }); const q = b.getCenter(new THREE.Vector3());   // 左視圖上標接頭名稱
+      return { name: ioLabel(pg.userData.port.i), top: lf.pt(V(q.x, b.max.y, q.z)) }; });
     Object.assign(out, { S, fr, tp, lf, L, W, Ht });
     applyState('exp', true); if (dimsA) dimsA.visible = false; btags.forEach(t => { t.visible = false; }); if (DATUM) DATUM.visible = false; if (SCAN) SCAN.visible = false; holder.updateMatrixWorld(true);
     const ew = Math.round((A4W - 2 * PG) * PX), eh = Math.round(236 * PX), ecam = pPersp(ew, eh, VIEWS.exp.d.clone().normalize(), bbox.clone(), 0.94);
@@ -4124,6 +4377,7 @@ function pdfPage1(sh, F, when) {
   pDim(c, T1(tp.d.W[0]), T1(tp.d.W[1]), { x: 1, y: 0 }, 12, f0(sh.W));
   pDim(c, L1(lf.d.W[0]), L1(lf.d.W[1]), { x: 0, y: 1 }, 12, f0(sh.W));
   pDim(c, L1(lf.d.H[0]), L1(lf.d.H[1]), { x: -1, y: 0 }, 12, f1(sh.Ht));
+  lf.ports.forEach(q => { const p = L1(q.top), tw = pW(c, q.name, { s: 5.8, w: 600 }); c.fillStyle = 'rgba(255,255,255,0.9)'; c.fillRect(p.x - tw / 2 - 1.5, p.y - 8.6, tw + 3, 7.2); pT(c, q.name, p.x, p.y - 2.8, { s: 5.8, w: 600, a: 'center' }); });
   pT(c, '上視（前蓋、天線面）', xF, yT - 3, { s: 6.5, w: 600, c: PC.ink2 });
   pT(c, '前視（長邊側面）', xF, yF - 3, { s: 6.5, w: 600, c: PC.ink2 });
   pT(c, '左視（I/O 端）', xL, yF - 3, { s: 6.5, w: 600, c: PC.ink2 });
@@ -4155,7 +4409,8 @@ function pdfMap(c, X, Y, maxW, maxH) {
     c.fillRect(px(o.z - o.bW / 2), py(o.x + o.bL / 2), o.bW * s, o.bL * s); c.globalAlpha = 1; });
   const lab = (q, t, col) => pT(c, t, px((q.z0 + q.z1) / 2), py((q.x0 + q.x1) / 2) + 2.5, { s: 7, w: 700, a: 'center', c: col });
   lab(lay.dg, lay.pw ? 'Digital' : 'Digital（含 PWR）', '#2f5f8a'); if (lay.pw) lab(lay.pw, 'PWR', '#8a4636'); lab({ x0: lay.rf.x0, x1: lay.rf.x0 + 14 / s, z0: lay.rf.z0, z1: lay.rf.z1 }, 'RF', '#2f7a52');
-  pT(c, '▼ I/O 端', px(W / 2), py(0) + 10, { s: 6.5, a: 'center', c: PC.ink2 });
+  ioLayout().forEach(p => { c.fillStyle = PC.ink; c.fillRect(px(p.z - p.w / 2), py(0), p.w * s, 3); pT(c, ioLabel(p.i), px(p.z), py(0) + 9.5, { s: 5.6, w: 600, a: 'center' }); });   // I/O 端的接頭
+  pT(c, '▼ I/O 端', px(W / 2), py(0) + 18, { s: 6.5, a: 'center', c: PC.ink2 });
   return { w: W * s, h: L * s };
 }
 function pdfBom(c, x, y, w, F) {
@@ -4182,7 +4437,7 @@ function pdfPage2(sh, F, when) {
   const my = 352, mw = 220, mh = 300;
   pSec(c, PG, my, mw, '平面排列', '從天線面看、I/O 端朝下');
   const m = pdfMap(c, PG, my + 14, mw, mh);
-  pT(c, '元件顏色＝溫度裕度（紅 超溫／橘 偏緊／黃 留意／綠 充裕）', PG, my + 14 + m.h + 22, { s: 6.3, c: PC.ink2, max: mw });
+  pT(c, '元件顏色＝溫度裕度（紅 超溫／橘 偏緊／黃 留意／綠 充裕）', PG, my + 14 + m.h + 29, { s: 6.3, c: PC.ink2, max: mw });
   const bx = PG + mw + 18, bw = A4W - PG - bx;
   pSec(c, bx, my, bw, '元件位置', '依裕度排序 · 高度＝元件相對高度（mm）');
   pdfBom(c, bx, my + 18, bw, F);
@@ -4294,7 +4549,7 @@ function shotCanvas() {
   const w = canvas.width, h = canvas.height, k = w / Math.max(1, canvas.clientWidth), box = canvas.getBoundingClientRect();
   const out = document.createElement('canvas'); out.width = w; out.height = h;
   const c = out.getContext('2d'); c.drawImage(canvas, 0, 0);
-  $('labels').querySelectorAll('.dim, .ptitle, .btag, .tmk, .tprb').forEach(el => {
+  $('labels').querySelectorAll('.dim, .ptitle, .btag, .ptag, .tmk, .tprb').forEach(el => {
     if (el.style.display === 'none' || el.closest('[style*="display: none"]')) return;
     const r = el.getBoundingClientRect(); if (!r.width || r.right < box.left || r.left > box.right || r.bottom < box.top || r.top > box.bottom) return;
     const cs = getComputedStyle(el), x = (r.left - box.left) * k, y = (r.top - box.top) * k, ww = r.width * k, hh = r.height * k;
@@ -4315,7 +4570,7 @@ $('t-shot').addEventListener('click', () => {
 /* ══ 工具介面：window.RRU3DFR2 ══════════════════════════════════════════════════════
    update(data, hooks)：data＝工具的 build3dDataFr2()；hooks＝{ onEdit(E), onSave() }
      - key 換了（換專案）→ 重建並回到預設視角；同一個專案（重算後）→ 保留視角、選取與展開的列
-     - E＝{ bf }（BF IC 排法）或 { posW, turn, posL, hgt? }（元件橫向、轉向、一列多顆時每顆在 3D 的長度位置、元件相對高度）：工具存成 layout3d_fr2／寫回元件設定並重算
+     - E＝{ bf }（BF IC 排法）或 { posW, turn, posL, hgt? }（元件橫向、轉向、一列多顆時每顆在 3D 的長度位置、元件相對高度、io?＝數位 I/O 清單（null＝回到預設））：工具存成 layout3d_fr2／寫回元件設定並重算
    gate(html)、snapshot(w, h)、left()：同 FR1 的 RRU3D */
 let UPD_SEQ = 0;
 function update(data, hooks) {
@@ -4379,7 +4634,7 @@ window.RRU3DFR2 = {
     panView, recenter, soloBox, rollView, viewRoll: () => viewRoll, curView: () => curView, frameSize: () => frameSize, fsOn, frames: () => FRAMES, tween: () => tween, tweenApply,
     settle: () => { if (tween) { tweenApply(tween, 1); tween = null; } if (camTween) { camera.position.copy(camTween.p1); controls.target.copy(camTween.t1); camera.up.copy(camTween.u1); controls.update(); camTween = null; } },
     busy: () => !!(camTween || tween), tipHtml, pdf: () => PDF_OUT, pdfBusy: () => pdfBusy, shotCanvas, mem: () => ({ ...renderer.info.memory, programs: (renderer.info.programs || []).map(p => p.id).sort((a, b) => a - b) }),
-    titles: () => titles, btags: () => btags, renderStk, pick: (x, y) => pickEditable({ clientX: x, clientY: y }),
+    titles: () => titles, btags: () => btags, REAR: () => REAR, liveMove, ioList, ioLayout, ioLabel, portTgt, portTip, renderStk, pick: (x, y) => pickEditable({ clientX: x, clientY: y }),
     wbox: k => { const b = new THREE.Box3().setFromObject(PARTS()[k]); return [b.min.toArray(), b.max.toArray()]; },
     screenOf: (x, y, z) => { holder.updateMatrixWorld(true); const v = holder.localToWorld(new THREE.Vector3(x, y, z)).project(acam()), r = canvas.getBoundingClientRect();
       return { x: r.left + (v.x + 1) / 2 * r.width, y: r.top + (1 - v.y) / 2 * r.height }; },

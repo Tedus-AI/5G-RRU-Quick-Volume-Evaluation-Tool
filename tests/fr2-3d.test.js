@@ -27,6 +27,7 @@
  *   [R] 天線掃描範圍（半透明示意）：軸心＝每組 H／V 極化的中心、頂邊照掃描角、不進 AO／點不到／不算外框、工具列開關、標籤鈕、攤開不畫、報告不畫、改掃描角重建
  *   [S] 陣列手填 → 3D「BF IC」分頁的「↺ 改成跟著 BF IC」（BF IC 留在原地）；固定的座標按「置中」一定清得掉
  *       （[A]–[P] 的專案是手填陣列 fr2_ant_manual:true）
+ *   [W] 數位 I/O：預設清單、側欄改位置／類型／增刪、SFP 光口跟籠子綁在一起、補肉、拖曳／方向鍵、隱藏、標籤、存檔還原（刪光也留得住）、重設、PDF
  *
  * 執行：
  *   npx http-server . -p 8123 -c-1 &      # 於 repo 根目錄
@@ -260,7 +261,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
       save: !document.getElementById('f3d-t-save').disabled };
   });
   ok('工具列：狀態／部件（前蓋、Digital、RF、PWR、後殼）／顯示／工具／視窗／編輯、視角方塊', H0.st && H0.solo && H0.mode && H0.tools && H0.cube && H0.save, H0);
-  ok('側欄分頁：元件、BF IC、疊板、鰭片、熱分佈、假設、模型', H0.tabs === 'comp,bf,stk,fin,therm,asm,model', H0.tabs);
+  ok('側欄分頁：元件、BF IC、I/O、疊板、鰭片、熱分佈、假設、模型', H0.tabs === 'comp,bf,io,stk,fin,therm,asm,model', H0.tabs);
   const H1 = await page.evaluate(() => {
     const D = RRU3DFR2.dbg, P = () => D.PARTS(), y = k => P()[k].position.y;
     document.querySelector('.f3d [data-solo="front"]').click();
@@ -969,6 +970,103 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol || 1e-6);
   const mv = V4.pt.x - V4a.pt.x;
   ok('側視（前視圖）拖 −40 px：元件跟著游標往左（−30～−50 px）、沒有亂跳', isFinite(V4.x) && isFinite(V4.z) && mv < -30 && mv > -50 && Math.abs(V4.pt.y - V4a.pt.y) < 3, { V4a: V4a.pt, V4: V4.pt, mv, x: [V4a.x, V4.x], z: [V4a.z, V4.z] });
   await page.evaluate(async () => { const D = RRU3DFR2.dbg; D.select(null); document.querySelector('.f3d [data-solo=""]').click(); await cloudLoadOne('F2'); });
+
+  console.log('\n[W] 數位 I/O（使用者回報 2026-12：FR2 3D 沒有 I/O → 同 FR1 補上）：預設清單、位置、跟 SFP 籠綁在一起、補肉、拖曳、隱藏、存檔');
+  await page.evaluate(async () => {
+    const d = JSON.parse(JSON.stringify(window.__db.projects.F2)); d.project_name = '毫米波 I/O 案'; delete d.layout3d_fr2; delete d.rru_result;
+    d.digital_data.push({ Component: 'SFP module', Type: 'SFP', Qty: 2, 'Power(W)': 1.5, 'Height(mm)': 25, 'Limit(C)': 85, R_jc: 0, Board_Type: 'IC top', TIM_Type: 'Pad', Pad_L: 40, Pad_W: 14, _cid: 'c_sfp_w' });
+    Object.assign(d.global_params, { fr2_dg_x: 0, fr2_dg_z: 0, fr2_pw_mode: 'merged', fr2_rf_sink: 'rear', fr2_dg_sink: 'front', fr2_cav_r: 30, fr2_base_h: 6, t_base: 7 });
+    window.__db.projects.F3 = d; await cloudLoadOne('F3'); switchTab(3);
+  });
+  const wReady = async () => { await page.waitForFunction(() => window.RRU3DFR2 && RRU3DFR2.dbg.built() && RRU3DFR2.dbg.P().key === 'F3', null, { timeout: 90000 }); await page.waitForTimeout(350); };
+  await wReady();
+  const io = () => page.evaluate(() => { const D = RRU3DFR2.dbg, Y = D.LAY(), g = D.REAR().userData.io;
+    return { tab: document.querySelector('.f3d [role="tab"][aria-selected="true"]').dataset.tab, n: g.children.length, base: Y.yBase0, cav: Y.yCavR, rim: Y.yRim,
+      p: D.ioLayout().map(q => ({ id: q.it.id, type: q.it.type, lab: D.ioLabel(q.i), z: q.z, h: q.y - Y.yCavR, y: q.y, fh: q.fh, w: q.w, lock: q.lock, auto: q.auto, cz: q.o && q.o.z, cy: q.o && q.o.y0 + q.o.away * q.fh / 2 - q.o.away * 2 })),
+      rows: [...document.querySelectorAll('#f3d-io-list li')].map(li => [li.querySelector('.pn').textContent, li.querySelector('.p-t').value, li.querySelector('.p-z').value, li.querySelector('.p-y').value, li.querySelector('.p-y').readOnly]),
+      tags: g.children.map(pg => pg.children.find(o => o.userData.portTag)).filter(t => t && t.visible).map(t => t.element.textContent),
+      warn: document.getElementById('f3d-io-warn').hidden ? '' : document.getElementById('f3d-io-warn').textContent, note: document.getElementById('f3d-io-note').hidden ? '' : document.getElementById('f3d-io-note').textContent,
+      boss: Y.bosses.filter(b => b.ports.length).map(b => ({ h: b.h, z0: b.z0, z1: b.z1 })), saved: layout3dFr2 && layout3dFr2.io, pw: layout3dFr2 && layout3dFr2.posW && layout3dFr2.posW.c_sfp_w, dirty: projectIsDirty(), T: calcResults.rows.map(r => [r.Component, r.Tc, r['Height(mm)']]) }; });
+  await page.click('#f3d-tab-io'); await page.waitForTimeout(200);
+  const W0 = await io();
+  if (process.env.SHOT) { await page.waitForTimeout(800); await page.locator('.f3d').screenshot({ path: process.env.SHOT + '-1.png' }); }
+  ok('「I/O」分頁：預設清單＝SFP × 2（跟元件數量一樣）、RJ45、電源、Debug port、Signal；3D 各一個接頭、標籤', W0.tab === 'io' && W0.n === 6 && W0.p.map(q => q.type).join() === 'sfp,sfp,rj45,pwr,dbg,sig' && W0.tags.length === 6 && W0.rows[0][0] === 'SFP1', W0);
+  ok('沒動過 → 不寫 layout3d_fr2.io、不是未存修改、沒有警告', W0.saved == null && !W0.dirty && !W0.warn, W0);
+  ok('SFP 光口對齊 PCB 上的 SFP 籠（橫向＝籠子、高度固定）；其他接頭自動落在後殼端牆裡、互不重疊、不出外殼',
+     W0.p.filter(q => q.type === 'sfp').every(q => q.lock && near(q.z, q.cz) && near(q.y, q.cy, 0.01)) && W0.rows[0][4] && W0.p.filter(q => q.type !== 'sfp').every(q => !q.lock && q.auto && q.y - q.fh / 2 >= W0.base - 1e-6 && q.y + q.fh / 2 <= W0.rim + 1e-6), W0.p);
+  // 側欄改橫向、高度、類型；亂打放回；清空回到自動
+  const setIn = async (i, sel, v) => { await page.evaluate(([i, sel, v]) => { const e = document.querySelectorAll('#f3d-io-list li')[i].querySelector(sel); e.focus(); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); e.blur(); }, [i, sel, v]); await wReady(); };
+  await setIn(3, '.p-z', '300'); await setIn(3, '.p-y', '12');
+  const W1 = await io();
+  ok('電源打橫向 300、高度 12（距下蓋內壁）→ 3D 移過去、寫進 layout3d_fr2.io、算未存修改；溫度不變', near(W1.p[3].z, 300) && near(W1.p[3].h, 12) && W1.saved.length === 6 && W1.saved[3].pos === 300 && W1.saved[3].y === 12 && W1.saved[2].pos === null && W1.dirty && JSON.stringify(W1.T) === JSON.stringify(W0.T), W1);
+  await setIn(3, '.p-z', 'abc'); const W1b = await io();
+  await setIn(3, '.p-z', ''); await setIn(3, '.p-y', ''); const W1c = await io();
+  ok('亂打 → 放回原值；清空 → 回到自動', W1b.p[3].z === 300 && W1b.rows[3][2] === '300' && W1c.p[3].auto && near(W1c.p[3].z, W0.p[3].z) && near(W1c.p[3].h, W0.p[3].h), { W1b: W1b.rows[3], W1c: W1c.p[3] });
+  // 補肉：框低過後殼基座的鰭片側
+  await setIn(3, '.p-y', '-6'); const W2 = await io();
+  ok('電源往下到框低過後殼基座 → 鰭片側補肉（框外留 3 mm）、分頁寫出來', W2.boss.length === 1 && near(W2.boss[0].h, W2.base - (W2.p[3].y - 7 - 3), 0.01) && W2.boss[0].z0 < W2.p[3].z - 10 && /補肉.*電源/.test(W2.note), { b: W2.boss, n: W2.note });
+  if (process.env.SHOT) { await page.evaluate(() => { const D = RRU3DFR2.dbg; document.querySelector('.f3d [data-solo="rear"]').click(); D.settle(); }); await page.waitForTimeout(800); await page.locator('.f3d').screenshot({ path: process.env.SHOT + '-2.png' }); await page.evaluate(() => { document.querySelector('.f3d [data-solo=""]').click(); }); }
+  await setIn(3, '.p-y', '28'); const W2b = await io();
+  ok('往上超過後殼開口 → 說明寫跨到前蓋幾 mm', !W2b.boss.length && /跨到前蓋：電源 5 mm/.test(W2b.note), W2b.note);
+  await setIn(3, '.p-y', '');
+  // 重疊、超出外殼
+  await setIn(3, '.p-z', '200'); await setIn(4, '.p-z', '205'); const W3 = await io();
+  ok('兩個接頭太近 → 琥珀色提醒重疊', /重疊/.test(W3.warn) && /電源/.test(W3.warn), W3.warn);
+  // SFP：左右一起動（寫籠子的 posW）
+  await page.evaluate(() => document.querySelectorAll('#f3d-io-list li')[0].querySelector('[data-a="r"]').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))); await wReady();
+  const W4 = await io();
+  ok('SFP1 按 ▶（Shift＝10 mm）→ PCB 上的 SFP 籠一起往右 10 mm（存在元件的 posW）、另一顆不動', near(W4.p[0].z, W0.p[0].z + 10, 0.3) && near(W4.p[0].cz, W4.p[0].z) && Array.isArray(W4.pw) && W4.pw[0] != null && near(W4.p[1].z, W0.p[1].z), { a: W0.p[0], b: W4.p[0], pw: W4.pw });
+  // 新增、刪除、改類型、順序
+  await page.selectOption('#f3d-io-add-t', 'gnd'); await page.click('#f3d-io-add'); await wReady(); const W5 = await io();
+  await page.evaluate(() => { document.querySelectorAll('#f3d-io-list li')[2].querySelector('[data-a="x"]').click(); }); await wReady(); const W5b = await io();
+  await page.evaluate(() => { const s = document.querySelectorAll('#f3d-io-list li')[2].querySelector('.p-t'); s.value = 'aisg'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await wReady(); const W5c = await io();
+  ok('新增「接地」、刪掉 RJ45、把電源改成 AISG', W5.n === 7 && W5.p[6].type === 'gnd' && W5b.n === 6 && !W5b.p.some(q => q.type === 'rj45') && W5c.p[2].type === 'aisg', [W5.p.length, W5b.p.map(q => q.type), W5c.p.map(q => q.type)]);
+  // 3D 拖曳（點選 → 按住拖），前視圖看端面
+  await page.evaluate(() => { const D = RRU3DFR2.dbg; D.setEdit(false); document.querySelector('.f3d .vc-f[data-std="left"]').click(); D.settle(); }); await page.waitForTimeout(400);
+  const key = 'io:' + W5c.p[5].id, spt = k => page.evaluate(k => RRU3DFR2.dbg.screenOfKey(k), k);
+  const p0 = await spt(key); await page.mouse.click(p0.x, p0.y); await page.waitForTimeout(300);
+  const selK = await page.evaluate(() => [RRU3DFR2.dbg.sel(), document.querySelector('#f3d-io-list li.sel .pn') && document.querySelector('#f3d-io-list li.sel .pn').textContent, document.querySelector('.f3d .tip, #f3d-tip').textContent]);
+  if (process.env.SHOT) await page.locator('.f3d').screenshot({ path: process.env.SHOT + '-3.png' });
+  await page.mouse.move(p0.x, p0.y); await page.mouse.down(); await page.mouse.move(p0.x + 30, p0.y, { steps: 8 });
+  const midT = await page.evaluate(() => { const t = document.getElementById('f3d-tip'); return t.hidden ? '' : t.textContent; });
+  await page.mouse.up(); await wReady(); const W6 = await io(), p1 = await spt(key);
+  ok('3D 點選接地 → 分頁那一列亮起；按住往右拖 30 px → 跟著游標、寫回橫向，高度照舊自動', selK[0] === key && /接地/.test(selK[1]) && /距外殼左側/.test(midT) && near(p1.x - p0.x, 30, 6) && Math.abs(W6.p[5].z - W5c.p[5].z) > 2 && !W6.p[5].auto && W6.saved[5].y === undefined, { selK, midT, dx: p1.x - p0.x, a: W5c.p[5], b: W6.p[5] });
+  await page.keyboard.press('Shift+ArrowUp'); await page.waitForTimeout(700); await wReady(); const W6b = await io();
+  ok('選取後 Shift＋↑ → 高度 ＋10 mm', near(W6b.p[5].h, W6.p[5].h + 10, 0.3) && near(W6b.p[5].z, W6.p[5].z), [W6.p[5].h, W6b.p[5].h]);
+  // 拖 SFP 籠 → 光口即時跟著
+  const live = await page.evaluate(() => { const D = RRU3DFR2.dbg, o = D.LAY().inst.find(q => q.role === 'sfp' && q.i === 1), z = o.z; D.liveMove(o, o.x, z - 12); const q = D.ioLayout().find(p => p.o === o); const r = [z, q.z]; delete o.zl; D.liveMove(o, o.x, z); delete o.zl; return r; });
+  ok('拖 SFP 籠的途中光口即時跟著', near(live[1], live[0] - 12), live);
+  // 隱藏
+  await page.keyboard.press('h'); await page.waitForTimeout(300);
+  const W7 = await page.evaluate(() => { const D = RRU3DFR2.dbg, g = D.REAR().userData.io; return { v: g.children.map(x => x.visible), bar: document.getElementById('f3d-hidebar').textContent, tree: document.getElementById('f3d-tree').textContent }; });
+  ok('H → 只藏這一個接頭、左下寫「已隱藏 I/O 1」；模型樹有「數位 I/O」', W7.v.filter(x => !x).length === 1 && !W7.v[5] && /已隱藏 I\/O 1/.test(W7.bar) && /數位 I\/O × 6/.test(W7.tree), W7);
+  await page.evaluate(() => { const b = document.querySelector('#f3d-hidebar button'); b.click(); });
+  // 存檔 → 還原；全部刪光也留得住；重設 → 拿掉 key
+  const before = await io();
+  const W8 = await page.evaluate(async () => { await cloudSaveProject(); const s = JSON.parse(JSON.stringify(window.__db.projects.F3.layout3d_fr2)); await cloudLoadOne('F1'); await cloudLoadOne('F3'); switchTab(3); return s; });
+  await wReady(); const W8b = await io();
+  ok('存檔寫進 layout3d_fr2.io、換專案再回來還原（位置、類型、順序）、不是未存修改', W8.io.length === 6 && JSON.stringify(W8b.p) === JSON.stringify(before.p) && !W8b.dirty, { s: W8.io, a: before.p, b: W8b.p });
+  for (let k = 0; k < 6; k++) { await page.evaluate(() => document.querySelector('#f3d-io-list li [data-a="x"]').click()); await wReady(); }
+  const W9 = await io();
+  const W9s = await page.evaluate(async () => { await cloudSaveProject(); const s = window.__db.projects.F3.layout3d_fr2.io; await cloudLoadOne('F1'); await cloudLoadOne('F3'); switchTab(3); return JSON.stringify(s); }); await wReady(); const W9b = await io();
+  ok('全部刪光 → 存成空清單、重開照樣沒有接頭（不會自己長回來）', W9.n === 0 && W9s === '[]' && W9b.n === 0, [W9.n, W9s, W9b.n]);
+  await page.click('#f3d-tab-io'); await page.click('#f3d-io-reset'); await wReady(); const W10 = await io();
+  ok('「重設」→ 回到預設清單、layout3d_fr2 沒有 io', W10.n === 6 && W10.saved == null, [W10.n, W10.saved]);
+  // 標籤：L 關、離開分頁不顯示；PDF、報告照樣產生
+  await page.keyboard.press('l'); await page.waitForTimeout(150); const t1 = (await io()).tags.length; await page.keyboard.press('l'); await page.waitForTimeout(150); const t2 = (await io()).tags.length;
+  await page.evaluate(() => document.getElementById('f3d-tab-comp').click()); await page.waitForTimeout(150); const t3 = (await io()).tags.length;
+  ok('接頭標籤：「I/O」分頁或「移動」時顯示、按 L 關掉、換分頁收起來', t1 === 0 && t2 === 6 && t3 === 0, [t1, t2, t3]);
+  const wp = await page.evaluate(async () => { document.getElementById('f3d-t-pdf').click(); await new Promise(r => setTimeout(r, 300)); for (let i = 0; i < 240 && (RRU3DFR2.dbg.pdfBusy() || !RRU3DFR2.dbg.pdf()); i++) await new Promise(r => setTimeout(r, 250));
+    const p = RRU3DFR2.dbg.pdf(), im = [...document.querySelectorAll('#f3d-pdf-pages img')].map(i => i.src); window.__pdfImgs = im; document.getElementById('f3d-pdf-x').click(); return { n: p ? p.bytes.length : 0, k: im.length }; });
+  ok('輸出 PDF 照樣兩頁（左視圖、平面排列標接頭）', wp.k === 2 && wp.n > 20000, wp);
+  if (process.env.SHOT) { const im = await page.evaluate(() => Promise.all(window.__pdfImgs.map(async u => { const b = await (await fetch(u)).arrayBuffer(); let s = ''; new Uint8Array(b).forEach(c => s += String.fromCharCode(c)); return btoa(s); }))); im.forEach((b, i) => fs.writeFileSync(process.env.SHOT + '-pdf' + (i + 1) + '.jpg', Buffer.from(b, 'base64'))); }
+  // 分頁列一行放得下
+  const tb = await page.evaluate(() => { const b = [...document.querySelectorAll('.f3d .stabs [role="tab"]')], s = document.querySelector('.f3d .stabs'); return { rows: new Set(b.map(x => Math.round(x.getBoundingClientRect().top))).size, over: s.scrollWidth - s.clientWidth }; });
+  ok('八個分頁一行放得下', tb.rows === 1 && tb.over <= 0, tb);
+  // FR1 不受影響
+  const f1 = await page.evaluate(async () => { await cloudLoadOne('F1'); const f = _buildProjectFields('x'); return { k: 'layout3d_fr2' in f, dirty: projectIsDirty() }; });
+  ok('FR1 專案不寫 layout3d_fr2', !f1.k && !f1.dirty, f1);
+  await page.evaluate(async () => { await cloudLoadOne('F2'); });
 
   ok('沒有頁面錯誤', errors.length === 0, errors);
   console.log('\n' + (fail ? '❌' : '✅') + ' FR2 3D：' + pass + ' 通過，' + fail + ' 失敗');

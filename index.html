@@ -4734,12 +4734,14 @@ function fr2NotYetHtml(what){
        hgtFree: { <_cid>: true }（元件表按 ✂、BF IC 的高度改成自己填）,
        posW: { <_cid>: [每顆橫向 mm（元件中心距那一片板子的左緣）或 null＝自動] }, turn: { <_cid>: [每顆 0／90] }（3D 頁拖曳、⟳）,
        posL: { <_cid>: [每顆在 3D 的長度位置 mm（距三片板子最下緣）或 null＝跟著元件相對高度] }（一列多顆才有；只改 3D、不改溫度計算）,
-       sink: { <_cid>: 'front'|'rear' }（元件設定的「走哪一面」：這顆改走另一面散熱器；沒有＝跟著板子） } */
+       sink: { <_cid>: 'front'|'rear' }（元件設定的「走哪一面」：這顆改走另一面散熱器；沒有＝跟著板子）,
+       io: [{ id, type, pos（中心距外殼左側 mm，null＝自動）, y?（中心距下蓋內壁 mm，沒有＝自動） }]（3D 的數位 I/O 接頭；沒動過不寫；SFP 光口的位置跟著 SFP 籠＝posW） } */
 var layout3dFr2=null;   // var：init 之前就可能被讀到
 var bfPlanNow=null;     // 這一次 recalc 的 BF IC 排法（元件表、3D 共用；fr2BfPlan 的結果）
-const L3F_KEYS=['bf','hgtFree','posW','turn','sink','posL','r'];
-function l3fHas(){const L=layout3dFr2;if(!L)return false;return L3F_KEYS.some(k=>L[k]&&typeof L[k]==='object'&&Object.keys(L[k]).length>0);}
-function l3fTidy(){if(layout3dFr2){L3F_KEYS.forEach(k=>{if(layout3dFr2[k]&&!Object.keys(layout3dFr2[k]).length)delete layout3dFr2[k];});if(!l3fHas())layout3dFr2=null;}}
+const L3F_KEYS=['bf','hgtFree','posW','turn','sink','posL','r','io'];
+const l3fOn=k=>{const v=layout3dFr2&&layout3dFr2[k];return k==='io'?Array.isArray(v):!!(v&&typeof v==='object'&&Object.keys(v).length>0);};   // io：空清單＝使用者把接頭全刪了（跟沒動過不同，要留）
+function l3fHas(){const L=layout3dFr2;if(!L)return false;return L3F_KEYS.some(l3fOn);}
+function l3fTidy(){if(layout3dFr2){L3F_KEYS.forEach(k=>{if(layout3dFr2[k]&&!l3fOn(k))delete layout3dFr2[k];});if(!l3fHas())layout3dFr2=null;}}
 function bfOpts(){const b=(layout3dFr2&&layout3dFr2.bf)||{};return {sub:b.sub,wall:b.wall,split:b.split,axis:b.axis,grid:b.grid,rot90:b.rot90,rowPitch:b.rowPitch,colPitch:b.colPitch};}
 function bfHgtFree(c){const H=layout3dFr2&&layout3dFr2.hgtFree;return !!(H&&c&&c._cid&&H[c._cid]===true);}
 /* 本體大小（排法檢查用）：AI-Thermal TH/ME 頁的元件大小 → 沒有就不檢查 */
@@ -6460,7 +6462,7 @@ function build3dDataFr2(){
     lay:f.lay,th:f.th,sinks:f.sinks||fr2BoardSinks(g),stack:{tBase:_num(g.t_base),cavR:f.lay.cavR,cavFin:f.lay.cavFin,baseH:f.lay.baseH,rfUp:f.lay.rfUp,cavF:f.lay.cavF,fcT:f.lay.fcT},   // 前腔／前蓋厚＝實際用的（整片塑膠罩＝離天線／罩厚）
     rear:sk('rear'),front:sk('front'),hp:f.hp,warn:f.warn,drc:R.drc_msg||'',V:R.Volume_L,H:R.RRU_Height,kg:R.total_weight_kg,bn:R.Bottleneck_Name,
     rows,specs:dbSpecs3d(),dirty:projectIsDirty(),
-    edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{}),posL:CompMerge.clone((layout3dFr2&&layout3dFr2.posL)||{}),r:CompMerge.clone((layout3dFr2&&layout3dFr2.r)||{})},
+    edit:{posW:CompMerge.clone((layout3dFr2&&layout3dFr2.posW)||{}),turn:CompMerge.clone((layout3dFr2&&layout3dFr2.turn)||{}),posL:CompMerge.clone((layout3dFr2&&layout3dFr2.posL)||{}),r:CompMerge.clone((layout3dFr2&&layout3dFr2.r)||{}),io:layout3dFr2&&Array.isArray(layout3dFr2.io)?CompMerge.clone(layout3dFr2.io):null},
     bf:bp?{plan:bp.plan,N:bp.N,opts:CompMerge.clone((layout3dFr2&&layout3dFr2.bf)||{}),pos:bfPosInfo(bp),at:fr2AntFollow(G)?fr2BfAt():null,ant:fr2AntNow&&fr2AntNow.ok?CompMerge.clone(fr2AntNow):null,antManual:g.fr2_ant_manual===true,
       rows:bp.rows.map(r=>({key:r.cid||String(r.comp.Component),name:String(r.comp.Component||''),chips:r.chips,grp:r.grp,hgt:r.hgt,free:bfHgtFree(r.comp)}))}:null,
   };
@@ -6499,6 +6501,13 @@ function r3fOnEdit(E){
   if(E.posW&&typeof E.posW==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.posW=l3fArr(E.posW,v=>typeof v==='number'&&isFinite(v));l3fTidy();}
   if(E.turn&&typeof E.turn==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.turn=l3fArr(E.turn,v=>v===90||v===0);l3fTidy();}
   if(E.posL&&typeof E.posL==='object'){layout3dFr2=layout3dFr2||{};layout3dFr2.posL=l3fArr(E.posL,v=>typeof v==='number'&&isFinite(v));l3fTidy();}
+  if('io' in E){   // 數位 I/O 清單（只改 3D）；null＝回到預設清單
+    layout3dFr2=layout3dFr2||{};
+    if(Array.isArray(E.io)){const num=v=>typeof v==='number'&&isFinite(v);
+      layout3dFr2.io=E.io.filter(q=>q&&q.type).map(q=>Object.assign({id:String(q.id),type:String(q.type),pos:num(q.pos)?q.pos:null},num(q.y)?{y:q.y}:{}));}
+    else delete layout3dFr2.io;
+    l3fTidy();
+  }
   if(E.r3d&&typeof E.r3d==='object'){   // 3D 的圓角（鰭片兩端、天線罩、外殼四角；只改 3D）→ layout3d_fr2.r
     const r={};['fin','rad','base','edge'].forEach(k=>{const v=E.r3d[k];if(typeof v==='number'&&isFinite(v)&&v>=0)r[k]=Math.round(v*10)/10;});
     layout3dFr2=layout3dFr2||{};layout3dFr2.r=r;l3fTidy();
