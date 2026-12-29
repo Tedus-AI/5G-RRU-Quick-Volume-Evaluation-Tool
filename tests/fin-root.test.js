@@ -51,7 +51,7 @@ const near = (a, b, t = 0.01) => Math.abs(a - b) <= t, DC = 'Die-casting Fin (0.
   await set({ fin_root_t: '' }); let d = await st();
   ok('清空根部厚度 → 擋計算、只指到那一格（不拿舊的鰭尖值默默算）', d.blocked && d.bad.join() === 'fin_root_t', d);
   await set({ fin_root_t: 2.5, Draft_Angle: 1.25 }); d = await st();
-  ok('根部 2.5、拔模 1.25 → 鰭尖不到 1 mm：DRC 寫出根部、拔模角、鰭片高與怎麼改', /鰭尖太薄：根部 2\.5 mm、拔模角 1\.25°/.test(d.drc) && /加大根部厚度或減小拔模角/.test(d.drc), d);
+  ok('根部 2.5、拔模 1.25 → 鰭尖不到 1 mm：DRC 寫出根部、拔模角、鰭片高與怎麼改', /鰭尖太薄：根部 2\.5 mm、拔模角 1\.25°/.test(d.drc) && /把根部厚度加到約 [\d.]+ mm 以上/.test(d.drc), d);
 
   const c3 = await page.evaluate(() => { const f = (H, t, a, g) => { const r = drcDieCasting(H, t, a, g); return { e: r.errors.join(), w: r.warnings.join() }; };
     return { thick: f(60, 5, 1, 11), ok: f(60, 2.5, 1, 11.1), eq: f(20, 3, 1, 6 + 40 * Math.tan(Math.PI / 180)), c1: f(75, 2, 1, 7.9), c2: f(30, 1.5, 1, 4.8) }; });
